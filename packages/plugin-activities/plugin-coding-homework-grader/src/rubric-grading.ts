@@ -20,7 +20,7 @@ export const homeworkChallengeAssessmentActions: NonNullable<NonNullable<ServerA
   async list({ activityId, attempts }) {
     const settings = (await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId } }))?.settings;
     const policy = homeworkGradingPolicy(settings);
-    if (!policy.enabled || !homeworkQuestionsEnabled(settings) || !policy.questions.criteria.length || !policy.questions.instructions.trim() || !attempts.length) return [];
+    if (!policy.enabled || !policy.assessQuestions || !homeworkQuestionsEnabled(settings) || !policy.questions.criteria.length || !policy.questions.instructions.trim() || !attempts.length) return [];
     const submissions = await prisma.pluginCodingHomeworkSubmission.findMany({
       where: { activityId, id: { in: attempts.flatMap(attempt => attempt.pluginAttemptRef ? [attempt.pluginAttemptRef] : []) }, kind: "final", status: "ready_for_grading" },
       include: { _count: { select: { questions: true } }, workspaceMember: true, workspace: true }
@@ -120,6 +120,7 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
   const { submission } = await homeworkReviewSubmission(context);
   const policy = homeworkGradingPolicy((await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } }))?.settings);
   if (!policy.enabled) throw new AppError(409, "ACTIVITY_AI_FEEDBACK_DISABLED", "Enable and save rubric grading before assessing homework.");
+  if (questionsOnly && !policy.assessQuestions) throw new AppError(409, "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE", "Enable challenge-question assessment in Grading before assessing answers.");
   if (!(await getCourseAssessmentFeedbackPolicy(context.user, context.courseId)).enabled) throw new AppError(409, "AI_FEEDBACK_DISABLED", "Configure and enable the course assessment-feedback model first.");
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUniqueOrThrow({ where: { activityId: context.activityId } });
   const solution = await prisma.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: { ownerKind: "course_activity", ownerId: context.activityId } } });
@@ -181,7 +182,7 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
   };
   const sharedExample = submission.sharedSourceId ? context.batchGuidance?.templates.find(template => record(template.submission).privateSharedSourceId === submission.sharedSourceId && isHomeworkFeedback(template.feedback)) : undefined;
   if (!questionsOnly && policy.codeWeightPercent > 0) feedback.code = sharedExample ? (sharedExample.feedback as HomeworkRubricFeedback).code : await assess("code", feedback.code, { files: numberedSources }, !sources.some(file => file.text.trim()));
-  if (questionsOnly || policy.questionsWeightPercent > 0 || policy.questionWarning.enabled) for (let index = 0; index < feedback.questions.length; index++) {
+  if (policy.assessQuestions && (questionsOnly || policy.questionsWeightPercent > 0 || policy.questionWarning.enabled)) for (let index = 0; index < feedback.questions.length; index++) {
     const question = submission.questions[index];
     const questionContext = retainedQuestionContext(question);
     const files = questionContext?.filePath ? numberedSources.filter(file => file.path === questionContext.filePath) : numberedSources;
@@ -209,7 +210,7 @@ export const homeworkGradeCompletions: PluginGradeCompletionHandler = async ({ a
 
 export const homeworkEvaluationFlags: PluginEvaluationFlagHandler = async ({ activityId, rows }) => {
   const policy = homeworkGradingPolicy((await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId } }))?.settings);
-  if (!policy.enabled || !policy.questionWarning.enabled) return {};
+  if (!policy.enabled || !policy.assessQuestions || !policy.questionWarning.enabled) return {};
   const storedFeedback = (row: typeof rows[number]) => isHomeworkFeedback(row.gradingResult.studentFeedback) ? row.gradingResult.studentFeedback : isHomeworkFeedback(row.feedback) ? row.feedback : isHomeworkFeedback(record(row.feedback).details) ? record(row.feedback).details as HomeworkRubricFeedback : null;
   const pending = rows.filter(row => !storedFeedback(row));
   const refs = pending.flatMap(row => row.pluginAttemptRef ? [row.pluginAttemptRef] : []);

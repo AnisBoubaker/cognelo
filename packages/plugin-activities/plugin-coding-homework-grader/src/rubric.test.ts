@@ -3,6 +3,15 @@ import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, defaultHomeworkGrading, homewor
 const criterion = { id: "quality", title: "Quality", description: "Assess the whole project", weightPercent: 100 };
 const policy: HomeworkGradingPolicy = { ...defaultHomeworkGrading(), enabled: true, code: { criteria: [criterion], instructions: "Credit demonstrated work." }, questions: { criteria: [{ ...criterion, id: "understanding" }], instructions: "Assess the answer to the actual question." } };
 describe("homework rubric composition", () => {
+  it("preserves legacy challenge assessment and requires zero points when it is switched off", () => {
+    const { assessQuestions: _selection, ...legacy } = policy;
+    expect(homeworkGradingSchema.parse(legacy).assessQuestions).toBe(true);
+    expect(homeworkGradingSchema.safeParse({ ...policy, assessQuestions: false }).success).toBe(false);
+    const disabled = homeworkGradingSchema.parse({ ...policy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0,
+      questionWarning: { enabled: true, thresholdPercent: 45, mode: "any" } });
+    expect(disabled.questions).toEqual(policy.questions);
+    expect(disabled.questionWarning.enabled).toBe(true);
+  });
   it("keeps existing homework manual and question-free defaults at 100 code points", () => {
     expect(defaultHomeworkGrading().enabled).toBe(false);
     expect(defaultHomeworkGrading(false)).toMatchObject({ codeWeightPercent: 100, questionsWeightPercent: 0, testWeightPercent: 0 });

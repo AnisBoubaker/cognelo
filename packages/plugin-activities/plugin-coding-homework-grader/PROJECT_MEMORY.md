@@ -1,5 +1,7 @@
 # Programming Homework memory
 
+- [Grading navigation](docs/GRADING.md#authoring): General selects components; conditional Code rubric and Challenge questions sections own their respective settings. Challenge assessment is independent of question generation and of a 0% contribution. Legacy `assessQuestions` defaults true; off means zero points and no question AI/flags, retaining rubric/instructions/warning preferences. Keep one activity draft/save boundary and portaled progress; do not reintroduce a deferred Tests placeholder.
+
 - [Challenge-answer assessment](docs/GRADING.md#challenge-answer-assessment-and-warnings) uses core's additional AI action and evaluation-flag contracts, in both eligible student row menus and class Activity actions. Individual actions must send only the selected student's eligible attempt, with an individual confirmation. Default-off thresholds compare the answer mean or any single score strictly below the configured percentage, including zero-weight question components. Preserve code/shared scores and explicit final overrides. Published answer feedback can exist without a grade; core renders the warning beside `–`. Never infer misconduct, block release, expose warnings to learners or read staged artifacts.
 
 - [Plugin independence](docs/GRADING.md#plugin-independence): Homework and Programming Exercises must own independent grading/execution implementations. Copying code is permitted; cross-plugin imports, runtime dependencies and a common grading/execution module shared by the two plugins are prohibited.

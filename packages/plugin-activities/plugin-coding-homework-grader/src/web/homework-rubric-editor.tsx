@@ -12,7 +12,7 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
 }) {
   const copy = homeworkRubricCopy(locale), notifications = useNotifications(), id = useId();
   const knowledge = useActivityKnowledgeGeneration();
-  const [tab, setTab] = useState("rubric"), [dialog, setDialog] = useState<"code" | "questions" | null>(null), [guidanceDraft, setGuidanceDraft] = useState("");
+  const [tab, setTab] = useState("general"), [dialog, setDialog] = useState<"code" | "questions" | null>(null), [guidanceDraft, setGuidanceDraft] = useState("");
   const [busy, setBusy] = useState(false), controller = useRef<AbortController | null>(null), sequence = useRef(0);
   const guidanceQueue = useRef<Promise<unknown>>(Promise.resolve()), mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; controller.current?.abort(); }; }, []);
@@ -37,46 +37,64 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
     finally { if (mounted.current && token === sequence.current) setBusy(false); }
   }
   const valid = homeworkGradingSchema.safeParse(policy).success && (!policy.enabled || questionsEnabled || policy.questionsWeightPercent === 0);
+  const assessQuestions = questionsEnabled && policy.assessQuestions !== false;
+  const tabs = [{ id: "general", label: copy.general },
+    ...(policy.enabled && policy.codeWeightPercent > 0 ? [{ id: "code", label: copy.code }] : []),
+    ...(policy.enabled && assessQuestions ? [{ id: "questions", label: copy.challengeQuestions }] : [])];
+  const activeTab = tabs.some(item => item.id === tab) ? tab : "general";
+  useEffect(() => { if (tab !== activeTab) setTab(activeTab); }, [tab, activeTab]);
+  const rubricEditor = (kind: "code" | "questions") => <section className="stack">
+    <h3>{kind === "code" ? copy.code : copy.questions}</h3>
+    <div className="row wrap">
+      <button type="button" disabled={disabled || policy[kind].criteria.length >= 20} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute([...policy[kind].criteria, { id: crypto.randomUUID(), title: copy.criterion, description: "", weightPercent: 1 }]) } })}><ActionIcon name="add" />{copy.add}</button>
+      {request && <button type="button" disabled={disabled || busy || !title.trim()} onClick={() => { setGuidanceDraft(typeof guidance[kind] === "string" ? guidance[kind] as string : ""); setDialog(kind); }}><ActionIcon name="generate" />{copy.generate}</button>}
+    </div>
+    {policy[kind].criteria.map((criterion, index) => <section key={criterion.id} className="inline-panel stack stack-tight">
+      <div className="row wrap"><strong>{copy.criterion} {index + 1}</strong><button type="button" aria-label={`${copy.remove} ${index + 1}`} disabled={disabled} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute(policy[kind].criteria.filter(item => item.id !== criterion.id)) } })}><ActionIcon name="remove" />{copy.remove}</button></div>
+      {(["title", "description", "weightPercent"] as const).map(field => <label className="field" key={field}><span>{field === "title" ? copy.title : field === "description" ? copy.description : copy.weight}</span>
+        {field === "description" ? <textarea maxLength={4000} rows={3} disabled={disabled} value={criterion.description} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, description: value } : item) } }); }} /> :
+          <input type={field === "weightPercent" ? "number" : "text"} min={1} max={100} maxLength={200} disabled={disabled} value={criterion[field]} onChange={event => { const value = field === "weightPercent" ? Number(event.target.value) : event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, [field]: value } : item) } }); }} />}</label>)}
+    </section>)}
+    <div className="field"><HelpLabel help={copy.directionsHelp}><label htmlFor={`${id}-${kind}-directions`}>{copy.directions}</label></HelpLabel><textarea id={`${id}-${kind}-directions`} rows={5} maxLength={8000} disabled={disabled} value={policy[kind].instructions} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], instructions: value } }); }} /></div>
+  </section>;
   return <>
     <div className="settings-layout">
-      <SideNavigation ariaLabel={copy.grading} items={[{ id: "rubric", label: copy.rubric, isActive: tab === "rubric" }, { id: "tests", label: copy.tests, isActive: tab === "tests" }]}
+      <SideNavigation ariaLabel={copy.grading} items={tabs.map(item => ({ ...item, isActive: activeTab === item.id }))}
         tabs={{ idPrefix: id, panelId: `${id}-panel`, onSelect: setTab }} />
       <section id={`${id}-panel`} role="tabpanel" className="settings-content stack">
-        {tab === "tests" ? <p>{copy.later}</p> : <>
-          <ToggleSwitch locale={locale} label={copy.enabled} checked={policy.enabled} disabled={disabled} onChange={enabled => onChange({ ...policy, enabled })} />
-          <p className="muted">{copy.generic}</p>
-          <div className="settings-grid">
-            {(["code", "questions"] as const).map(kind => <label className="field" key={kind}><span>{kind === "code" ? copy.codePoints : copy.questionPoints}</span>
-              <input type="number" min={0} max={100} step={1} disabled={disabled || kind === "questions" && !questionsEnabled} value={policy[`${kind}WeightPercent`]} onChange={event => onChange({ ...policy, [`${kind}WeightPercent`]: Number(event.target.value) })} /></label>)}
-            <label className="field"><span>{copy.testPoints}</span><input readOnly type="number" value={0} /></label>
-          </div>
-          <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent}</p>
-          {!valid && <p role="alert" className="error">{copy.invalid}</p>}
-          {questionsEnabled && <section className="inline-panel stack">
+        {activeTab === "general" && <>
+          <ToggleSwitch locale={locale} label={copy.enabled} checked={policy.enabled} disabled={disabled} onChange={enabled => { setTab("general"); onChange({ ...policy, enabled }); }} />
+          {policy.enabled && <>
+            <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? 70 : 0, questionsWeightPercent: enabled ? 30 : 100 }); }} /></HelpLabel>
+            <HelpLabel label={copy.assessQuestions} help={questionsEnabled ? copy.questionsAssessmentHelp : copy.questionsUnavailableHelp}><ToggleSwitch locale={locale} label={copy.assessQuestions} checked={assessQuestions} disabled={disabled || !questionsEnabled} onChange={enabled => { setTab("general"); onChange({ ...policy, assessQuestions: enabled, ...(!enabled ? { codeWeightPercent: 100, questionsWeightPercent: 0 } : {}) }); }} /></HelpLabel>
+            <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent}</p>
+          </>}
+        </>}
+        {activeTab === "code" && <>
+          <label className="field"><span>{copy.codePoints}</span><input type="number" min={1} max={100} step={1} disabled={disabled} readOnly={!assessQuestions} value={policy.codeWeightPercent} onChange={event => {
+            const codeWeightPercent = Math.min(100, Math.max(1, Number(event.target.value)));
+            onChange({ ...policy, codeWeightPercent, questionsWeightPercent: 100 - codeWeightPercent });
+          }} /></label>
+          {rubricEditor("code")}
+        </>}
+        {activeTab === "questions" && <>
+          <label className="field"><span>{copy.questionPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} value={policy.questionsWeightPercent} onChange={event => {
+            const questionsWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
+            onChange({ ...policy, questionsWeightPercent, codeWeightPercent: 100 - questionsWeightPercent });
+          }} /></label>
+          <section className="inline-panel stack">
             <HelpLabel help={copy.warningHelp}><h3>{copy.warningTitle}</h3></HelpLabel>
-            <ToggleSwitch locale={locale} label={copy.warningEnabled} checked={warningPolicy.enabled} disabled={disabled || !policy.enabled} onChange={enabled => onChange({ ...policy, questionWarning: { ...warningPolicy, enabled } })} />
+            <ToggleSwitch locale={locale} label={copy.warningEnabled} checked={warningPolicy.enabled} disabled={disabled} onChange={enabled => onChange({ ...policy, questionWarning: { ...warningPolicy, enabled } })} />
             {warningPolicy.enabled && <div className="settings-grid">
               <label className="field"><span>{copy.warningThreshold}</span><input type="number" min={0} max={100} step="0.01" disabled={disabled} value={warningPolicy.thresholdPercent} onChange={event => onChange({ ...policy, questionWarning: { ...warningPolicy, thresholdPercent: Number(event.target.value) } })} /></label>
               <label className="field"><span>{copy.warningMode}</span><select disabled={disabled} value={warningPolicy.mode} onChange={event => onChange({ ...policy, questionWarning: { ...warningPolicy, mode: event.target.value as "mean" | "any" } })}>
                 <option value="mean">{copy.warningMean}</option><option value="any">{copy.warningAny}</option>
               </select></label>
             </div>}
-          </section>}
-          {(["code", "questions"] as const).map(kind => <section className="inline-panel stack" key={kind}>
-            <h3>{kind === "code" ? copy.code : copy.questions}</h3>
-            <div className="row wrap">
-              <button type="button" disabled={disabled || policy[kind].criteria.length >= 20} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute([...policy[kind].criteria, { id: crypto.randomUUID(), title: copy.criterion, description: "", weightPercent: 1 }]) } })}><ActionIcon name="add" />{copy.add}</button>
-              {request && <button type="button" disabled={disabled || busy || !title.trim()} onClick={() => { setGuidanceDraft(typeof guidance[kind] === "string" ? guidance[kind] as string : ""); setDialog(kind); }}><ActionIcon name="generate" />{copy.generate}</button>}
-            </div>
-            {policy[kind].criteria.map((criterion, index) => <section key={criterion.id} className="inline-panel stack stack-tight">
-              <div className="row wrap"><strong>{copy.criterion} {index + 1}</strong><button type="button" aria-label={`${copy.remove} ${index + 1}`} disabled={disabled} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute(policy[kind].criteria.filter(item => item.id !== criterion.id)) } })}><ActionIcon name="remove" />{copy.remove}</button></div>
-              {(["title", "description", "weightPercent"] as const).map(field => <label className="field" key={field}><span>{field === "title" ? copy.title : field === "description" ? copy.description : copy.weight}</span>
-                {field === "description" ? <textarea maxLength={4000} rows={3} disabled={disabled} value={criterion.description} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, description: value } : item) } }); }} /> :
-                  <input type={field === "weightPercent" ? "number" : "text"} min={1} max={100} maxLength={200} disabled={disabled} value={criterion[field]} onChange={event => { const value = field === "weightPercent" ? Number(event.target.value) : event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, [field]: value } : item) } }); }} />}</label>)}
-            </section>)}
-            <div className="field"><HelpLabel help={copy.directionsHelp}><label htmlFor={`${id}-${kind}-directions`}>{copy.directions}</label></HelpLabel><textarea id={`${id}-${kind}-directions`} rows={5} maxLength={8000} disabled={disabled} value={policy[kind].instructions} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], instructions: value } }); }} /></div>
-          </section>)}
+          </section>
+          {rubricEditor("questions")}
         </>}
+        {!valid && <p role="alert" className="error">{copy.invalid}</p>}
       </section>
     </div>
     {typeof document !== "undefined" && createPortal(<>

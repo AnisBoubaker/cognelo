@@ -92,6 +92,7 @@ test("challenge-only class assessment preserves code, updates answer grades, and
     const page = await model.page(browser);
     await page.goto(`/courses/${data.courseId}/activities/${id}`);
     await page.getByRole("tab", { name: "Grading", exact: true }).click();
+    await page.getByRole("tab", { name: "Challenge questions", exact: true }).click();
     await expect(page.getByRole("switch", { name: "Warn about low challenge-answer scores", exact: true })).toBeChecked();
     await page.getByLabel("Warning threshold (%)", { exact: true }).fill("60");
     await page.getByRole("combobox", { name: "Trigger warning when", exact: true }).selectOption("any");
@@ -133,6 +134,13 @@ test("challenge-only class assessment preserves code, updates answer grades, and
     const learner = JSON.stringify(await responseJson(await student.get(`${course}/groups/${data.groupId}/grades`)));
     expect(learner).not.toContain("evaluationFlags"); expect(learner).not.toContain("possible_unauthorized_assistance");
     expect((await student.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: { actionId: "challenge-answers", attemptIds: [attempt.id] } })).status()).toBe(403);
+    await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: {
+      ...meanPolicy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0
+    } } }, requirements: {} } }));
+    await page.reload(); await expect(flag).toHaveCount(0);
+    await openActivityReportActions(page);
+    await expect(page.getByRole("menuitem", { name: "Assess challenge answers with AI", exact: true })).toHaveCount(0);
+    expect((await model.api.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: { actionId: "challenge-answers", attemptIds: [attempt.id] } })).status()).toBe(409);
   } finally { await student.dispose(); await model.close(); }
 });
 

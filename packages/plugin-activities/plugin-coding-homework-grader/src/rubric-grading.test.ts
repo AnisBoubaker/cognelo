@@ -23,6 +23,18 @@ beforeEach(() => {
   mocks.model.mockResolvedValue(JSON.stringify({ noAnswerProvided: false, summary: "Réponse claire", criteria: [{ criterionId: "criterion", scorePercent: 80, feedback: "Bonne justification" }] }));
 });
 describe("homework rubric assessment boundary", () => {
+  it("honors a disabled challenge component without clearing its rubric or making question-model calls", async () => {
+    mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0,
+      questionWarning: { enabled: true, thresholdPercent: 60, mode: "mean" } } }, promptMarkdown: "Add one" });
+    expect(await homeworkChallengeAssessmentActions.list({ ...context, attempts: [{ id: "attempt", groupId: "group", pluginAttemptRef: "submission" }] })).toEqual([]);
+    expect(mocks.submissions).not.toHaveBeenCalled();
+    await expect(homeworkChallengeAssessmentActions.evaluate({ ...context, actionId: "challenge-answers" })).rejects.toMatchObject({ code: "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE" });
+    expect(mocks.model).not.toHaveBeenCalled();
+    const evaluation = await evaluateHomeworkWithAi(context);
+    expect(mocks.model).toHaveBeenCalledTimes(1);
+    expect(evaluation.feedback).toMatchObject({ codeScore: 80, questionsScore: null, combinedScore: 80 });
+    expect(await homeworkEvaluationFlags({ ...context, rows: [] })).toEqual({});
+  });
   it("assesses only individual answers while preserving code and narrative, with override and shared-score protections", async () => {
     const previous = homeworkFeedbackDraft(policy, ["q1", "q2"]);
     previous.code.criteria[0].scorePercent = 90; previous.code.criteria[0].feedback = "Existing teacher code assessment"; previous.summary = "Teacher narrative";

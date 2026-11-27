@@ -22,11 +22,13 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
     await page.goto(`/courses/${data.courseId}/activities/${id}`);
     await page.getByRole("tab", { name: "Grading", exact: true }).click();
     await expect(page.getByRole("switch", { name: "Use rubric grading", exact: true })).toBeChecked();
+    await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Challenge questions", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Tests", exact: true })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveValue("100");
-    await expect(page.getByLabel("Question-answer points", { exact: true })).toBeDisabled();
-    await page.getByRole("tab", { name: "Tests", exact: true }).click();
-    await expect(page.getByText(/Test generation and execution will be added/)).toBeVisible();
-    await page.getByRole("tab", { name: "Rubric", exact: true }).click();
+    await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveAttribute("readonly", "");
+    await expect(page.getByLabel("Question-answer points", { exact: true })).toHaveCount(0);
     await page.route(`**${base}/generate-rubric`, route => route.fulfill({ json: { criteria: [{ ...criterion, id: "generated", title: "Generated project rubric" }] } }));
     await page.getByRole("button", { name: "Generate rubric", exact: true }).first().click();
     const generation = page.getByRole("dialog", { name: "Generate rubric", exact: true });
@@ -39,6 +41,7 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "Title", exact: true }).first()).toHaveValue("Project quality");
     await page.reload(); await page.getByRole("tab", { name: "Grading", exact: true }).click();
+    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await expect(page.getByLabel("Grading directions", { exact: true }).first()).toHaveValue(policy(false).code.instructions);
     await responseJson(await api.post(`${course}/groups/${data.groupId}/activities`, { data: { activityId: id, metadata: { assessmentMode: "summative" } } }));
     await responseJson(await api.put(`${base}/workflow-settings`, { data: { enabled: true } }));
@@ -196,6 +199,7 @@ test("cancelled rubric generation retains confirmed guidance and ignores late re
   try {
     await page.goto(`/courses/${data.courseId}/activities/${id}`);
     await page.getByRole("tab", { name: "Grading", exact: true }).click();
+    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await page.getByRole("button", { name: "Generate rubric", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "Generate rubric", exact: true });
     await dialog.getByLabel("Rubric-generation directions", { exact: true }).fill("Retain these confirmed directions.");
@@ -209,6 +213,7 @@ test("cancelled rubric generation retains confirmed guidance and ignores late re
     await expect(page.getByRole("textbox", { name: "Title", exact: true }).first()).toHaveValue("Project quality");
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     await page.reload(); await page.getByRole("tab", { name: "Grading", exact: true }).click();
+    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await page.getByRole("button", { name: "Generate rubric", exact: true }).first().click();
     await expect(dialog.getByLabel("Rubric-generation directions", { exact: true })).toHaveValue("Retain these confirmed directions.");
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
