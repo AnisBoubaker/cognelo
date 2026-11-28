@@ -67,21 +67,21 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
           {policy.enabled && <>
             <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? 70 : 0, questionsWeightPercent: enabled ? 30 : 100 }); }} /></HelpLabel>
             <HelpLabel label={copy.assessQuestions} help={questionsEnabled ? copy.questionsAssessmentHelp : copy.questionsUnavailableHelp}><ToggleSwitch locale={locale} label={copy.assessQuestions} checked={assessQuestions} disabled={disabled || !questionsEnabled} onChange={enabled => { setTab("general"); onChange({ ...policy, assessQuestions: enabled, ...(!enabled ? { codeWeightPercent: 100, questionsWeightPercent: 0 } : {}) }); }} /></HelpLabel>
+            <div className="settings-grid">
+              <label className="field"><span>{copy.codePoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} readOnly={!assessQuestions} value={policy.codeWeightPercent} onChange={event => {
+                const codeWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
+                onChange({ ...policy, codeWeightPercent, questionsWeightPercent: 100 - codeWeightPercent });
+              }} /></label>
+              <label className="field"><span>{copy.questionPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled || !assessQuestions} value={policy.questionsWeightPercent} onChange={event => {
+                const questionsWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
+                onChange({ ...policy, questionsWeightPercent, codeWeightPercent: 100 - questionsWeightPercent });
+              }} /></label>
+            </div>
             <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent}</p>
           </>}
         </>}
-        {activeTab === "code" && <>
-          <label className="field"><span>{copy.codePoints}</span><input type="number" min={1} max={100} step={1} disabled={disabled} readOnly={!assessQuestions} value={policy.codeWeightPercent} onChange={event => {
-            const codeWeightPercent = Math.min(100, Math.max(1, Number(event.target.value)));
-            onChange({ ...policy, codeWeightPercent, questionsWeightPercent: 100 - codeWeightPercent });
-          }} /></label>
-          {rubricEditor("code")}
-        </>}
+        {activeTab === "code" && rubricEditor("code")}
         {activeTab === "questions" && <>
-          <label className="field"><span>{copy.questionPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} value={policy.questionsWeightPercent} onChange={event => {
-            const questionsWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
-            onChange({ ...policy, questionsWeightPercent, codeWeightPercent: 100 - questionsWeightPercent });
-          }} /></label>
           <section className="inline-panel stack">
             <HelpLabel help={copy.warningHelp}><h3>{copy.warningTitle}</h3></HelpLabel>
             <ToggleSwitch locale={locale} label={copy.warningEnabled} checked={warningPolicy.enabled} disabled={disabled} onChange={enabled => onChange({ ...policy, questionWarning: { ...warningPolicy, enabled } })} />

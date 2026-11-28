@@ -25,10 +25,12 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
     await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Challenge questions", exact: true })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "Tests", exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveValue("100");
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveAttribute("readonly", "");
-    await expect(page.getByLabel("Question-answer points", { exact: true })).toHaveCount(0);
+    await expect(page.getByLabel("Question-answer points", { exact: true })).toHaveValue("0");
+    await expect(page.getByLabel("Question-answer points", { exact: true })).toBeDisabled();
+    await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
+    await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveCount(0);
     await page.route(`**${base}/generate-rubric`, route => route.fulfill({ json: { criteria: [{ ...criterion, id: "generated", title: "Generated project rubric" }] } }));
     await page.getByRole("button", { name: "Generate rubric", exact: true }).first().click();
     const generation = page.getByRole("dialog", { name: "Generate rubric", exact: true });
