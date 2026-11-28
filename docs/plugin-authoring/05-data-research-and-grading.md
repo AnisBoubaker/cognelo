@@ -116,6 +116,8 @@ For compound Tests, core reruns every submitted manifest child against current a
 
 For a nonblocking teacher signal, implement `evaluationFlags.activityTypeKeys/getFlags` instead. Core supplies the authorized latest submitted roster, including ungraded attempts, validates the bounded localized flag DTO and renders the common warning icon beside the grade. Keep detection and evidence private, exclude staged/history/foreign records, and never invoke AI or write academic records during reads. See [evaluation flags](../EVALUATION_FLAGS.md).
 
+This adapter supplies automatic evidence only. Core independently owns source-bound teacher confirmation, clearing, manual flags and reset, with required reasons, optimistic concurrency and atomic research/audit records. Do not put human decisions into plugin feedback or erase them on reassessment; new submitted source starts fresh. Activities without an automatic detector still receive the core teacher-decision action.
+
 When automatic evidence cannot determine a final grade, use the shared [required grading review contract](../GRADING_REVIEWS.md). Standalone submission accepts `reviewRequired`; a deferred grading result or composite result can return the same neutral request. Return no automatic grade for that result. Keep detailed evidence in your plugin and expose only a safe staff reason. Core supplies review state, grade/release blocking, shared notices and explicit final-score resolution. No separate activity type, plugin-owned gradebook scan or bespoke release flag is needed.
 
 ## Continuing A Submitted Attempt

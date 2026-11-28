@@ -1,16 +1,22 @@
 "use client";
-import type { EvaluationFlag } from "@cognelo/contracts";
-import { HelpTooltip } from "@cognelo/activity-ui";
-
-const titles = { en: "Possible unauthorized assistance", fr: "Aide non autorisée possible", zh: "可能存在未经许可的帮助", ar: "مساعدة غير مصرح بها محتملة" };
-const explanations = { en: "This is a signal for teacher review, not a finding of misconduct.", fr: "Ce signal demande une vérification par le personnel; il ne constitue pas un constat d’inconduite.", zh: "这是供教师复核的提示，并非对学术不端的认定。", ar: "هذه إشارة لمراجعة المعلم وليست إثباتًا لسوء السلوك." };
+import type { EvaluationFlag, EvaluationFlagReview } from "@cognelo/contracts";
+import { HelpTooltip, formatZonedDateTime, useApplicationTime } from "@cognelo/activity-ui";
+import { evaluationFlagCopy } from "@/lib/evaluation-flag-copy";
 
 /** Core-owned display shared by every flag-capable activity, including ungraded rows. */
-export function EvaluationFlags({ flags = [], locale = "en" }: { flags?: EvaluationFlag[]; locale?: string }) {
-  const language = locale in titles ? locale as keyof typeof titles : "en";
+export function EvaluationFlags({ flags = [], locale = "en", review }: { flags?: EvaluationFlag[]; locale?: string; review?: EvaluationFlagReview }) {
+  const { timeZone } = useApplicationTime(), copy = evaluationFlagCopy(locale);
+  const language = ["en", "fr", "zh", "ar"].includes(locale) ? locale as "en" | "fr" | "zh" | "ar" : "en";
+  if (review?.decision && review.decision.value !== "automatic") {
+    const cleared = review.decision.value === "not_flagged", title = cleared ? copy.cleared : copy.confirmed;
+    return <span className={`evaluation-flag ${cleared ? "evaluation-flag-cleared" : "evaluation-flag-confirmed"}`}><HelpTooltip locale={locale} icon={cleared ? "check" : "alert"} accessibleLabel={title}
+      content={<div className="stack stack-tight"><strong>{title}</strong><span>{review.decision.reason}</span>
+        <span>{copy.reviewer}: {review.decision.reviewerName ?? copy.unknownReviewer}</span>
+        <span>{formatZonedDateTime(new Date(review.decision.at), timeZone, locale, { dateStyle: "medium", timeStyle: "short" })}</span></div>} /></span>;
+  }
   return <>{flags.map(flag => <span key={`${flag.kind}:${flag.reasonCode}`} className="evaluation-flag">
-    <HelpTooltip locale={locale} icon="alert" accessibleLabel={titles[language]} content={<div className="stack stack-tight">
-      <strong>{titles[language]}</strong><span>{flag.messages[language] ?? flag.messages.en}</span><span>{explanations[language]}</span>
+    <HelpTooltip locale={locale} icon="alert" accessibleLabel={copy.possible} content={<div className="stack stack-tight">
+      <strong>{copy.possible}</strong><span>{flag.messages[language] ?? flag.messages.en}</span><span>{copy.explanation}</span>
     </div>} />
   </span>)}</>;
 }

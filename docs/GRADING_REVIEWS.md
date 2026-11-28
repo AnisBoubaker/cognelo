@@ -2,6 +2,8 @@
 
 Core owns required-review state independently of activity types. Programming Exercises is the first consumer, for the interaction conflict in its code-blanks response mode. Blanks remain part of the `coding-exercise` activity type and the `coding-exercises` plugin.
 
+[Evaluation-flag decisions](EVALUATION_FLAGS.md) are separate, nonblocking teacher observations. Confirming or clearing an unauthorized-assistance flag does not resolve a required grading review or change a grade; its explicit final-score gate remains in force.
+
 ## Plugin contract
 
 `GradingReviewRequest` contains a stable `reasonCode`, a bounded plain-text staff-facing `message`, and an optional opaque `evidenceRef`. Detailed evidence, test artifacts and private configuration stay in plugin-owned storage. Core staff DTOs and audit snapshots omit the evidence reference and plugin-private data.

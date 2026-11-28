@@ -1,5 +1,5 @@
 import { activityAssessmentStageAssignment, assertActivitySubmissionStageEnabled } from "./activity-submission-stages";
-import { getGradebookEvaluationFlags, evaluationFlagRowKey } from "./evaluation-flags";
+import { getGradebookEvaluationFlagStates, evaluationFlagRowKey } from "./evaluation-flags";
 import { studentTestFeedback } from "./student-test-feedback";
 import { escapeCsvCell } from "./csv";
 import { getActivityDefinition, getActivityPlugin, getActivityPluginForActivityType } from "@cognelo/activity-sdk";
@@ -1689,7 +1689,7 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
     });
   });
 
-  const evaluationFlags = await getGradebookEvaluationFlags(user, courseId, rows);
+  const evaluationFlags = await getGradebookEvaluationFlagStates(user, courseId, rows);
   return {
     filters: {
       groupId: filters.groupId ?? null,
@@ -1715,7 +1715,8 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
       pointsPossible: item.pointsPossible,
       studentCount: item.group.participants.length
     })),
-    rows: rows.map(row => { const flags = evaluationFlags.get(evaluationFlagRowKey(row)) ?? []; return { ...row, ...(flags.length ? { evaluationFlags: flags } : {}) }; })
+    rows: rows.map(row => { const state = evaluationFlags.get(evaluationFlagRowKey(row)); return { ...row,
+      ...(state?.flags.length ? { evaluationFlags: state.flags } : {}), ...(state ? { evaluationFlagReview: state.review } : {}) }; })
   };
 }
 
@@ -2303,7 +2304,7 @@ async function assertCanViewGroupForGradebook(user: CurrentUser, courseId: strin
   return group;
 }
 
-function sanitizeStudentGradeFeedback(value: unknown) {
+export function sanitizeStudentGradeFeedback(value: unknown) {
   const result = asJsonObject(value);
   const feedback = asJsonObject(result?.studentFeedback);
   const kind = typeof feedback?.kind === "string" ? feedback.kind : null;

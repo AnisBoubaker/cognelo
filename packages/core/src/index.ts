@@ -19,6 +19,7 @@ export * from "./activity-messaging";
 export * from "./activity-version-diff";
 export * from "./ai-agents";
 export * from "./ai-feedback";
+export * from "./evaluation-flags";
 export * from "./auth";
 export * from "./authorization";
 export * from "./background-jobs";

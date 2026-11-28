@@ -197,6 +197,7 @@ model User {
   activityMessageBroadcasts          ActivityMessageBroadcast[]    @relation("ActivityMessageBroadcastSender")
   activityConversationMessages       ActivityConversationMessage[] @relation("ActivityConversationMessageSender")
   activityConversationReads          ActivityConversationRead[]
+  evaluationFlagDecisions             ActivityEvaluationFlagDecision[] @relation("EvaluationFlagDecisionActor")
 
   @@index([email])
 }
@@ -1398,6 +1399,7 @@ model ActivityAttempt {
   testSubmissionClaim       TestSubmissionClaim?
   activityConversation      ActivityConversation?
   gradingReviews            ActivityGradingReview[]
+  evaluationFlagDecisions    ActivityEvaluationFlagDecision[]
 
   @@unique([gradebookItemId, participantId, attemptNumber])
   @@index([courseId, groupId, activityId])
@@ -1533,6 +1535,26 @@ model TestItemAttempt {
   @@index([activityId])
   @@index([lifecycle])
   @@index([pluginAttemptRef])
+}
+
+model ActivityEvaluationFlagDecision {
+  id                String          @id @default(cuid())
+  attemptId         String
+  kind              String
+  submissionKey     String
+  decision          String
+  reason            String
+  automaticSnapshot Json            @default("[]")
+  version           Int             @default(1)
+  actorUserId       String?
+  decidedAt         DateTime        @default(now())
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  attempt           ActivityAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  actor             User?           @relation("EvaluationFlagDecisionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, kind, submissionKey])
+  @@index([actorUserId])
 }
 
 model ActivityGradingReview {

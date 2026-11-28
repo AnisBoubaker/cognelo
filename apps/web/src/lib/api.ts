@@ -1310,6 +1310,7 @@ export type GradeCompletion = {
 
 export type CourseGradebookRow = {
   evaluationFlags?: import("@cognelo/contracts").EvaluationFlag[];
+  evaluationFlagReview?: import("@cognelo/contracts").EvaluationFlagReview;
   gradingReviews?: GradingReview[];
   gradingReviewRevision?: string | null;
   gradebookItemId: string;
@@ -2202,6 +2203,10 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify({ attemptId, instructions })
     }),
+  evaluationFlagReview: (courseId: string, attemptId: string, signal?: AbortSignal) =>
+    request<{ review: import("@cognelo/contracts").EvaluationFlagReview }>(`/courses/${courseId}/gradebook/attempts/${attemptId}/evaluation-flag`, { signal }),
+  saveEvaluationFlagDecision: (courseId: string, attemptId: string, input: { decision: import("@cognelo/contracts").EvaluationFlagDecisionValue; reason: string; expectedRevision: string }) =>
+    request<{ review: import("@cognelo/contracts").EvaluationFlagReview }>(`/courses/${courseId}/gradebook/attempts/${attemptId}/evaluation-flag`, { method: "PATCH", body: JSON.stringify(input) }),
   pendingAiGradingRun: (courseId: string, activityId: string, groupId?: string) =>
     request<{ run: AiGradingRunSummary | null; actions?: import("@cognelo/contracts").AiGradingAction[] }>(`/courses/${courseId}/gradebook/activities/${activityId}/ai-grading-runs${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`),
   createAiGradingRun: (courseId: string, activityId: string, input: { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; actionId?: string }) =>

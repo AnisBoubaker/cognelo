@@ -37,7 +37,7 @@ The November 27 follow-up keeps grading rubric-only and requires every AI deduct
 
 The user also approved separate challenge-answer AI assessment and a default-off average/any-answer threshold warning, including answers weighted at 0% of the final grade. Code scores and explicit final overrides are retained. Core owns the reusable staff warning icon beside graded and ungraded results; Homework owns its rule/evidence. See [evaluation flags](EVALUATION_FLAGS.md).
 
-Grading uses General component selection and all contribution points together with their 100-point total. Conditional Code rubric / Challenge questions sections hold rubrics and instructions, with question warnings grouped in the latter. Assessment selection is separate from question generation and remains available at zero contribution. Disabling assessment retains its rubric/instructions/warning preferences while suspending question AI and flags; existing records preserve their enabled behavior. See [grading authoring](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#authoring).
+Grading uses General component selection and all contribution points together with their 100-point total. Conditional Code rubric / Challenge questions sections hold rubrics and instructions, with question warnings grouped in the latter. Assessment selection is separate from question generation and remains available at zero contribution. Disabling assessment retains its rubric/instructions/warning preferences while suspending question AI and automatic flags; core teacher flag decisions remain independent. Existing records preserve their enabled behavior. See [grading authoring](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#authoring).
 
 ## Scope
 

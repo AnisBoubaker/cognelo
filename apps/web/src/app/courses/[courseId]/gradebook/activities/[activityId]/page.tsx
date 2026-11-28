@@ -3,6 +3,8 @@ import { HelpLabel, HelpTooltip } from "@cognelo/activity-ui";
 
 import { ActivityReportActionsMenu, type ActivityReportMenuAction } from "@/components/activity-report-actions-menu";
 import { EvaluationFlags } from "@/components/evaluation-flags";
+import { EvaluationFlagReviewDialog } from "@/components/evaluation-flag-review-dialog";
+import { evaluationFlagCopy } from "@/lib/evaluation-flag-copy";
 import { useActivityStudentActions } from "@/lib/use-activity-student-actions";
 import { useActivityBatchActions } from "@/lib/use-activity-batch-actions";
 import { WorkInspectionDialog } from "@/components/work-inspection-dialog";
@@ -107,6 +109,7 @@ export default function GradebookActivityResultsPage() {
   } | null>(null);
   const [reviewAndGradeRow, setReviewAndGradeRow] = useState<CourseGradebookRow | null>(null);
   const [inspectionRow, setInspectionRow] = useState<CourseGradebookRow | null>(null);
+  const [evaluationFlagRow, setEvaluationFlagRow] = useState<CourseGradebookRow | null>(null);
   const [submissionDeletionRow, setSubmissionDeletionRow] = useState<CourseGradebookRow | null>(null);
   const [answerExportTarget, setAnswerExportTarget] = useState<{ participantId?: string } | null>(null);
   const [showGradeExport, setShowGradeExport] = useState(false);
@@ -1021,6 +1024,7 @@ export default function GradebookActivityResultsPage() {
                   aiActions={additionalAiActionsForRow(row, aiGrading.actions)}
                   aiActionBusy={aiGrading.busy || Boolean(aiGrading.run)}
                   onAiAction={action => { void runAdditionalAiAction(action, row); }}
+                  onReviewEvaluationFlag={setEvaluationFlagRow}
                   t={t}
                 />
               ))}
@@ -1170,6 +1174,7 @@ export default function GradebookActivityResultsPage() {
             onDeleted={refresh}
           />
         ) : null}
+        {evaluationFlagRow ? <EvaluationFlagReviewDialog key={evaluationFlagRow.evaluationFlagReview?.attemptId} courseId={courseId} row={evaluationFlagRow} onClose={() => setEvaluationFlagRow(null)} onSaved={refresh} /> : null}
         {inspectionRow ? <WorkInspectionDialog key={`${inspectionRow.activityId}:${inspectionRow.participantId}`} courseId={courseId} row={inspectionRow} onClose={() => setInspectionRow(null)} /> : null}
         {reviewAndGradeRow ? (
           <ReviewAndGradeDialog
@@ -1358,6 +1363,7 @@ function GradebookStudentRow({
   aiActions,
   aiActionBusy,
   onAiAction,
+  onReviewEvaluationFlag,
   t
 }: {
   row: CourseGradebookRow;
@@ -1382,6 +1388,7 @@ function GradebookStudentRow({
   aiActions: AiGradingAction[];
   aiActionBusy: boolean;
   onAiAction: (action: AiGradingAction) => void;
+  onReviewEvaluationFlag: (row: CourseGradebookRow) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const rowHasSubmittedAttempt = hasSubmittedAttempt(row);
@@ -1394,7 +1401,7 @@ function GradebookStudentRow({
   const canInspectWork = Boolean(getActivityDefinition(row.activityTypeKey)?.supportsWorkInspection) && (progress?.state === "in_progress" || progress?.state === "stage_submitted");
   const canDeleteSubmission = deletableSubmissions(row).length > 0;
   const canExport = canExportActivityAnswers(row.activityTypeKey) && row.attempts.some((attempt) => attempt.lifecycle === "submitted" || attempt.lifecycle === "graded");
-  const hasActions = canInspectWork || aiActions.length > 0 || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || canAssessWithAi || canRerunAutomaticGrading || activityActions.canReviewAndGrade;
+  const hasActions = Boolean(row.evaluationFlagReview) || canInspectWork || aiActions.length > 0 || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || canAssessWithAi || canRerunAutomaticGrading || activityActions.canReviewAndGrade;
 
   function closeActionMenu() {
     setActionMenuAnchor(null);
@@ -1409,7 +1416,7 @@ function GradebookStudentRow({
       <span className="table-meta muted">{row.groupTitle}</span>
       <div className="gradebook-progress-column" data-label={t("courseDetail.progressHeader")}>{!progress && progressUnavailable ? <span className="muted">{t("courseDetail.progressUnavailable")}</span> : <ActivityProgressBadge progress={progress} locale={locale} t={t} />}</div>
       <div className="gradebook-grade-cell">
-        <span className="gradebook-score-with-flags"><strong>{rowHasSubmittedAttempt || row.score !== null ? formatGradebookScore(row.score, row.maxScore) : t("courseDetail.didNotSubmit")}</strong><EvaluationFlags flags={row.evaluationFlags} locale={locale} /></span>
+        <span className="gradebook-score-with-flags"><strong>{rowHasSubmittedAttempt || row.score !== null ? formatGradebookScore(row.score, row.maxScore) : t("courseDetail.didNotSubmit")}</strong><EvaluationFlags flags={row.evaluationFlags} review={row.evaluationFlagReview} locale={locale} /></span>
         {row.gradingReviews?.length ? <span className="grade-completion-badge grade-completion-badge-partial">{t("courseDetail.gradingReviewRequired")}</span> : row.gradeCompletion?.status === "partial" ? (
           <span
             className="grade-completion-badge grade-completion-badge-partial"
@@ -1454,6 +1461,9 @@ function GradebookStudentRow({
               ) : null}
               {aiActions.map(action => <button key={action.id} className="content-context-menu-item" disabled={aiActionBusy} role="menuitem" type="button"
                 onClick={() => { closeActionMenu(); onAiAction(action); }}><AppIcon name="generate" /><span>{action.labels[locale] ?? action.labels.en}</span></button>)}
+              {row.evaluationFlagReview ? <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => { closeActionMenu(); onReviewEvaluationFlag(row); }}>
+                <AppIcon name="review" /><span>{evaluationFlagCopy(locale).title}</span>
+              </button> : null}
               {canAssessWithAi ? (
                 <button
                   className="content-context-menu-item"
