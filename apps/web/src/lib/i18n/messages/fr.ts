@@ -2,6 +2,18 @@ import { parsonsMessages } from "@cognelo/plugin-parsons";
 import type { MessageTree } from "../types";
 
 export const frMessages = {
+  activityIp: {
+    "tab": "Adresses IP",
+    "signalChanges": "Signaler les changements d’adresse IP",
+    "signalHelp": "Signaler plusieurs adresses IP observées pendant le travail de l’étudiant. Désactiver cette option masque le signalement automatique, même après la fin de l’activité.",
+    "restrictAccess": "Limiter l’accès à des plages d’adresses IP",
+    "restrictHelp": "Une nouvelle tentative ne peut commencer que depuis une adresse IP autorisée. Ces paramètres s’appliquent à toutes les sections de cette activité.",
+    "allowedRanges": "Adresses IP ou plages CIDR autorisées",
+    "rangesHelp": "Saisissez une plage par ligne ou séparez-les par des virgules ou des points-virgules. Par exemple, 192.0.2.0/24 et 2001:db8::/32. Une adresse seule autorise uniquement cette adresse.",
+    "invalidRanges": "Saisissez au moins une adresse IPv4 ou IPv6 ou une plage CIDR valide.",
+    "restrictedError": "Votre adresse IP actuelle ne fait pas partie des plages autorisées pour cette activité.",
+    "unverifiedError": "Votre adresse IP n’a pas pu être vérifiée. Contactez votre enseignant avant de commencer cette activité."
+},
   courseExport: {
     "adminOnly": "Seuls les administrateurs peuvent modifier la politique d’exportation du site.",
     "adminTitle": "Exportations de cours",

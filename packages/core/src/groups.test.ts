@@ -568,6 +568,7 @@ describe("group services", () => {
               availableUntil: "2026-05-25T13:00:00.000Z",
               enablePerGroupSettings: true,
               futureGroupsAssigned: false,
+            ipPolicy: { signalChanges: false, restrictAccess: false, allowedRanges: [] },
               assessmentMode: "formative",
               messagingEnabled: false,
               twoWayMessagingEnabled: false,

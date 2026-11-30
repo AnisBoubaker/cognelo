@@ -1,3 +1,7 @@
+const ipFlags = vi.hoisted(() => vi.fn());
+vi.mock("./activity-ip", async importOriginal => ({
+  ...await importOriginal<typeof import("./activity-ip")>(), getActivityIpFlags: ipFlags
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   courseGroupActivity: { findMany: vi.fn() }, activityAttempt: { findMany: vi.fn() },
@@ -49,5 +53,20 @@ describe("activity student participation", () => {
     expect(db.courseGroupActivity.findMany).not.toHaveBeenCalled();
     await getCourseActivityProgress({ ...user, roles: ["teacher"] }, "course", "activity");
     expect(db.courseGroupActivity.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { activityId: "activity", group: { courseId: "course" }, groupId: { in: ["group"] } } }));
+  });
+  it("carries an opaque revision for live IP warnings and omits it when disabled", async () => {
+    const metadata = { allGroupsAssignment: { ipPolicy: { signalChanges: true } } };
+    db.courseGroupActivity.findMany.mockResolvedValue([{ id: "assignment", groupId: "group", metadata: {},
+      activity: { metadata, activityType: { key: "mcq" } }, group: { participants: [{ id: "student", userId: "account" }] } }]);
+    db.activityAttempt.findMany.mockResolvedValue([]); db.activityResponseDraft.findMany.mockResolvedValue([]); db.activityConversation.findMany.mockResolvedValue([]);
+    ipFlags.mockResolvedValue(new Map());
+    const load = () => getCourseActivityProgress({ ...user, roles: ["teacher"] }, "course", "activity");
+    const first = await load();
+    expect(first.ipFlagsRevision).toMatch(/^[a-f0-9]{64}$/);
+    expect((await load()).ipFlagsRevision).toBe(first.ipFlagsRevision);
+    ipFlags.mockResolvedValue(new Map([["activity:group:student", [{ reasonCode: "multiple_ip_addresses", messages: { en: "2 addresses" } }]]]));
+    expect((await load()).ipFlagsRevision).not.toBe(first.ipFlagsRevision);
+    metadata.allGroupsAssignment.ipPolicy.signalChanges = false;
+    expect((await load()).ipFlagsRevision).toBeUndefined();
   });
 });

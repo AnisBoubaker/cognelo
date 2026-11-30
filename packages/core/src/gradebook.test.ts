@@ -1,3 +1,7 @@
+vi.mock("./activity-ip", async importOriginal => ({
+  ...await importOriginal<typeof import("./activity-ip")>(),
+  getActivityIpFlags: async () => new Map()
+}));
 import { registerActivityPlugin } from "@cognelo/activity-sdk";
 import { recoverExpiredTestAttempts } from "./test-timeout-recovery";
 vi.mock("./test-timeout-recovery", () => ({ recoverExpiredTestAttempts: vi.fn().mockResolvedValue(0) }));

@@ -26,5 +26,5 @@ export async function courseActivityProgress(user: CurrentUser, courseId: string
       statuses.set(key, progress);
     }
   }
-  return { attempts: snapshot.attempts, progress: [...statuses.values()] };
+  return { attempts: snapshot.attempts, progress: [...statuses.values()], ...(snapshot.ipFlagsRevision ? { ipFlagsRevision: snapshot.ipFlagsRevision } : {}) };
 }

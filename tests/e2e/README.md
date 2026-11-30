@@ -320,3 +320,5 @@ The preparation scenario also verifies the simplified upload UI: no manual folde
 `text-content.spec.ts` verifies declared Python fences through Visual/Markdown editing and student rendering, including actual token colors, escaped HTML samples and unknown-language fallback.
 
 `test-ai-authoring-context.spec.ts` verifies dependent function solutions through real course/bank Test authoring APIs with a controlled local model. It checks completed blank functions, current saved references, prior materials and page relationships.
+
+`activity-ip.spec.ts` covers the shared IP settings tab, invalid CIDRs, mixed IPv4/IPv6 allowed starts, denied starts without attempt creation, active/completed teacher signals, disabling monitoring and localized standalone start errors. It injects synthetic trusted addresses only into the isolated local API.

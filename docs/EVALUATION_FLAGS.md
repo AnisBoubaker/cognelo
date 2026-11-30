@@ -22,6 +22,10 @@ State, a `CourseAuditEvent` (`evaluation_flag_decision_changed`) and an append-o
 
 The existing manager-only research-events endpoint includes these events and pseudonymizes participant/user/actor/attempt IDs by default. Decision reasons remain private free text; that operational endpoint is still subject to the existing consent, retention and anonymization requirements, not a public anonymous export.
 
+## Core IP signal
+
+The General-only [IP settings](ACTIVITY_IP_CONTROLS.md) contribute an automatic `multiple_ip_addresses` reason through core, across activity types and assessment modes. It can appear while work is active. The current switch controls visibility after submission as well. The teacher DTO carries only the distinct-address count. Existing manual decisions keep their source-bound audit/research behavior.
+
 ## Core presentation
 
 The web host renders `EvaluationFlags` next to the score, independently of grade completion and even before a numeric grade exists. Amber identifies an automatic concern, red a teacher-confirmed flag, and a green check a teacher-reviewed unflagged result. The shared tooltip supports hover, keyboard focus, Escape, outside dismissal and touch pinning; human states include the reason, current reviewer name and decision time in the configured course timezone. The row-menu dialog owns editing, required reasons, unsaved-change guards and conflict reload. Other plugins reuse this core display and contract without importing another plugin.

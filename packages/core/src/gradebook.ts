@@ -1,3 +1,4 @@
+import { assertActivityIpCanStart, recordActivityIp } from "./activity-ip";
 import { activityAssessmentStageAssignment, assertActivitySubmissionStageEnabled } from "./activity-submission-stages";
 import { getGradebookEvaluationFlagStates, evaluationFlagRowKey } from "./evaluation-flags";
 import { studentTestFeedback } from "./student-test-feedback";
@@ -164,6 +165,7 @@ async function startActivityAttemptInternal(user: CurrentUser, input: StartActiv
     await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${JSON.stringify([context.gradebookItem.id, context.participant.id])}, 0))`;
     const resumableAttempt = await findResumableAttempt(context.groupActivity.id, context.participant.id, false, tx);
     if (resumableAttempt) {
+      if (!completedDeferredSubmission) await recordActivityIp(tx, context.groupActivity.id, context.participant.id, context.groupActivity.activity.metadata);
       return tx.activityAttempt.update({
         where: { id: resumableAttempt.id },
         data: {
@@ -181,6 +183,7 @@ async function startActivityAttemptInternal(user: CurrentUser, input: StartActiv
         }
       });
     }
+    if (!completedDeferredSubmission) assertActivityIpCanStart(context.groupActivity.activity.metadata);
     const assessmentStage = getActivityDefinition(context.groupActivity.activity.activityType?.key ?? "")?.submissionStages?.find(stage => stage.assessment);
     if (!completedDeferredSubmission && assessmentStage) await assertActivitySubmissionStageEnabled(context.groupActivity.activity, context.groupActivity, assessmentStage.id);
     await assertAttemptCanStart(context, now, assessmentMode, tx, completedDeferredSubmission);
@@ -194,7 +197,7 @@ async function startActivityAttemptInternal(user: CurrentUser, input: StartActiv
     });
 
     const attemptNumber = (latestAttempt?.attemptNumber ?? 0) + 1;
-    return tx.activityAttempt.create({
+    const attempt = await tx.activityAttempt.create({
       data: {
         courseId: context.courseId,
         groupId: input.groupId,
@@ -244,6 +247,8 @@ async function startActivityAttemptInternal(user: CurrentUser, input: StartActiv
         } as JsonInput
       }
     });
+    if (!completedDeferredSubmission) await recordActivityIp(tx, context.groupActivity.id, context.participant.id, context.groupActivity.activity.metadata);
+    return attempt;
   };
   return transaction ? create(transaction) : prisma.$transaction(create);
 }

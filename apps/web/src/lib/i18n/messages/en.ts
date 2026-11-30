@@ -3,6 +3,18 @@ import { SYSTEM_ERRORS } from "@cognelo/contracts";
 import type { MessageTree } from "../types";
 
 export const enMessages = {
+  activityIp: {
+    "tab": "IP addresses",
+    "signalChanges": "Signal IP address changes",
+    "signalHelp": "Signal multiple IP addresses observed while the student works. Turning this off hides the automatic signal, including for finished activities.",
+    "restrictAccess": "Limit access to IP address ranges",
+    "restrictHelp": "A new attempt can start only from an allowed IP address. Settings apply to all sections of this activity.",
+    "allowedRanges": "Allowed IP addresses or CIDR ranges",
+    "rangesHelp": "Enter one range per line, or separate ranges with commas or semicolons. For example, 192.0.2.0/24 and 2001:db8::/32. A single IP address allows only that address.",
+    "invalidRanges": "Enter at least one valid IPv4 or IPv6 address or CIDR range.",
+    "restrictedError": "Your current IP address is outside the allowed ranges for this activity.",
+    "unverifiedError": "Your IP address could not be verified. Contact your teacher before starting this activity."
+},
   courseExport: {
     "adminOnly": "Only administrators can change the site-wide export policy.",
     "adminTitle": "Course exports",

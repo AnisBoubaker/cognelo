@@ -1,3 +1,5 @@
+import { ActivityIpPolicySchema } from "./activity-ip";
+export * from "./activity-ip";
 import { SubmissionStagePoliciesSchema } from "./submission-stages";
 import type { SystemErrorCode } from "./system-errors";
 export * from "./system-errors";
@@ -1016,6 +1018,7 @@ export const CourseAllGroupsActivityAssignmentInputSchema = z.object({
   twoWayMessagingEnabled: z.boolean().optional(),
   releaseSolution: z.boolean().optional(),
   hideAfterAttempts: z.boolean().optional(),
+  ipPolicy: ActivityIpPolicySchema.optional(),
   requireSafeExamBrowser: z.boolean().optional().default(false),
   gradeChallengesEnabled: z.boolean().optional().default(false),
   gradebookSettings: GradebookItemSettingsInputSchema.optional(),

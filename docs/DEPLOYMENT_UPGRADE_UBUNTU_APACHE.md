@@ -14,6 +14,8 @@ Teacher evaluation-flag decisions add core migration `202611280001_evaluation_fl
 
 Programming Exercise file workspaces add plugin migration `202611230020_multi_file_sources`, applied by `npm run db:migrate:all`. Rebuild the maintained Judge0 image to include its archive extractor and updated language-configuration SQL, set `ENABLE_ADDITIONAL_FILES=true` in the protected runner configuration, and recreate the runner services through the existing sandbox procedure. Keep compiler options/networking disabled. Validate real separate-unit C/C++ projects and Python imports in local/preprod; after production deployment, inspect only health, project-language availability and configuration flags. No new application environment variables are required. See [file workspaces](../packages/plugin-activities/plugin-coding-exercises/docs/MULTI_FILE.md).
 
+Activity IP controls add the empty core `ActivityIpObservation` table through `202611300001_activity_ip_observations`. Apply `npm run db:migrate:all`, regenerate clients and restart services. Existing activities default both controls off. Before enabling them, verify the existing exclusive-proxy `AUTH_TRUST_PROXY=true` and overwritten client-address header described in [deployment setup](DEPLOYMENT_UBUNTU_APACHE.md). See [IP controls](ACTIVITY_IP_CONTROLS.md) for start enforcement and private observation retention.
+
 ## Before starting
 
 You need:

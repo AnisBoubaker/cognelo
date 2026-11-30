@@ -1,9 +1,9 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getServerEnv } from "@cognelo/config";
 import { systemErrorMessage } from "@cognelo/contracts";
-import { AppError, readBoundedJson, refreshAuthSession, verifyAuthToken } from "@cognelo/core";
+import { AppError, readBoundedJson, refreshAuthSession, verifyAuthToken, trustedActivityClientIp, withActivityRequestIp } from "@cognelo/core";
 import "@cognelo/plugin-registry/server";
 export { AUTH_COOKIE, validateCsrfOrigin } from "./csrf";
 import { AUTH_COOKIE } from "./csrf";
@@ -111,7 +111,8 @@ export async function readJson(request: NextRequest, maximum?: number, options?:
 
 export async function handleRoute(handler: () => Promise<Response>) {
   try {
-    return await handler();
+    const ip = process.env.AUTH_TRUST_PROXY === "true" ? trustedActivityClientIp(await headers()) : null;
+    return await withActivityRequestIp(ip, handler);
   } catch (error) {
     if (error instanceof ZodError) {
       return json(

@@ -1,3 +1,4 @@
+import { localizedActivityIpError } from "./activity-ip-errors";
 import type { GradingReview } from "@cognelo/contracts";
 import type { StudentCourseExportPolicy } from "@cognelo/contracts";
 import type { CodingPracticeRunAllowance } from "@cognelo/plugin-coding-exercises";
@@ -991,6 +992,7 @@ export type CourseActivityAssignmentSettings = {
     twoWayMessagingEnabled: boolean;
     releaseSolution: boolean;
     hideAfterAttempts: boolean;
+    ipPolicy?: import("@cognelo/contracts").ActivityIpPolicy;
     availableFrom: string | null;
     availableUntil: string | null;
     timeLimitMinutes: number | null;
@@ -1589,7 +1591,7 @@ function responseApiError(error: Partial<ApiErrorBody["error"]> | undefined, sta
     const systemCode = isSystemErrorCode(error?.systemCode) ? error.systemCode : "SYS-001";
     return systemApiError(systemCode, { code: error?.code, status });
   }
-  return new ApiError(error?.message ?? "Request failed.", { code: error?.code, details: error?.details, status });
+  return new ApiError(localizedActivityIpError(error?.code) ?? error?.message ?? "Request failed.", { code: error?.code, details: error?.details, status });
 }
 
 export const API_UNAUTHORIZED_EVENT = "cognelo:api-unauthorized";
@@ -2044,7 +2046,7 @@ export const api = {
   courseActivityProgress: (courseId: string, activityId: string, groupId?: string) => {
     const params = new URLSearchParams({ view: "in-progress-attempts", activityId, includeProgress: "1" });
     if (groupId) params.set("groupId", groupId);
-    return request<{ attempts: CourseActivityInProgressAttempt[]; progress: ActivityStudentProgress[] }>(`/courses/${courseId}/gradebook?${params}`);
+    return request<{ attempts: CourseActivityInProgressAttempt[]; progress: ActivityStudentProgress[]; ipFlagsRevision?: string }>(`/courses/${courseId}/gradebook?${params}`);
   },
   gradebookPluginActions: (courseId: string, activityId: string, groupId?: string, signal?: AbortSignal) => request<{ actions: GradebookPluginAction[] }>(`/courses/${courseId}/gradebook/activities/${activityId}/plugin-actions${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`, { signal }),
   activityLogs: (courseId: string, activityId: string, groupId?: string, cursor?: ActivityLogCursor, signal?: AbortSignal) => {

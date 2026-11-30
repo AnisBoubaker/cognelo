@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { activityIpPolicy, getActivityIpFlags } from "./activity-ip";
 import { prisma } from "@cognelo/db";
 import type { ActivityStudentProgress, CurrentUser } from "@cognelo/contracts";
 import { assertCanViewCourseGradebook } from "./authorization";
@@ -25,7 +27,13 @@ export async function getCourseActivityProgress(user: CurrentUser, courseId: str
   const assignmentIds = assignments.map(assignment => assignment.id);
   const assignmentMetadata = Object.fromEntries(assignments.map(assignment => [assignment.groupId, assignment.metadata]));
   const activityMetadata = assignments[0]?.activity.metadata ?? {};
-  if (!assignmentIds.length) return { attempts: [], progress: [], participants, activityTypeKey: "", activityMetadata, assignmentMetadata };
+  let ipFlagsRevision: string | undefined;
+  if (activityIpPolicy(activityMetadata).signalChanges) {
+    const flags = await getActivityIpFlags(user, courseId, participants.map(person => ({ ...person, activityId })));
+    const ordered = [...flags].sort(([left], [right]) => left.localeCompare(right));
+    ipFlagsRevision = createHash("sha256").update(JSON.stringify(ordered)).digest("hex");
+  }
+  if (!assignmentIds.length) return { attempts: [], progress: [], participants, activityTypeKey: "", activityMetadata, assignmentMetadata, ...(ipFlagsRevision ? { ipFlagsRevision } : {}) };
   const [attempts, drafts, conversations] = await Promise.all([
     prisma.activityAttempt.findMany({
       where: { courseId, activityId, groupActivityId: { in: assignmentIds }, lifecycle: { not: "deleted" } },
@@ -69,5 +77,5 @@ export async function getCourseActivityProgress(user: CurrentUser, courseId: str
   const inProgress: CourseActivityInProgressAttempt[] = [...latest.values()].filter(attempt => attempt.lifecycle === "started").map(attempt => ({
     participantId: attempt.participantId, groupId: attempt.groupId, attemptNumber: attempt.attemptNumber, startedAt: attempt.startedAt.toISOString()
   }));
-  return { attempts: inProgress, progress, participants, activityTypeKey: assignments[0]?.activity.activityType.key ?? "", activityMetadata, assignmentMetadata };
+  return { attempts: inProgress, progress, participants, ...(ipFlagsRevision ? { ipFlagsRevision } : {}), activityTypeKey: assignments[0]?.activity.activityType.key ?? "", activityMetadata, assignmentMetadata };
 }

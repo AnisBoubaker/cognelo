@@ -26,6 +26,8 @@ The existing common overrides are:
 
 The last six categories are summative-only. Switching to formative removes their override selections from both section and exception settings. Assessment mode remains General-only, and folder placement remains controlled by the content tree. Grade release, legacy gradebook lateness grace, activity configuration, and Test child authoring are not exception fields because they are not section overrides in this dialog.
 
+[IP address controls](ACTIVITY_IP_CONTROLS.md) are General-only, shared across sections and evaluated by core.
+
 [Release solution](ACTIVITY_SOLUTIONS.md) is General-only and shared by sections, like messaging. Summative solutions require the independent section grade release as well.
 
 [Hide activity content when no further attempts are allowed](ACTIVITY_CONTENT_ACCESS.md) is also General-only. It uses each student's resolved attempts, duration, and Until date; additional attempts or extensions may restore access. Grade release does not bypass closure.

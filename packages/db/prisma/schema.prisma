@@ -654,6 +654,7 @@ model CourseGroupParticipant {
   activityResponseDrafts ActivityResponseDraft[]
   grades                 Grade[]
   gradeEvents            GradeEvent[]
+  activityIpObservations ActivityIpObservation[]
   activityConversations  ActivityConversation[]
   teamMemberships        StudentTeamMember[]
   assignmentExceptions   ActivityAssignmentException[]
@@ -755,6 +756,7 @@ model CourseGroupActivity {
   gradebookItem         GradebookItem?
   activityAttempts      ActivityAttempt[]
   responseDrafts        ActivityResponseDraft[]
+  ipObservations        ActivityIpObservation[]
   contentItems          CourseContentItem[]
   activityConversations ActivityConversation[]
   assignmentExceptions  ActivityAssignmentException[]
@@ -1777,4 +1779,17 @@ model ContentMaterialIndexBuild {
   token String
   expiresAt DateTime
   resource CourseContentResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+}
+
+model ActivityIpObservation {
+  id              String @id @default(cuid())
+  groupActivityId String
+  participantId   String
+  address         String @db.VarChar(45)
+  firstSeenAt     DateTime @default(now())
+  groupActivity   CourseGroupActivity @relation(fields: [groupActivityId], references: [id], onDelete: Cascade)
+  participant     CourseGroupParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([groupActivityId, participantId, address])
+  @@index([participantId])
 }

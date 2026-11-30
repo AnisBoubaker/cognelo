@@ -1,3 +1,4 @@
+import { activityIpPolicy, checkActivityIpEntry } from "./activity-ip";
 import { configuredActivityStageActivations, configuredSubmissionStageActivations, submissionStageActivationResolver, getActivitySubmissionStageConfiguration, legacyGeneralStagePolicies, legacyStageSafeExamBrowserPolicies, normalizeSubmissionStageAssignmentMetadata, activitySubmissionStageSafeExamBrowser, compatibleStageSecurityPolicies, assertActivitySafeExamBrowserSupported, legacySectionStageOverrides, readSubmissionStagePolicies, validateSubmissionStagePolicies } from "./activity-submission-stages";
 import { getActivitySubmissionStagesHandler } from "@cognelo/activity-sdk/server";
 import { enqueueBackgroundJob } from "./background-jobs";
@@ -46,6 +47,7 @@ type GradebookItemSettingsInput = ReturnType<typeof normalizeGradebookItemSettin
 type GroupActivityInput = ReturnType<typeof CourseGroupActivityInputSchema.parse>;
 type CourseWideContentPlacement = NonNullable<ReturnType<typeof CourseAllGroupsActivityAssignmentInputSchema.parse>["contentPlacement"]>;
 type CourseWideAssignmentMetadata = {
+  ipPolicy?: import("@cognelo/contracts").ActivityIpPolicy;
   submissionStages?: SubmissionStagePolicies;
   teamworkEnabled?: boolean;
   enabled?: boolean;
@@ -267,6 +269,7 @@ export async function getCourseActivityAssignmentSettings(user: CurrentUser, cou
     twoWayMessagingEnabled: courseActivityTwoWayMessagingEnabled(activity.metadata),
     releaseSolution: courseActivitySolutionReleased(activity.metadata),
     hideAfterAttempts: courseActivityHidesAfterAttempts(activity.metadata),
+    ipPolicy: activityIpPolicy(activity.metadata),
     availableFrom: rule?.availableFrom ?? null,
     availableUntil: rule?.availableUntil ?? null,
     timeLimitMinutes: normalizeTimeLimitMinutes(rule?.timeLimitMinutes),
@@ -448,6 +451,7 @@ export async function assignActivityToAllCourseGroups(user: CurrentUser, courseI
             futureGroupsAssigned: false,
             assessmentMode: data.assessmentMode,
             hideAfterAttempts: data.hideAfterAttempts ?? courseActivityHidesAfterAttempts(activity.metadata),
+            ipPolicy: data.ipPolicy ?? activityIpPolicy(activity.metadata),
             messagingEnabled: data.messagingEnabled ?? courseActivityMessagingEnabled(activity.metadata),
             twoWayMessagingEnabled: data.twoWayMessagingEnabled ?? courseActivityTwoWayMessagingEnabled(activity.metadata),
             releaseSolution: getActivityDefinition(activity.activityType?.key ?? "")?.supportsSolution === true
@@ -1005,6 +1009,8 @@ async function getGroupAssignedActivityRecord(
       throw new AppError(403, "GROUP_ACTIVITY_HIDDEN", "This activity is hidden in the group workspace.");
     }
   }
+
+  if (!forceStudentRules) await checkActivityIpEntry(user.id, assignment);
 
   return {
     ...assignment.activity,

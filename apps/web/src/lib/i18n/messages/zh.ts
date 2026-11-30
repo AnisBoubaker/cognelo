@@ -2,6 +2,18 @@ import { parsonsMessages } from "@cognelo/plugin-parsons";
 import type { MessageTree } from "../types";
 
 export const zhMessages = {
+  activityIp: {
+    "tab": "IP 地址",
+    "signalChanges": "标记 IP 地址变化",
+    "signalHelp": "学生作答期间如使用多个 IP 地址，将向教师显示自动标记。关闭此选项后，已结束活动的自动标记也会隐藏。",
+    "restrictAccess": "将访问限制在指定 IP 地址范围",
+    "restrictHelp": "只有使用允许的 IP 地址才能开始新尝试。此设置适用于此活动的所有班级。",
+    "allowedRanges": "允许的 IP 地址或 CIDR 范围",
+    "rangesHelp": "每行输入一个范围，或用逗号、分号分隔。例如 192.0.2.0/24 和 2001:db8::/32。单个 IP 地址只允许该地址。",
+    "invalidRanges": "请输入至少一个有效的 IPv4、IPv6 地址或 CIDR 范围。",
+    "restrictedError": "您当前的 IP 地址不在此活动允许的范围内。",
+    "unverifiedError": "无法验证您的 IP 地址。开始此活动前请联系教师。"
+},
   courseExport: {
     "adminOnly": "只有管理员可以修改全站导出策略。",
     "adminTitle": "课程导出",

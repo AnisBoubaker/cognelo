@@ -14,7 +14,7 @@ The examples use `instance1.example.com` and the instance key `instance1`. Every
 
 Functional and browser testing in this guide belongs in local or isolated preprod environments. Never add test accounts, synthetic submissions, grades, or other test data to production. Successful preprod verification is sufficient for an authorized deployment; production validation is read-only health, version, logs, or integrity checks. Only an explicit user request for production browser testing overrides this standing rule for the requested scope. See the [production validation boundary](DEPLOYMENT_UPGRADE_UBUNTU_APACHE.md#production-validation-boundary).
 
-Authentication throttling uses persistent, expiring account/source buckets. The default ignores forwarded IP headers. To enable distinct sources behind the exclusive Apache proxy, configure `AUTH_TRUST_PROXY=true` in the private application environment and overwrite the header in that virtual host:
+Authentication throttling uses persistent, expiring account/source buckets. Activity IP controls use the same explicitly trusted proxy source. The default ignores forwarded IP headers. To enable distinct sources behind the exclusive Apache proxy, configure `AUTH_TRUST_PROXY=true` in the private application environment and overwrite the header in that virtual host:
 
 ```apache
 RequestHeader unset X-Cognelo-Client-IP

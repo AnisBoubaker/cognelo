@@ -4,6 +4,8 @@ This file is intentionally short. It records only cross-cutting decisions that a
 
 ## Platform Invariants
 
+- [Activity IP controls](ACTIVITY_IP_CONTROLS.md) are core, General-only and default off. Use only the explicitly trusted proxy address, canonicalize mapped/equivalent IPs, reject unknown/disallowed new starts and retain concurrent distinct observations privately. Current settings drive the teacher signal even after submission; learner/history/preview/export paths must retain their documented access and observation boundaries.
+
 - [Evaluation flags](EVALUATION_FLAGS.md) use plugin-owned automatic detection and core staff display/teacher decisions beside grades, including `–`. Confirm, clear, manually flag or reset with a reason; atomically retain audit/research before/after snapshots and reject stale revisions. Bind overrides to submitted source identity so regrades retain them and new submissions do not. Never expose decisions/reasons to learners or mutate grades/release. Required grading reviews remain distinct blocking gates. Component AI actions retain unaffected components/final overrides and may retain feedback before a grade exists.
 
 - [Student course exports](STUDENT_COURSE_EXPORTS.md) are teacher-enabled and default off. Force learner/grade-only/SEB checks and explicit student plugin projections. Site usage terms may lock retained course overrides; serialize the lock with term writes and revalidate before delivery. Put course-language rights first, attribute every generated page to the student and allow a Confidential watermark; copied originals stay unchanged. Exporting is read-only.

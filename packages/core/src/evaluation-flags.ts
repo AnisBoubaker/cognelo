@@ -1,3 +1,4 @@
+import { getActivityIpFlags } from "./activity-ip";
 import { createHash } from "node:crypto";
 import { prisma, type Prisma } from "@cognelo/db";
 import { getActivityPluginForActivityType } from "@cognelo/activity-sdk";
@@ -30,13 +31,14 @@ export async function getGradebookEvaluationFlags(user: CurrentUser, courseId: s
       gradingResult: gradeApplies ? row.gradeCompletionContext.gradingResult : {} });
     groups.set(row.activityId, group);
   }
-  const result = new Map<string, EvaluationFlag[]>();
+  const result = await getActivityIpFlags(user, courseId, rows);
   await Promise.all([...groups].map(async ([activityId, group]) => {
     for (const groupId of new Set(group.rows.map(row => row.groupId))) await assertCanGradeGroup(user, courseId, groupId);
     const supplied = await resolvePluginEvaluationFlagHandler(group.activityTypeKey)!({ user, courseId, activityId, rows: group.rows });
     for (const row of group.rows) {
       const flags = (supplied[row.participantId] ?? []).slice(0, 10).map(flag => EvaluationFlagSchema.parse(flag));
-      result.set(evaluationFlagRowKey({ activityId, ...row }), flags);
+      const key = evaluationFlagRowKey({ activityId, ...row });
+      result.set(key, [...(result.get(key) ?? []), ...flags]);
     }
   }));
   return result;
@@ -89,14 +91,12 @@ function effectiveFlags(review: EvaluationFlagReview): EvaluationFlag[] {
 /** Core decisions also apply to activities with no automatic flag provider and no numeric grade. */
 export async function getGradebookEvaluationFlagStates(user: CurrentUser, courseId: string, rows: readonly Row[]) {
   const candidates = eligibleRows(rows);
-  const result = new Map<string, { flags: EvaluationFlag[]; review: EvaluationFlagReview }>();
+  const automatic = await getGradebookEvaluationFlags(user, courseId, rows);
+  const result = new Map<string, { flags: EvaluationFlag[]; review?: EvaluationFlagReview }>([...automatic].map(([key, flags]) => [key, { flags }]));
   if (!candidates.length) return result;
   for (const groupId of new Set(candidates.map(item => item.row.groupId))) await assertCanGradeGroup(user, courseId, groupId);
-  const [automatic, decisions] = await Promise.all([
-    getGradebookEvaluationFlags(user, courseId, rows),
-    prisma.activityEvaluationFlagDecision.findMany({ where: { kind: flagKind, attemptId: { in: candidates.map(item => item.attempt.id) },
-      submissionKey: { in: candidates.map(item => item.submissionKey) } }, include: { actor: { select: actorSelection } } })
-  ]);
+  const decisions = await prisma.activityEvaluationFlagDecision.findMany({ where: { kind: flagKind, attemptId: { in: candidates.map(item => item.attempt.id) },
+    submissionKey: { in: candidates.map(item => item.submissionKey) } }, include: { actor: { select: actorSelection } } });
   const decisionsBySource = new Map(decisions.map(decision => [`${decision.attemptId}:${decision.submissionKey}`, decision]));
   for (const { row, attempt, submissionKey } of candidates) {
     const decision = decisionsBySource.get(`${attempt.id}:${submissionKey}`) ?? null;

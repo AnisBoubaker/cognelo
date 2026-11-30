@@ -85,6 +85,7 @@ export default function GradebookActivityResultsPage() {
   const [studentProgress, setStudentProgress] = useState<ActivityStudentProgress[]>([]);
   const [studentProgressError, setStudentProgressError] = useState<string | null>(null);
   const progressErrorRef = useRef<string | null>(null);
+  const ipFlagsRevisionRef = useRef<string | null | undefined>(undefined);
   const studentProgressRef = useRef(studentProgress);
   studentProgressRef.current = studentProgress;
   const inProgressAttemptsRef = useRef(inProgressAttempts);
@@ -203,9 +204,12 @@ export default function GradebookActivityResultsPage() {
         ));
         const finished = (result.progress ?? []).some(next => next.state === "done" && studentProgressRef.current.some(previous =>
           previous.participantId === next.participantId && previous.groupId === next.groupId && (previous.state !== "done" || previous.submittedAt !== next.submittedAt)));
+        const ipRevision = result.ipFlagsRevision ?? null;
+        const ipChanged = ipRevision !== ipFlagsRevisionRef.current && (ipFlagsRevisionRef.current !== undefined || ipRevision !== null);
+        ipFlagsRevisionRef.current = ipRevision;
         setInProgressAttempts(result.attempts);
         setStudentProgress(result.progress ?? []);
-        if (completed || finished) {
+        if (completed || finished || ipChanged) {
           const updated = await api.courseGradebook(courseId, { activityId, groupId });
           if (!cancelled) setGradebook(updated.gradebook);
         }

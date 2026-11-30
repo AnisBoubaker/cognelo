@@ -2,7 +2,7 @@
 import { HelpLabel } from "@cognelo/activity-ui";
 
 import { ActivityStageSchedule, StageScheduleContext, stagePoliciesForDraft, stagePoliciesForSave, useStageSchedule, type StageScheduleDefinition } from "./activity-stage-schedule";
-import { mergeSubmissionStagePolicies, type SubmissionStagePolicies } from "@cognelo/contracts";
+import { ActivityIpPolicySchema, mergeSubmissionStagePolicies, type SubmissionStagePolicies } from "@cognelo/contracts";
 
 import { DialogHeader } from "@cognelo/activity-ui";
 
@@ -24,7 +24,7 @@ import {
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-type ActivitySettingsTab = "general" | "groups" | "ai" | "exceptions";
+type ActivitySettingsTab = "general" | "groups" | "ai" | "exceptions" | "ip";
 type GradebookDraft = {
   pointsPossible: string;
   gradingMode: "points" | "pass_fail";
@@ -67,6 +67,9 @@ type ActivitySettingsDraft = {
   twoWayMessagingEnabled: boolean;
   releaseSolution: boolean;
     hideAfterAttempts: boolean;
+  ipSignalChanges: boolean;
+  ipRestrictAccess: boolean;
+  ipRanges: string;
   contentParentId: string;
   general: AssignmentValueDraft;
   groups: GroupAssignmentDraft[];
@@ -232,6 +235,9 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
       const allowedGroupFields = draft.assessmentMode === "summative"
         ? undefined
         : (field: ActivityAssignmentOverrideField) => !summativeOverrideFields.has(field);
+      const ipPolicy = ActivityIpPolicySchema.safeParse({ signalChanges: draft.ipSignalChanges, restrictAccess: draft.ipRestrictAccess,
+        allowedRanges: draft.ipRanges.split(/[\s,;]+/).filter(Boolean) });
+      if (!ipPolicy.success) throw new Error(t("activityIp.invalidRanges"));
       const input = {
         submissionStages: stagePoliciesForSave(draft.general.submissionStages, timeZone),
         availableFrom: toIsoOrNull(draft.general.availableFrom, timeZone),
@@ -244,6 +250,7 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
         twoWayMessagingEnabled: draft.twoWayMessagingEnabled,
         releaseSolution: draft.releaseSolution,
         hideAfterAttempts: draft.hideAfterAttempts,
+        ipPolicy: ipPolicy.data,
         confirmSummativeToFormative: convertsSummativeToFormative,
         requireSafeExamBrowser: !submissionStages.length && supportsSafeExamBrowser && draft.assessmentMode === "summative" && draft.general.requireSafeExamBrowser,
         gradeChallengesEnabled: draft.assessmentMode === "summative" && draft.general.gradeChallengesEnabled,
@@ -316,6 +323,7 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
   const tabs: Array<{ id: ActivitySettingsTab; label: string }> = [
     { id: "general", label: t("courseDetail.activitySettingsGeneralTab") },
     { id: "groups", label: t("courseDetail.activitySettingsGroupsTab") },
+    { id: "ip", label: t("activityIp.tab") },
     { id: "ai", label: t("courseDetail.activitySettingsAiTab") },
     { id: "exceptions", label: t("courseDetail.activitySettingsExceptionsTab") }
   ];
@@ -538,6 +546,28 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
                 <div className="field"><label htmlFor="exception-section">{t("studentGroupings.section")}</label><select id="exception-section" value={selectedGroup?.groupId ?? ""} disabled={saving} onChange={(event) => setSelectedGroupId(event.target.value)}>{draft.groups.map((group) => <option key={group.groupId} value={group.groupId}>{group.title}</option>)}</select></div>
                 {selectedGroup?.assigned ? <ExceptionsEditor key={selectedGroup.groupId} group={selectedGroup} general={draft.general} summative={draft.assessmentMode === "summative"} disabled={saving} onChange={(exceptions) => updateGroup(selectedGroup.groupId, { exceptions })} /> : <p className="muted">{t("activityExceptions.assignSectionFirst")}</p>}
               </section> : null}
+              {!loading && draft && activeTab === "ip" ? (
+                <section aria-labelledby="activity-settings-tab-ip" className="activity-settings-panel stack" id="activity-settings-panel-ip" role="tabpanel">
+                  <h3>{t("activityIp.tab")}</h3>
+                  <HelpLabel help={<p>{t("activityIp.signalHelp")}</p>}>
+                    <label className="checkbox-row"><input type="checkbox" checked={draft.ipSignalChanges} disabled={saving}
+                      onChange={event => setDraft(current => current ? { ...current, ipSignalChanges: event.target.checked } : current)} />
+                      <span>{t("activityIp.signalChanges")}</span>
+                    </label>
+                  </HelpLabel>
+                  <HelpLabel help={<p>{t("activityIp.restrictHelp")}</p>}>
+                    <label className="checkbox-row"><input type="checkbox" checked={draft.ipRestrictAccess} disabled={saving}
+                      onChange={event => setDraft(current => current ? { ...current, ipRestrictAccess: event.target.checked } : current)} />
+                      <span>{t("activityIp.restrictAccess")}</span>
+                    </label>
+                  </HelpLabel>
+                  {draft.ipRestrictAccess ? <div className="field">
+                    <HelpLabel help={<p>{t("activityIp.rangesHelp")}</p>}><label htmlFor={`activity-ip-ranges-${activity.id}`}>{t("activityIp.allowedRanges")}</label></HelpLabel>
+                    <textarea id={`activity-ip-ranges-${activity.id}`} rows={6} value={draft.ipRanges} disabled={saving} spellCheck={false}
+                      onChange={event => setDraft(current => current ? { ...current, ipRanges: event.target.value } : current)} />
+                  </div> : null}
+                </section>
+              ) : null}
               {!loading && draft && activeTab === "ai" ? (
                 <section
                   aria-labelledby={`activity-settings-tab-${activeTab}`}
@@ -1055,6 +1085,9 @@ function buildDraft(settings: CourseActivityAssignmentSettings, isTest: boolean,
     twoWayMessagingEnabled: settings.general.twoWayMessagingEnabled,
     releaseSolution: settings.general.releaseSolution ?? false,
     hideAfterAttempts: settings.general.hideAfterAttempts ?? false,
+    ipSignalChanges: settings.general.ipPolicy?.signalChanges ?? false,
+    ipRestrictAccess: settings.general.ipPolicy?.restrictAccess ?? false,
+    ipRanges: (settings.general.ipPolicy?.allowedRanges ?? []).join("\n"),
     contentParentId: settings.general.contentPlacement.parentId ?? "",
     general: assignmentValueDraft(settings.general, timeZone),
     groups: settings.groups.map((group) => ({

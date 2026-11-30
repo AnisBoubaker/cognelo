@@ -380,3 +380,7 @@ All activity reports receive core lifecycle/grade **Logs**. The optional type-sc
 ### Inspecting saved work in progress
 
 Opt in with `supportsWorkInspection` and register a type-scoped `ServerActivityPlugin.workInspection`. Its read-only `read` projects neutral sections from the authorized draft/private workspace or embedded Test state; optional `readFile` revalidates current file bindings. Never call a learner runtime/ensure path or return grading/private config. The host owns scope, bounded public projection, one-question Test loading and the read-only dialog. See [the inspection contract](../WORK_IN_PROGRESS_INSPECTION.md).
+
+## Activity IP controls
+
+Core assigned-activity entry and attempt creation enforce [activity IP controls](../ACTIVITY_IP_CONTROLS.md). Keep learner actions on those shared services so authorized starts, trusted request addresses and private observations use the same rules across plugins. Host-owned completion of already saved deferred work retains its existing completion path.

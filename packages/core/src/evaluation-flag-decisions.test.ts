@@ -1,3 +1,7 @@
+vi.mock("./activity-ip", async importOriginal => ({
+  ...await importOriginal<typeof import("./activity-ip")>(),
+  getActivityIpFlags: async () => new Map()
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@cognelo/contracts";
 const mocks = vi.hoisted(() => ({ flags: vi.fn(), authorize: vi.fn(), view: vi.fn(), research: vi.fn(), db: {
