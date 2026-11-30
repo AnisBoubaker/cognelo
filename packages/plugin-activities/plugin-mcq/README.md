@@ -43,7 +43,7 @@ Teacher activity reports use the shared three-dot **Activity actions** menu for 
 - Authored content is generic activity config, so core owns bank copying, synchronization, and version comparison.
 - Immutable AI evaluation artifacts use the plugin-local MCQ Prisma schema/client; the core Prisma client does not model this table.
 - Reusable bank Tests copy MCQ children into Test-owned bank activities and later into independent course children without plugin-private authoring rows.
-- Standalone answers autosave through `ActivityResponseDraft`; compound Test answers use `TestItemAttempt`.
+- Standalone answers autosave through `ActivityResponseDraft`; compound Test answers use `TestItemAttempt`. Several MCQs can share an exam page, including copies of the same question.
 - Course assignment settings may time a standalone MCQ in either assessment mode. Core owns the explicit start, live deadline capped by the effective Until date, and countdown; at zero the renderer invokes the ordinary check/submission path so deterministic grading and draft cleanup remain unchanged.
 - Formative **Check answers** and summative submissions both create mode-tagged core attempts. Only summative attempts use limits, gradebook selection, grading, and release visibility; teachers can inspect formative attempts and their exact generated feedback read-only.
 - Teacher review resolves an exact core MCQ attempt. The report dialog loads only the newest current-mode submission initially and requests older submissions as the teacher navigates; historical and formative attempts remain read-only.

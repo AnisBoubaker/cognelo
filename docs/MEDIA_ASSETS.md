@@ -37,6 +37,8 @@ The canonical stored Markdown URL is `/api/media-assets/<asset-id>/content`. Opt
 
 The API serves the underlying asset only to an authorized authenticated user. Students must still pass the normal assignment publication and content-visibility checks; teachers and course managers use the corresponding subject, bank, or course permissions. For material images, the student must have an accessible section with an active plugin and a visible resource, including ancestor and section overrides. The web development server proxies this API path so the stored URL remains environment-independent.
 
+For inline images in a Test material, the Test shell and its published or submitted revisions retain the Markdown references. The learner image request checks the same section, assignment, active material plugin and current or previous attempt as the Test. A no-resume attempt also checks its answering session. The renderer attaches this session information only to Cognelo image requests. File material downloads use a separate, attachment-only Test route. See [exam pages and materials](TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#exam-pages-and-materials).
+
 ## Garbage collection
 
 Removing the final reference only records `unreferencedAt`. It does not delete data during an authoring request. Administrators can inspect the same dry-run counts and retention policy at **Settings → Maintenance → Media**, then use the confirmed **Run cleanup** action. The API rechecks the admin role in core for both inspection and cleanup.

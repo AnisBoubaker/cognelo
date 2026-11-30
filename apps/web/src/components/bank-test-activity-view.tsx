@@ -4,12 +4,10 @@ import { HelpLabel } from "@cognelo/activity-ui";
 import { TestAiGradingInstructionsAction } from "./test-ai-grading-instructions";
 import { AppIcon } from "@/components/app-icon";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ConfirmationDialog, EditActionBar, ProgressDialog, RichTextEditor, useNotifications, useUnsavedChangesGuard } from "@cognelo/activity-ui";
-import { ActivityPickerDialog } from "@/components/activity-picker-dialog";
-import { TestItemWeight } from "@/components/test-item-weight";
+import { TestCompositionEditor } from "@/components/test-composition-editor";
 import {
   api,
   type ActivityBank,
@@ -132,7 +130,7 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
   const saveSettings = useCallback(async () => {
     if (!test) return;
     await perform(
-      () => api.updateBankTest(bank.id, activity.id, { title: title.trim(), description, settings: test.settings }),
+      () => api.updateBankTest(bank.id, activity.id, { title: title.trim(), description, settings: { ...test.settings, layout: undefined } }),
       "Reusable Test settings saved."
     );
   }, [activity.id, bank.id, description, test, title]);
@@ -153,7 +151,6 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
   }
 
   const settings = test.settings;
-  const totalPoints = test.items.reduce((total, item) => total + item.pointsPossible, 0);
   return (
     <div className="stack">
       <section className="section stack">
@@ -182,7 +179,7 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
         </div>
         <label className="checkbox-row">
           <input type="checkbox" checked={settings.randomizeItems} disabled={busy} onChange={(event) => setTest({ ...test, settings: { ...settings, randomizeItems: event.target.checked } })} />
-          <span>Randomize activity order for each attempt</span>
+          <span>{t("testComposition.randomize")}</span>
         </label>
         <label className="checkbox-row">
           <input type="checkbox" checked={settings.allowResume} disabled={busy} onChange={(event) => setTest({ ...test, settings: { ...settings, allowResume: event.target.checked } })} />
@@ -224,64 +221,21 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
 
       <section className="section stack">
         <div>
-          <p className="eyebrow">Composition</p>
-          <HelpLabel help={"Each activity is an independent copy owned by this reusable Test."}><h2>Test activities</h2></HelpLabel>
-
+          <p className="eyebrow">{t("testComposition.composition")}</p>
+          <h2>{t("testComposition.heading")}</h2>
         </div>
         {bank.canManage ? <div className="row wrap"><TestAiGradingInstructionsAction scope="bank" ownerId={bank.id}
           activityId={activity.id} disabled={busy || hasUnsavedSettings} onApplied={refresh} /></div> : null}
-        {test.items.length ? test.items.map((item, index) => (
-          <article className="card card-compact" key={item.id}>
-            <div className="stack">
-              <div className="row row-between">
-                <strong>{index + 1}. {item.activity.title}</strong>
-                <TestItemWeight points={item.pointsPossible} totalPoints={totalPoints} locale={locale} />
-              </div>
-              <span className="muted">{item.activity.activityType.name}</span>
-              <div className="form-grid-two">
-                <label className="field">Points
-                  <input min={0} step="0.5" type="number" defaultValue={item.pointsPossible} disabled={busy || hasUnsavedSettings} onBlur={(event) => perform(() => api.updateBankTestItem(bank.id, activity.id, item.id, { pointsPossible: Number(event.target.value) }))} />
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" checked={item.isRequired} disabled={busy || hasUnsavedSettings} onChange={(event) => perform(() => api.updateBankTestItem(bank.id, activity.id, item.id, { isRequired: event.target.checked }))} />
-                  <span>Required</span>
-                </label>
-              </div>
-            </div>
-            <div className="section-actions">
-              <Link className="button secondary" href={`/activity-banks/${bank.id}/activities/${item.bankActivityId}?testBankActivityId=${activity.id}`}><AppIcon name="edit" /> Edit</Link>
-              <button className="button secondary" disabled={busy || hasUnsavedSettings || index === 0} type="button" onClick={() => perform(async () => {
-                const previous = test.items[index - 1];
-                await api.updateBankTestItem(bank.id, activity.id, item.id, { position: previous.position });
-                await api.updateBankTestItem(bank.id, activity.id, previous.id, { position: item.position });
-              })} aria-label={t("courseDetail.moveUp")}><AppIcon name="up" /></button>
-              <button className="button secondary" disabled={busy || hasUnsavedSettings || index === test.items.length - 1} type="button" onClick={() => perform(async () => {
-                const next = test.items[index + 1];
-                await api.updateBankTestItem(bank.id, activity.id, item.id, { position: next.position });
-                await api.updateBankTestItem(bank.id, activity.id, next.id, { position: item.position });
-              })} aria-label={t("courseDetail.moveDown")}><AppIcon name="down" /></button>
-              <button className="button danger" disabled={busy || hasUnsavedSettings} type="button" onClick={() => setItemPendingRemoval(item)}><AppIcon name="remove" /> Remove</button>
-            </div>
-          </article>
-        )) : <p className="muted">This reusable Test does not contain any activities yet.</p>}
-        <button className="button" disabled={busy || hasUnsavedSettings} type="button" onClick={() => setShowActivityPicker(true)}><AppIcon name="add" /> Add activity</button>
+        <TestCompositionEditor scope="bank" ownerId={bank.id} activityId={activity.id} items={test.items}
+          layout={test.settings.layout} canManage={bank.canManage === true} disabled={busy || hasUnsavedSettings}
+          itemHref={item => `/activity-banks/${bank.id}/activities/${item.bankActivityId}?testBankActivityId=${activity.id}`} removeItem={setItemPendingRemoval}
+          updateItem={(item, patch) => perform(() => api.updateBankTestItem(bank.id, activity.id, item.id, patch))}
+          saveLayout={(layout, expectedLayout) => perform(() => api.updateBankTest(bank.id, activity.id, { settings: { layout }, expectedLayout }))}
+          pickerOpen={showActivityPicker} openPicker={() => setShowActivityPicker(true)}
+          picker={{ activityTypes, activityDefinitions: definitions, activityBanks: banks, disabled: busy, creationScope: "bank", excludedBankActivityTypeKeys: excludedNestedTypes,
+            eyebrow: t("testComposition.composition"), title: t("testComposition.picker"),
+            onClose: () => setShowActivityPicker(false), onSelectActivityType: createTestActivity, onSelectBankActivity: addBankActivityToTest }} />
       </section>
-
-      {showActivityPicker ? (
-        <ActivityPickerDialog
-          activityTypes={activityTypes}
-          activityDefinitions={definitions}
-          activityBanks={banks}
-          creationScope="bank"
-          excludedBankActivityTypeKeys={excludedNestedTypes}
-          disabled={busy}
-          eyebrow="Reusable Test composition"
-          title="Add activity to Test"
-          onClose={() => setShowActivityPicker(false)}
-          onSelectActivityType={createTestActivity}
-          onSelectBankActivity={addBankActivityToTest}
-        />
-      ) : null}
       <ConfirmationDialog
         open={Boolean(itemPendingRemoval)}
         eyebrow="Remove Test activity"

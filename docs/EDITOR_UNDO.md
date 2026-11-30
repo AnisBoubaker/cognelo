@@ -5,8 +5,8 @@ Saved answers establish the editor's initial state. Loading or restoring an answ
 ## Lifetime and isolation
 
 - History is held only in browser memory. No undo operations, snapshots, or editor models are written to the database, local storage, session storage, or IndexedDB.
-- While a Test stays open, `MonacoModelScope` owns the models for its current attempt/view. `MonacoModelGroup` separates questions, including Web Design questions whose file IDs are identical. Each file/editor has its own document identity.
-- Switching questions or files retains their respective undo/redo stacks and cursor/scroll state. Detaching an editor closes the current native undo group without deleting earlier history or redo entries.
+- While a Test stays open, `MonacoModelScope` owns the models for its current attempt/view. `MonacoModelGroup` separates questions, including Web Design questions whose file IDs are identical. Each file/editor has its own document identity. Several programming questions can share a page: each mounted editor uses its question’s group, keeps its own model and cursor, and writes through a save host bound to that question. Keyboard undo and redo apply to the focused editor.
+- Switching pages or files retains their respective undo/redo stacks and cursor/scroll state. Detaching an editor closes the current native undo group without deleting earlier history or redo entries.
 - Leaving the Test, reloading, signing out, closing activity access, changing attempts, or changing between current answering and previous-submission views disposes that scope. Reopening starts with the saved answer and empty history; edits made afterward can be undone normally back to that baseline.
 - Editors outside a Test normally own their models locally. Programming Exercises own one scope for their mounted workspace so file changes retain independent Monaco history. `MonacoModelScope inherit` reuses an existing Test scope/group instead of replacing it, and creates a scope only when none exists. Standalone programming submission resets the editor identity before another answer can be entered. Models and view state are not held in a global activity-ID cache.
 

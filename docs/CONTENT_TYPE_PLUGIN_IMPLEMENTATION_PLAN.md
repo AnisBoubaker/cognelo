@@ -437,7 +437,7 @@ Decision: persist Markdown and edit it using the shared full visual/Markdown edi
 - Phase 5 is implemented.
 - Activity plugins have been moved under `packages/plugin-activities`.
 - Course content tree is canonical for placement/order/visibility.
-- Concrete GitHub repo, File, and Text content types live under `packages/plugin-content-types`.
+- GitHub repo, File, Link, and Text live under `packages/plugin-content-types`. All four also contribute [embedded Test materials](plugin-authoring/07-build-your-first-content-type-plugin.md#embedded-test-materials). The Test owns their page placement and revisions.
 - `packages/content-type-sdk` provides plugin-independent shared/server contracts and registries; `packages/plugin-registry` installs the concrete manifests and server handlers.
 - Core Prisma now has `CourseContentResource` and `ContentTypePluginInstallation`.
 - `CourseContentItemKind` now uses `content` instead of `material`; legacy `materialId` remains only as a compatibility bridge until later phases migrate callers and seed data fully.

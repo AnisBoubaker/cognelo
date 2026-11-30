@@ -1848,6 +1848,21 @@ a.card:hover,
   }
 }
 
+.test-page-break {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.test-page-break::before,
+.test-page-break::after {
+  content: "";
+  flex: 1;
+  border-block-start: 1px dashed var(--line);
+}
+
 .test-submission-review {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -3611,6 +3626,28 @@ button:hover > .disclosure-indicator {
 .test-activity-step {
   min-width: var(--button-height);
   font-variant-numeric: tabular-nums;
+}
+
+.test-page-step {
+  flex-direction: column;
+  gap: 1px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  line-height: 1.15;
+}
+
+.test-page-step small {
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.test-page-step:disabled {
+  opacity: 1;
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--muted);
 }
 
 .test-activity-step[aria-current="step"] {

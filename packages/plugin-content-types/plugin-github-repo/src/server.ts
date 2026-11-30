@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { ContentEmbeddingDocumentsResult, ServerContentResourceRecord, ServerContentTypePlugin } from "@cognelo/content-type-sdk/server";
 import { buildContentVectorIndex, searchContentVectorIndex, type ContentVectorIndex } from "@cognelo/content-type-sdk/vector";
 import { Prisma, prisma } from "@cognelo/db";
-import { normalizeGithubRepoUrl } from "./shared";
+import { githubRepoUrlSchema, normalizeGithubRepoUrl } from "./shared";
 
 const EMBEDDING_INDEX_KEY = "embeddingIndex";
 
@@ -29,6 +29,13 @@ function readUrl(metadata: Record<string, unknown> | undefined) {
 
 export const githubRepoContentServerPlugin: ServerContentTypePlugin = {
   key: "github-repo-content",
+  testMaterial: {
+    normalize: metadata => ({ url: normalizeGithubRepoUrl(z.string().max(4000).parse(metadata.url)) }),
+    studentMetadata: metadata => {
+      const url = githubRepoUrlSchema.safeParse(metadata.url);
+      return url.success ? { url: url.data } : {};
+    }
+  },
   studentExport: async ({ resource }) => {
     const raw = readUrl(resource.metadata);
     if (!raw) return { blocks: [] };

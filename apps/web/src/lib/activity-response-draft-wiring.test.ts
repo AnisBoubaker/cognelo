@@ -22,7 +22,9 @@ describe("activity response draft wiring", () => {
     expect(renderersSource).toContain("executionStateHost={executionHost}");
   });
 
-  it("remounts the embedded renderer when Test navigation selects another item", () => {
-    expect(testRuntimeSource).toContain('key={`${selectedItem.id}:${JSON.stringify(selectedItem.activity.config)}:${selectedItem.activity.description}`}');
+  it("isolates each mounted Test item and reloads its editor when the authored question changes", () => {
+    expect(testRuntimeSource).toContain("<MonacoModelGroup id={item.id}>");
+    expect(testRuntimeSource).toContain("key={question.contentKey}");
+    expect(testRuntimeSource).toContain("contentKey: JSON.stringify([item.activity.config, item.activity.description])");
   });
 });

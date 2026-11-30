@@ -156,6 +156,12 @@ For full-page authoring, declare `editorRendererKey` and register the editor ada
 
 Declare `markdownFields` for top-level metadata fields containing managed image references. Core reconciles those fields transactionally when resources are created, saved, or duplicated; plugins must not activate media themselves or expose private filesystem paths. The generic update accepts optional `isVisible`, validates it, and atomically updates the placement along with authored content. Direct reader APIs require course management or an accessible section and visible resource.
 
+### Embedded Test materials
+
+For course and bank Test authors, set the definition’s `testMaterialEditor` to `markdown`, `url`, `link`, or `file`. The enabled definition supplies the Material picker’s localized name, description, default title, and icon. The shared form edits public fields for that input type. Materials have no child activity, points, or learner response.
+
+Register the matching `testMaterial` adapter on the server plugin. Its `normalize` handler validates saved metadata in the context of the owning course or bank Test. Its `studentMetadata` handler projects only public display data. A file adapter can implement `upload` and `download`. The host checks management rights for staging and resolves learner downloads from an authorized Test layout. Keep immutable storage handles valid for published copies and retained revisions. See the [File implementation](../../packages/plugin-content-types/plugin-file/README.md#test-attachments) and [Test composition](../TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#material-and-page-authoring).
+
 ## 5. Register The Plugin
 
 Register the shared definition in:

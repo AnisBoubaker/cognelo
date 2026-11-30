@@ -18,3 +18,5 @@
 - Own `indexing.policy` and `indexing.prepare`; core supplies authorized embedding storage and search. Never call a sibling plugin. Prepared semantic indexes remain outside public resource metadata. See [service contract](../../../docs/MATERIAL_EMBEDDING_SERVICES.md).
 
 - [Student course exports](docs/REFERENCE.md#student-course-exports) use the explicit server `studentExport` hook. Export only the saved public Markdown body; omit embedding indexes and other metadata. Authorized images use the shared media references.
+
+- Test elements retain their Markdown body under the owning Test layout. Use the plugin’s bounded body schema and shared sanitized renderer. See [Text in Tests](docs/REFERENCE.md#text-in-tests).

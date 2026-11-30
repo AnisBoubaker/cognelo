@@ -49,3 +49,7 @@ This material provides plugin-owned preparation/refresh through core. See [mater
 ## Student course exports
 
 The optional server `studentExport` handler contributes to the teacher-enabled [course ZIP](../../../docs/STUDENT_COURSE_EXPORTS.md). Export only the normalized public repository URL and title. Do not fetch repository contents, credentials or derived indexes. Core owns actual learner enrollment, effective folder/section visibility, plugin activation and final access revalidation.
+
+## Repository links in Tests
+
+Teachers can add a public GitHub repository directly to a course or bank Test page. The plugin validates and normalizes the URL on save and exposes that URL to the learner. Opening the page and saving the composition perform no repository fetch or indexing. See [Test composition](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#material-and-page-authoring).

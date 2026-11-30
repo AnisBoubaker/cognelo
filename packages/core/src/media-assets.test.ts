@@ -7,6 +7,8 @@ const db = vi.hoisted(() => ({
   $transaction: vi.fn(),
   courseGroupActivity: { findMany: vi.fn() },
   courseGroup: { findMany: vi.fn() },
+  activityAttempt: { findFirst: vi.fn() }, test: { findFirst: vi.fn() },
+  contentTypePluginInstallation: { findMany: vi.fn() },
   mediaAsset: { count: vi.fn(), create: vi.fn(), deleteMany: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
   mediaAssetReference: { findMany: vi.fn(), createMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() },
   mediaBlob: { deleteMany: vi.fn(), upsert: vi.fn() }
@@ -23,6 +25,14 @@ const groups = vi.hoisted(() => ({
   getGroupAssignedActivity: vi.fn()
 }));
 
+vi.mock("@cognelo/content-type-sdk", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@cognelo/content-type-sdk")>(),
+  getContentTypePluginForType: () => ({ key: "text-plugin" })
+}));
+vi.mock("@cognelo/content-type-sdk/server", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@cognelo/content-type-sdk/server")>(),
+  getServerContentTypePlugin: () => ({ testMaterial: { studentMetadata: (metadata: { body: string }) => ({ body: metadata.body }) } })
+}));
 const activityDefinition = vi.hoisted(() => vi.fn());
 vi.mock("@cognelo/activity-sdk", () => ({ getActivityDefinition: activityDefinition }));
 vi.mock("@cognelo/db", () => ({ prisma: db, Prisma: {} }));
@@ -142,6 +152,42 @@ describe("media asset references", () => {
     expect(content.getContentResourceForPluginRoute).toHaveBeenCalledWith(student, "course-1", "resource-1", { groupId: "group-1", enforceVisibility: true });
     groups.assertCanViewGroup.mockRejectedValue(new Error("Section closed"));
     await expect(getMediaAssetForDelivery(student, "material-image")).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("serves Test material images only for the selected learner sitting, allowed session and available material", async () => {
+    const student = { id: "learner", roles: ["student"] } as never;
+    const scope = { activityId: "test-shell", groupId: "group" };
+    const image = "image123";
+    const storageKey = "blobs/sha256/aa/bb/" + "c".repeat(64);
+    await mkdir(path.dirname(path.join(storageRoot, storageKey)), { recursive: true });
+    await writeFile(path.join(storageRoot, storageKey), "image");
+    db.mediaAsset.findUnique.mockResolvedValue({ id: image, status: "active", createdById: "teacher", originalName: "image.png",
+      blob: { storageKey, mimeType: "image/png" },
+      references: [{ fieldKey: "testLayout", activity: { id: scope.activityId, courseId: "course" } }] });
+    db.courseGroupActivity.findMany.mockResolvedValue([scope]);
+    const assignment = { metadata: { timeLimitMinutes: 5 }, availableUntil: null };
+    groups.getGroupAssignedActivity.mockResolvedValue({ activityType: { key: "test" }, assignment });
+    db.contentTypePluginInstallation.findMany.mockResolvedValue([{ key: "text-plugin" }]);
+    const settings = { allowResume: false, layout: [{ kind: "material", id: "intro", contentTypeKey: "text", title: "Instructions",
+      metadata: { body: "![diagram](/api/media-assets/image123/content)" } }] };
+    db.test.findFirst.mockResolvedValue({ settings });
+    db.activityAttempt.findFirst.mockResolvedValue(null);
+    await expect(getMediaAssetForDelivery(student, image)).rejects.toMatchObject({ status: 403 });
+    db.activityAttempt.findFirst.mockResolvedValue({ startedAt: new Date(), metadata: { manifest: { sessionId: "first" } } });
+    await expect(getMediaAssetForDelivery(student, image, { testSessionId: "other" })).rejects.toMatchObject({ status: 403 });
+    await expect(getMediaAssetForDelivery(student, image, { testSessionId: "first" })).resolves.toMatchObject({ byteSize: 5 });
+    groups.getGroupAssignedActivity.mockResolvedValue({ assignment: { ...assignment, availableUntil: new Date(0) } });
+    await expect(getMediaAssetForDelivery(student, image, { testSessionId: "first" })).rejects.toMatchObject({ status: 403 });
+    db.activityAttempt.findFirst.mockResolvedValue({ testRevision: { settings: { layout: [] } } });
+    await expect(getMediaAssetForDelivery(student, image, { testView: "previous" })).rejects.toMatchObject({ status: 403 });
+    expect(db.activityAttempt.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      ...scope, courseId: "course", pluginKey: "core:test", participant: { userId: "learner", role: "student" },
+      lifecycle: { in: ["submitted", "graded"] }
+    } }));
+    db.activityAttempt.findFirst.mockResolvedValue({ testRevision: { settings } });
+    await expect(getMediaAssetForDelivery(student, image, { testView: "previous" })).resolves.toMatchObject({ byteSize: 5 });
+    db.contentTypePluginInstallation.findMany.mockResolvedValue([]);
+    await expect(getMediaAssetForDelivery(student, image, { testView: "previous" })).rejects.toMatchObject({ status: 403 });
   });
 
   it("requires an active Safe Exam Browser session before delivering protected activity media", async () => {

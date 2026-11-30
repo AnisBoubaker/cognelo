@@ -7,7 +7,7 @@ import { ActionIcon, isActivityContentClosedError } from "@cognelo/activity-ui";
 
 import { useApplicationTime } from "@cognelo/activity-ui";
 
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { TimedActivityAutoSubmit } from "@cognelo/activity-sdk";
 import { CodeEditor, EditActionBar, KnowledgeGenerationModeField, MarkdownRenderer, ProgressDialog, RichTextEditor, codeLanguageOptions, getEditActionBarCopy, useActivityKnowledgeGeneration, useNotifications, useUnsavedChangesGuard, type ActivityKnowledgeGenerationRequest, type GeneratedKnowledgeSelection } from "@cognelo/activity-ui";
 import {
@@ -1214,6 +1214,7 @@ function McqQuestionCard({
   onMultipleChoice: (question: McqQuestion, choiceId: string, checked: boolean) => void;
   disabled: boolean;
 }) {
+  const choiceGroup = useId();
   const expected = question.choices.filter((choice) => choice.isCorrect).map((choice) => choice.id).sort();
   const showQuestionFeedback = showFeedback && (Boolean(question.learnerGrade) || question.choices.every((choice) => typeof choice.isCorrect === "boolean"));
   const pointUnit = question.learnerGrade ? question.learnerGrade.pointUnit * questionMaxScore : expected.length ? questionMaxScore / expected.length : 0;
@@ -1305,7 +1306,7 @@ function McqQuestionCard({
               <input
                 checked={checked}
                 disabled={disabled}
-                name={question.id}
+                name={choiceGroup}
                 type={question.mode === "single" ? "radio" : "checkbox"}
                 style={{
                   flex: "0 0 auto",

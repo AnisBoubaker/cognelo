@@ -183,7 +183,17 @@ export type ContentIndexingService = {
   }) => Promise<PreparedContentIndex>;
 };
 
+/** Portable, learner-facing content that can be embedded in an immutable Test revision. */
+export type TestMaterialContext = { courseId?: string; activityBankId?: string; activityId: string };
+export type TestMaterialAdapter = {
+  normalize(metadata: Record<string, unknown>, context: TestMaterialContext, previous?: Record<string, unknown>): Record<string, unknown> | Promise<Record<string, unknown>>;
+  studentMetadata(metadata: Record<string, unknown>): Record<string, unknown>;
+  upload?(request: Request, context: TestMaterialContext): Promise<Record<string, unknown>>;
+  download?(metadata: Record<string, unknown>): Promise<Response>;
+};
+
 export type ServerContentTypePlugin = {
+  testMaterial?: TestMaterialAdapter;
   /** Called only for a currently visible learner material. Never return private summaries/indexes. */
   studentExport?: (input: { user: CurrentUser; resource: ServerContentResourceRecord; signal?: AbortSignal }) => Promise<{
     blocks: ExportDocumentBlock[];

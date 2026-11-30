@@ -25,6 +25,7 @@ The host menu uses the shared portaled ContextMenu, with viewport bounds, scroll
 | Action | Icon name |
 | --- | --- |
 | Add / Create | `add` |
+| New page in a Test | `newPage` |
 | Edit | `edit` |
 | Save | `save` |
 | Cancel / Close | `close` |

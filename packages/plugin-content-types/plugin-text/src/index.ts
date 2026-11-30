@@ -15,6 +15,7 @@ export const textContentPlugin: ContentTypePlugin = {
       defaultTitle: { default: "Text note" },
       icon: "text",
       createMode: "shell",
+      testMaterialEditor: "markdown",
       embeddingSource: "text_body",
       settingsRendererKey: "text-content-settings",
       editorRendererKey: "text-content-editor",

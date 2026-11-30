@@ -26,3 +26,5 @@
 - Settings explanations use the shared circled help control after their label on the same row; source counts and generation outcomes remain visible and errors use existing notifications. See [contextual help](../../../docs/CONTEXTUAL_HELP.md).
 
 - [Student course exports](docs/REFERENCE.md#student-course-exports) use the explicit server `studentExport` hook. Export only validated public URL, title and plain-text description. Do not fetch the page or load private summaries, generation settings or derived indexes.
+
+- [Links in Tests](docs/REFERENCE.md#links-in-tests) carry only the validated URL, optional plain-text description and new-tab preference. Keep private summaries and generation settings out of Test snapshots.

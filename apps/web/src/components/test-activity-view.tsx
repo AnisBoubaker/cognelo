@@ -8,13 +8,12 @@ import { AppIcon } from "@/components/app-icon";
 
 import { isActivityContentClosedError } from "@cognelo/activity-ui";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ConfirmationDialog, EditActionBar, MarkdownRenderer, MonacoModelGroup, MonacoModelScope, ProgressDialog, RichTextEditor, useNotifications, useUnsavedChangesGuard } from "@cognelo/activity-ui";
 import type { ActivityExecutionStateHost } from "@cognelo/activity-sdk";
-import { ActivityPickerDialog } from "@/components/activity-picker-dialog";
 import { TestItemWeight } from "@/components/test-item-weight";
+import { TestCompositionEditor } from "@/components/test-composition-editor";
 import {
   api,
   ApiError,
@@ -36,6 +35,8 @@ import { createStudentPreviewStateHost } from "@/lib/student-preview-state-host"
 import { formatRemainingTime, getTestCountdownTone, shouldAutoSubmitTestAttempt } from "@/lib/test-countdown";
 import { useActivityMessagingStatus } from "@/components/activity-content-boundary";
 import { ActivityLiveControlPortal } from "@/components/activity-live-controls";
+import { testLayoutPages, type TestLayoutContentElement } from "@cognelo/contracts";
+import { TestRuntimeMaterial } from "./test-runtime-material";
 import { useServerCountdown } from "@/lib/use-server-countdown";
 
 type Props = {
@@ -146,12 +147,8 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
   async function addItem(input: Record<string, unknown>) {
     setBusy(true);
     try {
-      const result = await api.createTestItem(courseId, activity.id, input);
-      setTest((current) => current ? {
-        ...current,
-        items: [...current.items.filter((item) => item.id !== result.item.id), result.item]
-          .sort((left, right) => left.position - right.position)
-      } : current);
+      await api.createTestItem(courseId, activity.id, input);
+      await refresh();
       notifications.success("Activity added to the Test.");
       return true;
     } catch (reason) {
@@ -190,7 +187,7 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
   const saveSettings = useCallback(async () => {
     if (!test) return;
     await perform(
-      () => api.updateTest(courseId, activity.id, { title: title.trim(), description, settings: test.settings }),
+      () => api.updateTest(courseId, activity.id, { title: title.trim(), description, settings: { ...test.settings, layout: undefined } }),
       "Test settings saved."
     );
   }, [activity.id, courseId, description, test, title]);
@@ -244,7 +241,6 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
   }
 
   const settings = test.settings;
-  const totalPoints = test.items.reduce((total, item) => total + item.pointsPossible, 0);
   return (
     <div className="stack">
       <section className="section stack">
@@ -288,7 +284,7 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
         </div>
         <label className="checkbox-row">
           <input type="checkbox" checked={settings.randomizeItems} disabled={!canManage || busy} onChange={(event) => setTest({ ...test, settings: { ...settings, randomizeItems: event.target.checked } })} />
-          <span>Randomize activity order for each attempt</span>
+          <span>{t("testComposition.randomize")}</span>
         </label>
         <label className="checkbox-row">
           <input type="checkbox" checked={settings.allowResume} disabled={!canManage || busy} onChange={(event) => setTest({ ...test, settings: { ...settings, allowResume: event.target.checked } })} />
@@ -334,72 +330,21 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
 
       <section className="section stack">
         <div>
-          <p className="eyebrow">Composition</p>
-          <HelpLabel help={"Each item is a regular activity owned by this Test."}><h2>Test activities</h2></HelpLabel>
-
+          <p className="eyebrow">{t("testComposition.composition")}</p>
+          <h2>{t("testComposition.heading")}</h2>
         </div>
         {canManage ? <div className="row wrap"><TestAiGradingInstructionsAction scope="course" ownerId={courseId}
           activityId={activity.id} disabled={busy || hasUnsavedSettings} onApplied={refresh} /></div> : null}
-        {test.items.length ? test.items.map((item, index) => (
-          <article className="card card-compact" key={item.id}>
-            <div className="stack">
-              <div className="row row-between">
-                <strong>{index + 1}. {item.activity.title}</strong>
-                <TestItemWeight points={item.pointsPossible} totalPoints={totalPoints} locale={locale} />
-              </div>
-              <span className="muted">{item.activity.activityType.name}</span>
-              <div className="form-grid-two">
-                <label className="field">Points
-                  <input min={0} step="0.5" type="number" defaultValue={item.pointsPossible} disabled={!canManage || busy || hasUnsavedSettings} onBlur={(event) => perform(() => api.updateTestItem(courseId, activity.id, item.id, { pointsPossible: Number(event.target.value) }))} />
-                </label>
-                <label className="checkbox-row">
-                  <input type="checkbox" checked={item.isRequired} disabled={!canManage || busy || hasUnsavedSettings} onChange={(event) => perform(() => api.updateTestItem(courseId, activity.id, item.id, { isRequired: event.target.checked }))} />
-                  <span>Required</span>
-                </label>
-              </div>
-            </div>
-            {canManage ? <div className="section-actions">
-              <Link className="button secondary" href={activityEditorHref(courseId, item.activityId, returnContext, activity.id)}><AppIcon name="edit" /> Edit</Link>
-              <button className="button secondary" disabled={busy || hasUnsavedSettings || index === 0} type="button" onClick={() => perform(async () => {
-                const previous = test.items[index - 1];
-                await api.updateTestItem(courseId, activity.id, item.id, { position: previous.position });
-                await api.updateTestItem(courseId, activity.id, previous.id, { position: item.position });
-              })} aria-label={t("courseDetail.moveUp")}><AppIcon name="up" /></button>
-              <button className="button secondary" disabled={busy || hasUnsavedSettings || index === test.items.length - 1} type="button" onClick={() => perform(async () => {
-                const next = test.items[index + 1];
-                await api.updateTestItem(courseId, activity.id, item.id, { position: next.position });
-                await api.updateTestItem(courseId, activity.id, next.id, { position: item.position });
-              })} aria-label={t("courseDetail.moveDown")}><AppIcon name="down" /></button>
-              <button className="button danger" disabled={busy || hasUnsavedSettings} type="button" onClick={() => setItemPendingRemoval(item)}><AppIcon name="remove" /> Remove</button>
-            </div> : null}
-          </article>
-        )) : <p className="muted">This Test does not contain any activities yet.</p>}
-
-        {canManage ? (
-          <button
-            className="button"
-            disabled={busy || hasUnsavedSettings}
-            type="button"
-            onClick={() => setShowActivityPicker(true)}
-          >
-            <AppIcon name="add" />
-            Add activity
-          </button>
-        ) : null}
+        <TestCompositionEditor scope="course" ownerId={courseId} activityId={activity.id} items={test.items}
+          layout={test.settings.layout} canManage={canManage} disabled={busy || hasUnsavedSettings}
+          itemHref={item => activityEditorHref(courseId, item.activityId, returnContext, activity.id)} removeItem={setItemPendingRemoval}
+          updateItem={(item, patch) => perform(() => api.updateTestItem(courseId, activity.id, item.id, patch))}
+          saveLayout={(layout, expectedLayout) => perform(() => api.updateTest(courseId, activity.id, { settings: { layout }, expectedLayout }))}
+          pickerOpen={showActivityPicker} openPicker={() => setShowActivityPicker(true)}
+          picker={{ activityTypes, activityDefinitions: definitions, activityBanks: banks, disabled: busy,
+            eyebrow: t("testComposition.composition"), title: t("testComposition.picker"),
+            onClose: () => setShowActivityPicker(false), onSelectActivityType: createTestActivity, onSelectBankActivity: addBankActivityToTest }} />
       </section>
-      {showActivityPicker ? (
-        <ActivityPickerDialog
-          activityTypes={activityTypes}
-          activityDefinitions={definitions}
-          activityBanks={banks}
-          disabled={busy}
-          eyebrow="Test composition"
-          title="Add activity to Test"
-          onClose={() => setShowActivityPicker(false)}
-          onSelectActivityType={createTestActivity}
-          onSelectBankActivity={addBankActivityToTest}
-        />
-      ) : null}
       <ConfirmationDialog
         open={Boolean(itemPendingRemoval)}
         eyebrow="Remove Test activity"
@@ -470,8 +415,9 @@ function TestStudentRuntime({
   const courseId = activityRouteCourseId ?? "";
   const notifications = useNotifications();
   const [runtime, setRuntime] = useState<CourseTestRuntime | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [furthestVisitedIndex, setFurthestVisitedIndex] = useState(0);
+  const [selection, setSelection] = useState<{ page: number; element: string | null }>({ page: 0, element: null });
+  const [furthestVisitedPage, setFurthestVisitedPage] = useState(0);
+  const nextFocus = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [longRunningStudentAction, setLongRunningStudentAction] = useState<"start" | "submit" | null>(null);
@@ -487,9 +433,7 @@ function TestStudentRuntime({
   const autoSubmittedAttemptRef = useRef<string | null>(null);
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const runtimeRef = useRef(runtime);
-  const selectedIndexRef = useRef(selectedIndex);
   runtimeRef.current = runtime;
-  selectedIndexRef.current = selectedIndex;
 
   const applyRuntime = useCallback((nextRuntime: CourseTestRuntime) => {
     setRuntime(nextRuntime);
@@ -530,9 +474,8 @@ function TestStudentRuntime({
         if (cancelled) return;
         await saveQueueRef.current;
         const previous = runtimeRef.current;
-        const selectedId = previous?.test.items[selectedIndexRef.current]?.id;
-        const selectedPosition = next.test.items.findIndex((item) => item.id === selectedId);
-        if (JSON.stringify(previous?.test.items.map((item) => [item.id, item.activity.config, item.activity.description])) !==
+        if (JSON.stringify(previous?.test.settings.layout) !== JSON.stringify(next.test.settings.layout) ||
+          JSON.stringify(previous?.test.items.map((item) => [item.id, item.activity.config, item.activity.description])) !==
           JSON.stringify(next.test.items.map((item) => [item.id, item.activity.config, item.activity.description]))) {
           setReviewAnswers(null);
           setShowSubmitConfirmation(false);
@@ -546,7 +489,6 @@ function TestStudentRuntime({
           }) },
           timing: next.timing, availability: next.availability, resume: next.resume
         } : next);
-        setSelectedIndex((index) => selectedPosition >= 0 ? selectedPosition : Math.min(index, Math.max(0, next.test.items.length - 1)));
         onNewAttemptAvailabilityChange?.(next.attempt?.lifecycle === "started" || next.availability.canStart);
         onPreviousSubmissionsAvailabilityChange?.(next.hasPreviousSubmissions);
       } catch { /* Access changes are handled by the assigned activity host. */ }
@@ -570,8 +512,8 @@ function TestStudentRuntime({
   }
 
   useEffect(() => {
-    setSelectedIndex(0);
-    setFurthestVisitedIndex(0);
+    setSelection({ page: 0, element: null });
+    setFurthestVisitedPage(0);
     setPendingSaveCount(0);
     setReviewAnswers(null);
     setShowSubmitConfirmation(false);
@@ -584,10 +526,64 @@ function TestStudentRuntime({
     }
   }, [reviewAnswers]);
 
-  const selectedRuntimeItem = runtime?.test.items[selectedIndex] ?? null;
+  const runtimeItems = runtime?.test.items;
+  const layout = runtime?.test.settings.layout;
+  const pages = useMemo(() => layout ? testLayoutPages(layout) :
+    (runtimeItems ?? []).map((item) => [{ kind: "question" as const, testItemId: item.id }]), [layout, runtimeItems]);
+  const navigationSteps = useMemo(() => {
+    const numbers = new Intl.NumberFormat(locale);
+    const plurals = new Intl.PluralRules(locale);
+    return pages.map((entries, index) => {
+      const questionCount = entries.filter(element => element.kind === "question").length;
+      const singular = plurals.select(questionCount) === "one";
+      const page = numbers.format(index + 1);
+      const count = numbers.format(questionCount);
+      return {
+        key: testElementKey(entries[0]), page,
+        summary: t(singular ? "courseDetail.testPageOneQuestionShort" : "courseDetail.testPageQuestionsShort", { count }),
+        label: t(singular ? "courseDetail.testPageOneQuestionLabel" : "courseDetail.testPageQuestionsLabel", { page, count })
+      };
+    });
+  }, [locale, pages, t]);
+  // Anchor navigation to a stable element so a live layout edit can move the
+  // current question to a new page without switching the learner to another one.
+  const anchoredPage = pages.findIndex((page) => page.some((element) => testElementKey(element) === selection.element));
+  const pageIndex = anchoredPage < 0 ? Math.min(selection.page, Math.max(0, pages.length - 1)) : anchoredPage;
+  const page = pages[pageIndex] ?? [];
+  const activeElement = page.find((element) => testElementKey(element) === selection.element) ?? page[0];
+  const usesPageLabels = pages.some((entries) => entries.length !== 1 || entries[0].kind !== "question");
+  const questionById = useMemo(() => new Map(runtimeItems?.map((item, index) => [item.id, {
+    item, number: index + 1, contentKey: JSON.stringify([item.activity.config, item.activity.description])
+  }])), [runtimeItems]);
+  const firstElementKey = activeElement && testElementKey(activeElement);
+  useEffect(() => {
+    if (runtime?.attempt && firstElementKey && !selection.element) setSelection({ page: pageIndex, element: firstElementKey });
+  }, [runtime?.attempt, firstElementKey, selection.element, pageIndex]);
+
+  useLayoutEffect(() => {
+    if (!nextFocus.current || reviewAnswers) return;
+    const target = document.getElementById(nextFocus.current);
+    nextFocus.current = null;
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }, [pageIndex, reviewAnswers, selection]);
+
+  function goToPage(index: number, element = pages[index]?.[0]) {
+    if (!element) return;
+    const key = testElementKey(element);
+    nextFocus.current = `test-element-${key}`;
+    setSelection({ page: index, element: key });
+    setFurthestVisitedPage((current) => Math.max(current, index));
+    setReviewAnswers(null);
+  }
+
+  function selectElement(element: TestLayoutContentElement) {
+    const key = testElementKey(element);
+    if (selection.element !== key) setSelection({ page: pageIndex, element: key });
+  }
   const messageItemRef = useActivityMessagingStatus()?.activeTestItem;
   const messageItemId = !studentPreview && studentViewMode === "attempt" && runtime?.attempt?.lifecycle === "started"
-    && !runtime.resume.blocked && reviewAnswers === null ? selectedRuntimeItem?.id : undefined;
+    && !runtime.resume.blocked && reviewAnswers === null && activeElement?.kind === "question" ? activeElement.testItemId : undefined;
   const messageAttemptId = runtime?.attempt?.id;
   useLayoutEffect(() => {
     if (!messageItemRef) return;
@@ -596,67 +592,17 @@ function TestStudentRuntime({
     return () => { if (messageItemRef.current === context) messageItemRef.current = null; };
   }, [activity.id, messageAttemptId, messageItemId, messageItemRef]);
 
-  const executionHost = useMemo<ActivityExecutionStateHost<Record<string, unknown>> | null>(() => {
-    if (!runtime?.attempt || !selectedRuntimeItem) return null;
-    if (studentPreview) {
-      const stateHost = createStudentPreviewStateHost<Record<string, unknown>>({
-        courseId,
-        groupId,
-        activityId: `${activity.id}:test-item:${selectedRuntimeItem.id}`,
-        sessionId: studentPreview.sessionId
-      });
-      return {
-        ...stateHost,
-        executeAction: <TResult,>(action: string, payload: unknown) => api.executeStudentPreviewTestItemAction<TResult>(
-          courseId,
-          groupId,
-          activity.id,
-          selectedRuntimeItem.id,
-          action,
-          payload
-        )
-      };
+  const waitForSaves = useCallback(() => saveQueueRef.current, []);
+  const queueSave = useCallback(async (write: () => Promise<unknown>) => {
+    setPendingSaveCount((count) => count + 1);
+    const operation = saveQueueRef.current.then(write);
+    saveQueueRef.current = operation.then(() => undefined, () => undefined);
+    try {
+      await operation;
+    } finally {
+      setPendingSaveCount((count) => Math.max(0, count - 1));
     }
-    const parentAttemptId = runtime.attempt.id;
-    const testItemId = selectedRuntimeItem.id;
-    return {
-      context: {
-        kind: "test_item",
-        parentAttemptId,
-        testItemId,
-        testItemAttemptId: selectedRuntimeItem.itemAttempt?.id ?? null
-      },
-      load: async () => {
-        await saveQueueRef.current;
-        return (await api.testItemAttempt(courseId, groupId, activity.id, testItemId, parentAttemptId, sessionId)).itemAttempt?.state ?? null;
-      },
-      save: async (state) => {
-        setPendingSaveCount((current) => current + 1);
-        const save = saveQueueRef.current.then(async () => {
-          await api.saveTestItemState(courseId, groupId, activity.id, testItemId, parentAttemptId, state, sessionId, selectedRuntimeItem.activity.config);
-        });
-        saveQueueRef.current = save.catch(() => undefined);
-        try {
-          await save;
-          return state;
-        } finally {
-          setPendingSaveCount((current) => Math.max(0, current - 1));
-        }
-      },
-      executeAction: async <TResult,>(action: string, payload: unknown) => {
-        return api.executeTestItemAction<TResult>(
-          courseId,
-          groupId,
-          activity.id,
-          testItemId,
-          parentAttemptId,
-          sessionId,
-          action,
-          payload
-        );
-      }
-    };
-  }, [activity.id, courseId, groupId, runtime?.attempt?.id, selectedRuntimeItem?.id, selectedRuntimeItem?.activity.config, selectedRuntimeItem?.itemAttempt?.id, sessionId, studentPreview]);
+  }, []);
 
   async function startTest() {
     setBusy(true);
@@ -711,9 +657,9 @@ function TestStudentRuntime({
     }
   }
 
-  function returnToActivity(index: number) {
-    setSelectedIndex(index);
-    setReviewAnswers(null);
+  function returnToActivity(testItemId: string) {
+    const target = pages.findIndex((entries) => entries.some((element) => element.kind === "question" && element.testItemId === testItemId));
+    if (target >= 0) goToPage(target, { kind: "question", testItemId });
   }
 
   async function finishTest(onlyIfExpired = false) {
@@ -795,7 +741,8 @@ function TestStudentRuntime({
   }
 
   const attemptStarted = runtime.attempt?.lifecycle === "started" && !runtime.resume.blocked;
-  const selectedItem = selectedRuntimeItem;
+  const testPath = `/courses/${courseId}/groups/${groupId}/${studentPreview ? "student-preview/activities" : "activities/assigned"}/${activity.id}/test`;
+  const fileSearch = studentPreview ? "" : `?${new URLSearchParams({ view: studentViewMode, sessionId })}`;
   const totalPoints = runtime.test.items.reduce((total, item) => total + item.pointsPossible, 0);
   const isReadOnly = !attemptStarted;
   const reviewing = reviewAnswers !== null && attemptStarted;
@@ -887,7 +834,7 @@ function TestStudentRuntime({
                 <span className={`metadata-badge${reviewAnswers[item.id] ? "" : " is-warning"}`}>
                   {t(reviewAnswers[item.id] ? "courseDetail.testAnswered" : "courseDetail.testNotAnswered")}
                 </span>
-                <button className="button secondary" disabled={busy} type="button" onClick={() => returnToActivity(index)}
+                <button className="button secondary" disabled={busy} type="button" onClick={() => returnToActivity(item.id)}
                   aria-label={t("courseDetail.testReviewExercise", { title: item.activity.title })}>
                   <AppIcon name="review" />
                   {t("courseDetail.testReviewAction")}
@@ -896,7 +843,7 @@ function TestStudentRuntime({
             ))}
           </ol>
           <div className="section-actions">
-            <button className="button secondary" disabled={busy} type="button" onClick={() => returnToActivity(selectedIndex)}>
+            <button className="button secondary" disabled={busy} type="button" onClick={() => goToPage(pageIndex, activeElement)}>
               <AppIcon name="back" />
               {t("courseDetail.testBackToAnswers")}
             </button>
@@ -915,69 +862,76 @@ function TestStudentRuntime({
             </div>
             <MarkdownRenderer markdown={runtime.test.activity.description} />
             <div className="inline-panel">
-              <strong>{t("courseDetail.testActivityPosition", { current: Math.min(selectedIndex + 1, runtime.test.items.length), total: runtime.test.items.length })}</strong>
+              <strong>{t(usesPageLabels ? "courseDetail.testPagePosition" : "courseDetail.testActivityPosition", { current: Math.min(pageIndex + 1, pages.length), total: pages.length })}</strong>
             </div>
-            <div className="section-actions" aria-label={t("courseDetail.testActivitiesLabel")}>
-              {runtime.test.items.map((item, index) => {
-                const sequentiallyLocked = runtime.test.settings.navigationMode === "sequential" && index > furthestVisitedIndex;
+            <nav className="section-actions" aria-label={t("courseDetail.testPagesLabel")}>
+              {navigationSteps.map((step, index) => {
+                const sequentiallyLocked = runtime.test.settings.navigationMode === "sequential" && index > Math.max(pageIndex, furthestVisitedPage);
                 return (
                   <button
-                    aria-current={selectedIndex === index ? "step" : undefined}
-                    className="button test-activity-step"
+                    aria-current={pageIndex === index ? "step" : undefined}
+                    aria-label={step.label}
+                    title={step.label}
+                    className="button test-activity-step test-page-step"
                     disabled={sequentiallyLocked || busy || pendingSaveCount > 0}
-                    key={item.id}
+                    key={step.key}
                     type="button"
-                    onClick={() => {
-                      setSelectedIndex(index);
-                      setFurthestVisitedIndex((current) => Math.max(current, index));
-                    }}
+                    onClick={() => goToPage(index)}
                   >
-                    {index + 1}
+                    <span>{step.page}</span>
+                    <small>{step.summary}</small>
                   </button>
                 );
               })}
-            </div>
+            </nav>
           </section>
 
-          {selectedItem ? (
-            <section className="section stack" key={`${selectedItem.id}:${JSON.stringify(selectedItem.activity.config)}:${selectedItem.activity.description}`}>
-              <div>
-                <p className="eyebrow">{t("courseDetail.testActivityPosition", { current: selectedIndex + 1, total: runtime.test.items.length })}</p>
-                <div className="row row-between">
-                  <h2>{selectedItem.activity.title}</h2>
-                  <TestItemWeight points={selectedItem.pointsPossible} totalPoints={totalPoints} locale={locale} />
-                </div>
-              </div>
-              {runtime.resume.blocked ? (
-                <p className="muted">{t("courseDetail.testResumeDisabledSubmitting")}</p>
-              ) : renderStudentItem && executionHost ? <MonacoModelGroup id={selectedItem.id}>{renderStudentItem({
-                runtime,
-                item: selectedItem,
-                disabled: isReadOnly,
-                executionHost
-              })}</MonacoModelGroup> : <p className="error">{t("courseDetail.testRendererUnavailable")}</p>}
-            </section>
-          ) : null}
+          {page.map((element) => {
+            const key = testElementKey(element);
+            const question = element.kind === "question" ? questionById.get(element.testItemId) : null;
+            return (
+              <section className="section stack" key={key} id={`test-element-${key}`} tabIndex={-1}
+                onFocusCapture={() => selectElement(element)} onPointerDownCapture={() => selectElement(element)}>
+                {runtime.resume.blocked ? <p className="muted">{t("courseDetail.testResumeDisabledSubmitting")}</p> :
+                  element.kind === "material" ? (
+                    <TestRuntimeMaterial material={element} testPath={testPath} search={fileSearch} t={t} />
+                  ) : question ? (
+                    <>
+                      <div>
+                        <p className="eyebrow">{t("courseDetail.testActivityPosition", { current: question.number, total: runtime.test.items.length })}</p>
+                        <div className="row row-between">
+                          <h2>{question.item.activity.title}</h2>
+                          <TestItemWeight points={question.item.pointsPossible} totalPoints={totalPoints} locale={locale} />
+                        </div>
+                      </div>
+                      <TestPageQuestion
+                        key={question.contentKey}
+                        courseId={courseId} groupId={groupId} activityId={activity.id}
+                        sessionId={sessionId} previewSessionId={studentPreview?.sessionId}
+                        runtime={runtime} item={question.item} disabled={isReadOnly} renderStudentItem={renderStudentItem}
+                        waitForSaves={waitForSaves} queueSave={queueSave} unavailableLabel={t("courseDetail.testRendererUnavailable")}
+                      />
+                    </>
+                  ) : null}
+              </section>
+            );
+          })}
 
           <section className="section section-actions">
-            <button className="button secondary" disabled={selectedIndex === 0 || busy || pendingSaveCount > 0} type="button" onClick={() => setSelectedIndex((index) => Math.max(0, index - 1))}>
+            <button className="button secondary" disabled={pageIndex === 0 || busy || pendingSaveCount > 0} type="button" onClick={() => goToPage(pageIndex - 1)}>
               <AppIcon name="back" />
-              {t("courseDetail.testPreviousActivity")}
+              {t(usesPageLabels ? "courseDetail.testPreviousPage" : "courseDetail.testPreviousActivity")}
             </button>
-            {selectedIndex < runtime.test.items.length - 1 ? <button
+            {pageIndex < pages.length - 1 ? <button
               className="button secondary"
               disabled={busy || pendingSaveCount > 0}
               type="button"
-              onClick={() => {
-                const nextIndex = Math.min(runtime.test.items.length - 1, selectedIndex + 1);
-                setSelectedIndex(nextIndex);
-                setFurthestVisitedIndex((current) => Math.max(current, nextIndex));
-              }}
+              onClick={() => goToPage(pageIndex + 1)}
             >
-                                                               <AppIcon name="next" />
-              {t("courseDetail.testNextActivity")}
+              <AppIcon name="next" />
+              {t(usesPageLabels ? "courseDetail.testNextPage" : "courseDetail.testNextActivity")}
             </button> : null}
-            {attemptStarted && selectedIndex === runtime.test.items.length - 1 ? (
+            {attemptStarted && pageIndex === pages.length - 1 ? (
               <button className="button" disabled={busy || pendingSaveCount > 0} type="button" onClick={() => void openSubmissionReview()}>
                 <AppIcon name="submit" />
                 {pendingSaveCount > 0 ? t("courseDetail.testSavingAnswers") : t("courseDetail.testSubmit")}
@@ -1006,6 +960,75 @@ function TestStudentRuntime({
     </div>
     </MonacoModelScope>
   );
+}
+
+function testElementKey(element: TestLayoutContentElement) {
+  return element.kind === "question" ? `question-${element.testItemId}` : `material-${element.id}`;
+}
+
+function TestPageQuestion({
+  courseId, groupId, activityId, sessionId, previewSessionId, item, runtime, renderStudentItem, disabled,
+  waitForSaves, queueSave, unavailableLabel
+}: {
+  courseId: string; groupId: string; activityId: string; sessionId: string; previewSessionId?: string;
+  item: CourseTestRuntimeItem; runtime: CourseTestRuntime; renderStudentItem: Props["renderStudentItem"]; disabled: boolean;
+  waitForSaves: () => Promise<void>; queueSave: (write: () => Promise<unknown>) => Promise<void>; unavailableLabel: string;
+}) {
+  const parentAttemptId = runtime.attempt?.id;
+  const executionHost = useMemo<ActivityExecutionStateHost<Record<string, unknown>> | null>(() => {
+    if (!parentAttemptId) return null;
+    if (previewSessionId) {
+      const stateHost = createStudentPreviewStateHost<Record<string, unknown>>({
+        courseId,
+        groupId,
+        activityId: `${activityId}:test-item:${item.id}`,
+        sessionId: previewSessionId
+      });
+      return {
+        ...stateHost,
+        executeAction: <TResult,>(action: string, payload: unknown) => api.executeStudentPreviewTestItemAction<TResult>(
+          courseId,
+          groupId,
+          activityId,
+          item.id,
+          action,
+          payload
+        )
+      };
+    }
+    const testItemId = item.id;
+    return {
+      context: {
+        kind: "test_item",
+        parentAttemptId,
+        testItemId,
+        testItemAttemptId: item.itemAttempt?.id ?? null
+      },
+      load: async () => {
+        await waitForSaves();
+        return (await api.testItemAttempt(courseId, groupId, activityId, testItemId, parentAttemptId, sessionId)).itemAttempt?.state ?? null;
+      },
+      save: async (state) => {
+        await queueSave(() => api.saveTestItemState(courseId, groupId, activityId, testItemId, parentAttemptId, state, sessionId, item.activity.config));
+        return state;
+      },
+      executeAction: async <TResult,>(action: string, payload: unknown) => {
+        return api.executeTestItemAction<TResult>(
+          courseId,
+          groupId,
+          activityId,
+          testItemId,
+          parentAttemptId,
+          sessionId,
+          action,
+          payload
+        );
+      }
+    };
+  }, [activityId, courseId, groupId, parentAttemptId, item.id, item.activity.config, item.itemAttempt?.id, sessionId, previewSessionId, waitForSaves, queueSave]);
+
+  if (!renderStudentItem || !executionHost) return <p className="error">{unavailableLabel}</p>;
+  return <MonacoModelGroup id={item.id}>{renderStudentItem({ runtime, item, disabled, executionHost })}</MonacoModelGroup>;
 }
 
 function testAvailabilityMessageKey(reason: string | null) {

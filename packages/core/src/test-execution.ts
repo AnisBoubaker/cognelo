@@ -1,6 +1,7 @@
 import { GradingReviewRequestSchema } from "@cognelo/contracts";
 import { assertNoRequiredGradingReview, getActivityGradingReviews, gradingReviewRevision, requestActivityGradingReview, resolveTestItemGradingReview } from "./grading-review";
 import { projectStudentActivity } from "./student-activity";
+import { getTestLayout, layoutOrderKeys, liveTestLayout, shuffledTestLayout, studentTestLayout, testAttemptResumeBlocked, testLayoutQuestionIds, testManifestSettings } from "./test-layout";
 import { orderedLiveTestItems as orderedLiveItems } from "./test-item-order";
 import { applyAssignmentExceptions, exceptionsForParticipant, loadAssignmentExceptions } from "./activity-assignment-exceptions";
 import { lockTestAuthoring } from "./activity-authoring-live";
@@ -87,13 +88,17 @@ export async function startOrResumeTestAttempt(
   if (!existing) {
     const revision = await ensureCurrentTestRevision(context);
     const attemptSettings = withAssignmentTimeLimit(revision.settings, context.assignedActivity.assignment.metadata);
-    const revisionItems = orderManifestItems(revision.items, asRecord(attemptSettings).randomizeItems === true);
+    const layout = getTestLayout(revision.settings, revision.items.map(item => item.sourceTestItemId));
+    const initialLayout = asRecord(attemptSettings).randomizeItems === true ? shuffledTestLayout(layout) : layout;
+    const indexed = new Map(revision.items.map(item => [item.sourceTestItemId, item]));
+    const revisionItems = testLayoutQuestionIds(initialLayout).map(id => indexed.get(id)!);
     const manifest = {
       testId: context.test.id,
       sessionId: sessionId ?? null,
       testRevisionId: revision.id,
       revisionNumber: revision.revisionNumber,
-      settings: attemptSettings,
+      settings: testManifestSettings(attemptSettings),
+      layoutOrder: layoutOrderKeys(initialLayout),
       items: revisionItems.map((item) => ({
         testItemId: item.sourceTestItemId,
         activityId: item.sourceActivityId,
@@ -328,7 +333,8 @@ export async function submitTestAttempt(
   const submissionManifest = {
     ...asRecord(asRecord(parentAttempt.metadata).manifest),
     testRevisionId: revision.id, revisionNumber: revision.revisionNumber,
-    settings: context.test.settings,
+    settings: testManifestSettings(context.test.settings),
+    layoutOrder: layoutOrderKeys(liveTestLayout(context.test.settings, currentItems.map(item => item.id), parentAttempt.metadata)),
     items: orderedLiveItems(currentItems, parentAttempt.metadata, context.test.settings).map((item) => ({
       testItemId: item.id, activityId: item.activityId, activityTypeKey: item.activity.activityType.key,
       title: item.activity.title, position: item.position, pointsPossible: item.pointsPossible, isRequired: item.isRequired
@@ -435,7 +441,8 @@ export async function recoverExpiredTestAttempt(
       submittedItemIds: items.map((item) => item.id),
       submissionManifest: {
         ...asRecord(asRecord(attempt.metadata).manifest), testRevisionId: revision.id, revisionNumber: revision.revisionNumber,
-        settings: withAssignmentTimeLimit(test.settings, assignment.metadata),
+        settings: testManifestSettings(withAssignmentTimeLimit(test.settings, assignment.metadata)),
+        layoutOrder: layoutOrderKeys(liveTestLayout(test.settings, items.map(item => item.id), attempt.metadata)),
         items: items.map((item) => ({ testItemId: item.id, activityId: item.activityId, activityTypeKey: item.activity.activityType.key,
           title: item.activity.title, position: item.position, pointsPossible: item.pointsPossible, isRequired: item.isRequired }))
       }
@@ -840,7 +847,7 @@ async function findParentAttempt(
   return attempt;
 }
 
-function buildTestRuntime(
+async function buildTestRuntime(
   context: Awaited<ReturnType<typeof resolveTestRuntimeContext>>,
   attempt: Awaited<ReturnType<typeof prisma.activityAttempt.findFirst>> & { testItemAttempts?: Array<Record<string, unknown>> } | null,
   availability: Awaited<ReturnType<typeof getActivityAttemptAvailability>>,
@@ -851,7 +858,7 @@ function buildTestRuntime(
   const itemOrder = attempt && attempt.lifecycle !== "started"
     ? manifestItems(attempt.metadata).map((item) => item.testItemId)
     : orderedLiveItems(activeRuntimeItems(context.test.items), attempt?.metadata, context.test.settings).map((item) => item.id);
-  const revision = (attempt as typeof attempt & { testRevision?: { title: string; description: string; items: Array<{ sourceTestItemId: string; title: string; description: string; config: unknown; metadata: unknown; pointsPossible: number }> } })?.testRevision;
+  const revision = (attempt as typeof attempt & { testRevision?: { title: string; description: string; settings: unknown; items: Array<{ sourceTestItemId: string; title: string; description: string; config: unknown; metadata: unknown; pointsPossible: number }> } })?.testRevision;
   const itemById = new Map(context.test.items.map((item) => [item.id, item]));
   const items = itemOrder.flatMap((itemId) => {
     const item = itemById.get(itemId);
@@ -874,7 +881,9 @@ function buildTestRuntime(
       } : null
     }];
   });
-  const savedSettings = attempt && attempt.lifecycle !== "started" ? currentManifest(attempt.metadata).settings ?? context.test.settings : context.test.settings;
+  const savedSettings = attempt && attempt.lifecycle !== "started"
+    ? currentManifest(attempt.metadata).settings ?? revision?.settings ?? {}
+    : context.test.settings;
   const submittedMetadata = asRecord(attempt?.metadata);
   // Submitted history must not acquire a deadline from later assignment edits.
   // Older submissions have no Until snapshot and retain their original timing.
@@ -888,21 +897,17 @@ function buildTestRuntime(
     : Object.prototype.hasOwnProperty.call(submittedMetadata, "submittedTimeLimitMinutes")
       ? { ...asRecord(savedSettings), timeLimitMinutes: submittedMetadata.submittedTimeLimitMinutes }
       : savedSettings;
-  const manifest = attempt ? asRecord(asRecord(attempt.metadata).manifest) : {};
   const resumeAllowed = asRecord(runtimeSettings).allowResume !== false;
-  const attemptSessionId = typeof manifest.sessionId === "string" ? manifest.sessionId : null;
-  const resumeBlocked = Boolean(
-    attempt?.lifecycle === "started" &&
-    !asRecord(attempt?.metadata).continuation &&
-    !resumeAllowed &&
-    attemptSessionId &&
-    attemptSessionId !== sessionId
-  );
+  const resumeBlocked = attempt?.lifecycle === "started" && testAttemptResumeBlocked(attempt.metadata, runtimeSettings, sessionId);
+  const layout = attempt && attempt.lifecycle !== "started"
+    ? liveTestLayout(revision?.settings ?? savedSettings, itemOrder, attempt.metadata)
+    : liveTestLayout(context.test.settings, activeRuntimeItems(context.test.items).map(item => item.id), attempt?.metadata);
+  const safeLayout = await studentTestLayout(layout, Boolean(attempt && !resumeBlocked));
   return {
     test: {
       id: context.test.id,
       activity: projectStudentActivity(revision && attempt?.lifecycle !== "started" ? { ...context.test.activity, title: revision.title, description: revision.description } : context.test.activity),
-      settings: runtimeSettings,
+      settings: { ...asRecord(runtimeSettings), layout: safeLayout },
       items
     },
     attempt: attempt ? {
@@ -921,11 +926,7 @@ function buildTestRuntime(
 }
 
 function assertTestAttemptResumePolicy(attempt: { metadata: unknown }, sessionId?: string | null, settings?: unknown) {
-  if (asRecord(attempt.metadata).continuation) return;
-  const manifest = asRecord(asRecord(attempt.metadata).manifest);
-  if (asRecord(settings ?? manifest.settings).allowResume !== false) return;
-  const attemptSessionId = typeof manifest.sessionId === "string" ? manifest.sessionId : null;
-  if (attemptSessionId && attemptSessionId !== sessionId) {
+  if (testAttemptResumeBlocked(attempt.metadata, settings, sessionId)) {
     throw new AppError(409, "TEST_RESUME_DISABLED", "This Test does not allow an unfinished attempt to be resumed.");
   }
 }
@@ -1010,9 +1011,11 @@ async function ensureTestRevisionMediaReferences(
 ) {
   if (!extractMediaAssetIds(snapshot).size) return;
   const reconcile = async (tx: Prisma.TransactionClient) => {
+    const { layout, ...settings } = asRecord(snapshot.settings);
     await reconcileMediaAssetReferences(tx, { testRevisionId: revision.id }, {
       description: snapshot.description,
-      settings: snapshot.settings
+      settings,
+      testLayout: layout
     }, { trustedCopy: true });
     for (const [index, revisionItem] of revision.items.entries()) {
       const item = snapshot.items[index];
@@ -1068,16 +1071,6 @@ function assertCompositeItemsSupported(items: Array<{ activity: { title: string;
       activityTitles: unsupported.map((item) => item.activity.title)
     });
   }
-}
-
-function orderManifestItems<T>(items: T[], randomize: boolean) {
-  if (!randomize) return [...items];
-  const shuffled = [...items];
-  for (let index = shuffled.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
-  }
-  return shuffled;
 }
 
 function fingerprint(value: unknown) {

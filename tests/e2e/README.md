@@ -129,6 +129,9 @@ After navigating between Test exercises, wait for the destination heading and sa
 
 `test-manual-feedback.spec.ts` covers numbered Test activity navigation, shared rubric/narrative editing, legacy and recovered answers without execution, partial review, explicit item overrides, student navigation and unsaved-draft isolation, stale/foreign/student rejection, history restrictions, release visibility, and preservation of source/execution/timing. It uses real review and grading APIs without a model call.
 
+
+`test-material-pages.spec.ts` covers teacher page breaks, explanatory material and independent learner answers. `bank-test-materials.spec.ts` covers reusable File, Link and GitHub materials and verifies the imported attachment bytes. `editor-undo.spec.ts` exercises two Programming Exercises on one page, including keyboard undo/redo, page navigation, autosaves and reload.
+
 ## Run locally
 
 ### AI fixture isolation

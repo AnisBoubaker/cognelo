@@ -8,7 +8,7 @@ import {
   TestFromBankCreateSchema,
   TestItemCreateSchema,
   TestItemUpdateSchema,
-  TestSettingsSchema,
+  type TestLayoutElement,
   type CurrentUser
 } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
@@ -18,6 +18,8 @@ import { reconcileMediaAssetReferences } from "./media-assets";
 import { assertActivityTypeAvailable, ensureCoreActivityTypes } from "./plugins";
 import { assertCanManageActivityBank, assertCanViewActivityBank } from "./subjects";
 import { withCourseActivityTimeLimitDefault } from "./activity-assignment-policy";
+import { lockTestAuthoring } from "./activity-authoring-live";
+import { getTestLayout, moveTestLayoutQuestion, prepareTestLayoutSettings, remapTestLayoutSettings, testLayoutQuestionIds, withNormalizedTestLayout } from "./test-layout";
 
 const bankActivityInclude = {
   activityType: true,
@@ -83,23 +85,23 @@ export async function getBankTestByActivityId(user: CurrentUser, activityBankId:
     include: bankTestInclude
   });
   if (!test) throw notFound("Bank Test");
-  return test;
+  return withNormalizedTestLayout(test);
 }
 
 export async function updateBankTest(user: CurrentUser, activityBankId: string, bankActivityId: string, input: unknown) {
   await assertCanManageActivityBank(user, activityBankId);
   const data = BankTestUpdateSchema.parse(input);
-  const current = await prisma.bankTest.findFirst({
-    where: { bankActivityId, activity: { bankId: activityBankId } },
-    include: { activity: true }
-  });
-  if (!current) throw notFound("Bank Test");
-  const settings = data.settings
-    ? TestSettingsSchema.parse({ ...asRecord(current.settings), ...data.settings })
-    : TestSettingsSchema.parse(current.settings);
   const authoredChanged = data.title !== undefined || data.description !== undefined || data.settings !== undefined;
-
   return prisma.$transaction(async (tx) => {
+    await lockTestAuthoring(tx, bankActivityId);
+    const current = await tx.bankTest.findFirst({
+      where: { bankActivityId, activity: { bankId: activityBankId } },
+      include: { items: { where: { removedAt: null }, select: { id: true, position: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } }
+    });
+    if (!current) throw notFound("Bank Test");
+    const settings = await prepareTestLayoutSettings(user, { activityBankId, activityId: bankActivityId },
+      current.settings, data.settings ?? {}, current.items.map(item => item.id), data.expectedLayout);
+    if (data.settings?.layout && settings.layout) await orderBankQuestions(tx, current.items, settings.layout);
     await tx.bankTest.update({ where: { id: current.id }, data: { settings: settings as Prisma.InputJsonValue } });
     const activity = await tx.bankActivity.update({
       where: { id: bankActivityId },
@@ -111,10 +113,11 @@ export async function updateBankTest(user: CurrentUser, activityBankId: string, 
     });
     await reconcileMediaAssetReferences(tx, { bankActivityId }, {
       description: activity.description,
-      config: activity.config
+      config: activity.config,
+      testLayout: settings.layout
     }, { actorId: user.id });
     if (data.lifecycle === "published") await publishBankTestVersion(tx, current.id, user.id);
-    return tx.bankTest.findUniqueOrThrow({ where: { id: current.id }, include: bankTestInclude });
+    return withNormalizedTestLayout(await tx.bankTest.findUniqueOrThrow({ where: { id: current.id }, include: bankTestInclude }));
   });
 }
 
@@ -128,10 +131,9 @@ export async function createBankTestItem(
   const data = TestItemCreateSchema.parse(input);
   const test = await prisma.bankTest.findFirst({
     where: { bankActivityId: testBankActivityId, activity: { bankId: activityBankId } },
-    include: { activity: { include: { bank: { select: { subjectId: true } } } }, _count: { select: { items: true } } }
+    include: { activity: { include: { bank: { select: { subjectId: true } } } } }
   });
   if (!test) throw notFound("Bank Test");
-  const position = data.position ?? test._count.items;
 
   if (data.source === "bank") {
     const source = await resolvePublishedBankVersion(data.bankActivityId, data.activityVersionId);
@@ -143,6 +145,8 @@ export async function createBankTestItem(
       throw new AppError(400, "NESTED_TEST_UNSUPPORTED", "A Test cannot contain another Test.");
     }
     const created = await prisma.$transaction(async (tx) => {
+      await lockTestAuthoring(tx, testBankActivityId);
+      const position = data.position ?? await tx.bankTestItem.count({ where: { bankTestId: test.id } });
       const child = await tx.bankActivity.create({
         data: {
           bankId: activityBankId,
@@ -174,6 +178,7 @@ export async function createBankTestItem(
         },
         include: { activity: { include: bankActivityInclude } }
       });
+      await syncBankQuestionLayout(tx, test.id, data.position === undefined ? undefined : { id: item.id, position: data.position });
       await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
       return { item, activity: child };
     });
@@ -190,6 +195,8 @@ export async function createBankTestItem(
   definition?.metadataSchema?.parse(data.activityMetadata);
 
   return prisma.$transaction(async (tx) => {
+    await lockTestAuthoring(tx, testBankActivityId);
+    const position = data.position ?? await tx.bankTestItem.count({ where: { bankTestId: test.id } });
     const child = await tx.bankActivity.create({
       data: {
         bankId: activityBankId,
@@ -220,6 +227,7 @@ export async function createBankTestItem(
       },
       include: { activity: { include: bankActivityInclude } }
     });
+    await syncBankQuestionLayout(tx, test.id, data.position === undefined ? undefined : { id: item.id, position: data.position });
     await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
     return { item, activity: child, sourceBankActivityId: null };
   });
@@ -236,12 +244,14 @@ export async function updateBankTestItem(
   const data = TestItemUpdateSchema.parse(input);
   const item = await findBankTestItem(activityBankId, testBankActivityId, itemId);
   return prisma.$transaction(async (tx) => {
+    await lockTestAuthoring(tx, testBankActivityId);
+    const layoutOrdered = data.position !== undefined && await syncBankQuestionLayout(tx, item.bankTestId, { id: item.id, position: data.position });
     const updated = await tx.bankTestItem.update({
       where: { id: item.id },
       data: {
         pointsPossible: data.pointsPossible,
         isRequired: data.isRequired,
-        position: data.position,
+        position: layoutOrdered ? undefined : data.position,
         metadata: data.metadata as Prisma.InputJsonValue | undefined
       },
       include: { activity: { include: bankActivityInclude } }
@@ -260,7 +270,9 @@ export async function deleteBankTestItem(
   await assertCanManageActivityBank(user, activityBankId);
   const item = await findBankTestItem(activityBankId, testBankActivityId, itemId);
   await prisma.$transaction(async (tx) => {
+    await lockTestAuthoring(tx, testBankActivityId);
     await tx.bankTestItem.update({ where: { id: item.id }, data: { removedAt: new Date() } });
+    await syncBankQuestionLayout(tx, item.bankTestId);
     await tx.bankActivity.update({ where: { id: item.bankActivityId }, data: { lifecycle: "archived" } });
     await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
   });
@@ -279,7 +291,9 @@ export async function discardBankTestItem(
   await assertCanManageActivityBank(user, activityBankId);
   const item = await findBankTestItem(activityBankId, testBankActivityId, itemId);
   await prisma.$transaction(async (tx) => {
+    await lockTestAuthoring(tx, testBankActivityId);
     await tx.bankActivity.delete({ where: { id: item.bankActivityId } });
+    await syncBankQuestionLayout(tx, item.bankTestId);
     await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
   });
   return {
@@ -328,12 +342,14 @@ export async function duplicateBankTest(
     });
     await reconcileMediaAssetReferences(tx, { bankActivityId: shell.id }, {
       description: shell.description,
-      config: shell.config
+      config: shell.config,
+      testLayout: asRecord(source.settings).layout
     }, { trustedCopy: true });
     const test = await tx.bankTest.create({
       data: { bankActivityId: shell.id, settings: source.settings as Prisma.InputJsonValue }
     });
     const activityCopies: Array<{ sourceBankActivityId: string; bankActivity: { id: string; activityType: { key: string } } }> = [];
+    const copiedIds = new Map<string, string>();
     for (const sourceItem of source.items) {
       const child = await tx.bankActivity.create({
         data: {
@@ -355,7 +371,7 @@ export async function duplicateBankTest(
         description: child.description,
         config: child.config
       }, { trustedCopy: true });
-      await tx.bankTestItem.create({
+      const copied = await tx.bankTestItem.create({
         data: {
           bankTestId: test.id,
           bankActivityId: child.id,
@@ -365,7 +381,12 @@ export async function duplicateBankTest(
           metadata: sourceItem.metadata as Prisma.InputJsonValue
         }
       });
+      copiedIds.set(sourceItem.id, copied.id);
       activityCopies.push({ sourceBankActivityId: sourceItem.bankActivityId, bankActivity: child });
+    }
+    if (Array.isArray(asRecord(source.settings).layout)) {
+      const settings = remapTestLayoutSettings(source.settings, copiedIds);
+      await tx.bankTest.update({ where: { id: test.id }, data: { settings: settings as Prisma.InputJsonValue } });
     }
     return {
       test: await tx.bankTest.findUniqueOrThrow({ where: { id: test.id }, include: bankTestInclude }),
@@ -409,7 +430,8 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
     });
     await reconcileMediaAssetReferences(tx, { activityId: shell.id }, {
       description: shell.description,
-      config: shell.config
+      config: shell.config,
+      testLayout: asRecord(source.settings).layout
     }, { trustedCopy: true });
     const test = await tx.test.create({
       data: { courseId, activityId: shell.id, settings: source.settings as Prisma.InputJsonValue }
@@ -418,6 +440,7 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
       await createCourseTestContentItem(tx, courseId, shell.id, shell.title, data.contentPlacement);
     }
     const activityCopies = [];
+    const copiedIds = new Map<string, string>();
     for (const sourceItem of source.items) {
       const version = sourceItem.activityVersion;
       const child = await tx.activity.create({
@@ -444,7 +467,7 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
         description: child.description,
         config: child.config
       }, { trustedCopy: true });
-      await tx.testItem.create({
+      const copied = await tx.testItem.create({
         data: {
           testId: test.id,
           activityId: child.id,
@@ -454,11 +477,16 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
           metadata: sourceItem.metadata as Prisma.InputJsonValue
         }
       });
+      copiedIds.set(sourceItem.sourceBankTestItemId, copied.id);
       activityCopies.push({
         bankActivityId: version.bankActivityId,
         activityVersionId: version.id,
         activity: child
       });
+    }
+    if (Array.isArray(asRecord(source.settings).layout)) {
+      const settings = remapTestLayoutSettings(source.settings, copiedIds);
+      await tx.test.update({ where: { id: test.id }, data: { settings: settings as Prisma.InputJsonValue } });
     }
     return {
       test: await tx.test.findUniqueOrThrow({
@@ -529,12 +557,14 @@ export async function createBankTestFromCourse(
     });
     await reconcileMediaAssetReferences(tx, { bankActivityId: shell.id }, {
       description: shell.description,
-      config: shell.config
+      config: shell.config,
+      testLayout: asRecord(source.settings).layout
     }, { trustedCopy: true });
     const bankTest = await tx.bankTest.create({
       data: { bankActivityId: shell.id, settings: source.settings as Prisma.InputJsonValue }
     });
     const activityCopies = [];
+    const copiedIds = new Map<string, string>();
     for (const sourceItem of source.items) {
       const child = await tx.bankActivity.create({
         data: {
@@ -556,7 +586,7 @@ export async function createBankTestFromCourse(
         description: child.description,
         config: child.config
       }, { trustedCopy: true });
-      await tx.bankTestItem.create({
+      const copied = await tx.bankTestItem.create({
         data: {
           bankTestId: bankTest.id,
           bankActivityId: child.id,
@@ -566,7 +596,12 @@ export async function createBankTestFromCourse(
           metadata: sourceItem.metadata as Prisma.InputJsonValue
         }
       });
+      copiedIds.set(sourceItem.id, copied.id);
       activityCopies.push({ sourceActivity: sourceItem.activity, bankActivity: child });
+    }
+    if (Array.isArray(asRecord(source.settings).layout)) {
+      const settings = remapTestLayoutSettings(source.settings, copiedIds);
+      await tx.bankTest.update({ where: { id: bankTest.id }, data: { settings: settings as Prisma.InputJsonValue } });
     }
     return {
       test: await tx.bankTest.findUniqueOrThrow({ where: { id: bankTest.id }, include: bankTestInclude }),
@@ -683,6 +718,27 @@ async function resolveBankTestVersion(bankActivityId: string, activityVersionId?
 
 type BankTestTransaction = Prisma.TransactionClient;
 
+async function orderBankQuestions(tx: BankTestTransaction, items: { id: string; position: number }[], layout: TestLayoutElement[]) {
+  const positions = new Map(items.map(item => [item.id, item.position]));
+  for (const [position, id] of testLayoutQuestionIds(layout).entries()) {
+    if (positions.get(id) !== position) await tx.bankTestItem.update({ where: { id }, data: { position } });
+  }
+}
+
+async function syncBankQuestionLayout(tx: BankTestTransaction, bankTestId: string, move?: { id: string; position: number }) {
+  const test = await tx.bankTest.findUniqueOrThrow({
+    where: { id: bankTestId },
+    include: { items: { where: { removedAt: null }, select: { id: true, position: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } }
+  });
+  const settings = asRecord(test.settings);
+  if (!Array.isArray(settings.layout)) return false;
+  const ids = test.items.map(item => item.id);
+  const layout = move ? moveTestLayoutQuestion(settings, ids, move.id, move.position) : getTestLayout(settings, ids);
+  await orderBankQuestions(tx, test.items, layout);
+  await tx.bankTest.update({ where: { id: bankTestId }, data: { settings: { ...settings, layout } as Prisma.InputJsonValue } });
+  return true;
+}
+
 async function publishBankTestVersion(tx: BankTestTransaction, bankTestId: string, actorId: string) {
   const test = await tx.bankTest.findUniqueOrThrow({
     where: { id: bankTestId },
@@ -736,7 +792,8 @@ async function publishBankTestVersion(tx: BankTestTransaction, bankTestId: strin
   });
   await reconcileMediaAssetReferences(tx, { activityVersionId: shellVersion.id }, {
     description: shellVersion.description,
-    config: shellVersion.config
+    config: shellVersion.config,
+    testLayout: asRecord(test.settings).layout
   }, { trustedCopy: true });
   const version = await tx.bankTestVersion.create({
     data: {

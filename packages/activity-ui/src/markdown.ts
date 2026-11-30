@@ -9,6 +9,7 @@ type MathToken = Tokens.Generic & {
 
 export type MarkdownRenderOptions = {
   protectMath?: boolean;
+  imageUrl?: (source: string) => string;
 };
 
 const markdownParser = createMarkdownParser(false);
@@ -16,7 +17,14 @@ const protectedMathMarkdownParser = createMarkdownParser(true);
 
 export function renderMarkdownToHtml(markdown: string, options: MarkdownRenderOptions = {}) {
   const parser = options.protectMath ? protectedMathMarkdownParser : markdownParser;
-  return parser.parser(parser.lexer(markdown ?? ""));
+  const tokens = parser.lexer(markdown ?? "");
+  const imageUrl = options.imageUrl;
+  if (imageUrl) {
+    parser.walkTokens(tokens, token => {
+      if (token.type === "image") token.href = imageUrl(token.href);
+    });
+  }
+  return parser.parser(tokens);
 }
 
 function createMarkdownParser(protectMath: boolean) {

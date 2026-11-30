@@ -1,3 +1,4 @@
+import { testFileMaterial } from "./test-material";
 import { readArchiveText } from "./archive-text";
 import { AppError, readBoundedFormData, openStoredMaterial, contentIndexRevision, extractMaterialPdfText } from "@cognelo/core";
 import { randomUUID } from "node:crypto";
@@ -37,6 +38,7 @@ function readMetadata(metadata: Record<string, unknown> | undefined): FileMetada
 
 export const fileContentServerPlugin: ServerContentTypePlugin = {
   key: "file-content",
+  testMaterial: testFileMaterial,
   studentExport: async ({ resource, signal }) => {
     signal?.throwIfAborted();
     const metadata = readMetadata(resource.metadata);

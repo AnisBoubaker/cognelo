@@ -7,6 +7,7 @@ const db = vi.hoisted(() => ({
   testSubmissionClaim: { findUnique: vi.fn() },
   courseGroupParticipant: { findFirst: vi.fn() },
   test: { findFirst: vi.fn() },
+  contentTypePluginInstallation: { findMany: vi.fn() },
   activityAttempt: { findMany: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
   testItemAttempt: { findUnique: vi.fn(), upsert: vi.fn(), update: vi.fn() },
   testRevision: { findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() }
@@ -195,6 +196,28 @@ describe("compound Test execution", () => {
     }));
     expect(runtime.test.items).toHaveLength(1);
     expect(runtime.attempt?.id).toBe("parent-attempt-1");
+  });
+
+  it("withholds materials before start and across a blocked resume, and uses the frozen layout for history", async () => {
+    const material = { kind: "material", id: "passage", title: "Current passage", contentTypeKey: "inactive", metadata: { privateKey: "never-send" } };
+    db.test.findFirst.mockResolvedValue({ ...testRecord, settings: { ...testRecord.settings, allowResume: false, layout: [material] } });
+    db.contentTypePluginInstallation.findMany.mockResolvedValue([]);
+    db.activityAttempt.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([parentAttempt({
+      metadata: { manifest: { sessionId: "original" } }
+    })]);
+    const before = await getTestRuntime(student, "course-1", "group-1", "test-activity-1");
+    const blocked = await getTestRuntime(student, "course-1", "group-1", "test-activity-1", "attempt", "another");
+    for (const runtime of [before, blocked]) expect(JSON.stringify(runtime)).not.toContain("passage");
+    expect(blocked.resume.blocked).toBe(true);
+    db.activityAttempt.findMany.mockResolvedValue([parentAttempt({ lifecycle: "submitted",
+      testRevision: { title: "Frozen Test", description: "", items: [], settings: {
+        layout: [{ ...material, title: "Frozen passage" }]
+      } },
+      metadata: { submissionManifest: { settings: {}, layoutOrder: ["m:passage", "q:item-1"], items: [{ testItemId: "item-1" }] } }
+    })]);
+    const previous = await getTestRuntime(student, "course-1", "group-1", "test-activity-1", "previous");
+    expect(previous.test.settings.layout[0]).toEqual({ ...material, contentTypeKey: "unavailable", title: "Frozen passage", metadata: {} });
+    expect(JSON.stringify(previous)).not.toContain("never-send");
   });
 
   it("updates a started Test time limit while preserving its authored settings", async () => {

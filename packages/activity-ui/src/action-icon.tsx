@@ -25,6 +25,7 @@ import {
   IconEyeOff,
   IconFileCheck,
   IconFilePlus,
+  IconPageBreak,
   IconFileText,
   IconFilter,
   IconFilterOff,
@@ -72,6 +73,7 @@ import {
 
 const actionIcons = {
   activityAdd: IconFilePlus,
+  newPage: IconPageBreak,
   add: IconPlus,
   alert: IconAlertCircle,
   assign: IconListCheck,

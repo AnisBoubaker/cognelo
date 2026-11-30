@@ -15,6 +15,7 @@ export const fileContentPlugin: ContentTypePlugin = {
       defaultTitle: { default: "File" },
       icon: "file",
       createMode: "upload",
+      testMaterialEditor: "file",
       embeddingSource: "file_upload",
       settingsRendererKey: "file-content-settings"
     }

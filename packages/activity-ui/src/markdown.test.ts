@@ -42,6 +42,16 @@ describe("shared Markdown rendering", () => {
       .toContain('<img src="/api/media-assets/a4/content" alt="Default">');
   });
 
+  it("rewrites only parsed image sources, preserving sizing, links, and example code", () => {
+    const media = "/api/media-assets/a1/content";
+    const source = `[guide](${media}) ![figure](${media}#cognelo-size=px:320) \`![example](${media})\``;
+    const html = renderMarkdownToHtml(source, { imageUrl: href => href.replace("/content", "/content?session=local") });
+    expect(html.match(/session=local/g)).toHaveLength(1);
+    expect(html).toContain(`src="${media}?session=local#cognelo-size=px:320"`);
+    expect(html).toContain('width: 320px');
+    expect(html).toContain(`href="${media}"`);
+  });
+
   it("renders portable GFM tables", () => {
     const html = renderMarkdownToHtml([
       "| Name | Unit | Value |",

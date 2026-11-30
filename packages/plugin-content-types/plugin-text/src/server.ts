@@ -12,6 +12,10 @@ const EMBEDDING_INDEX_KEY = "embeddingIndex";
 
 export const textContentServerPlugin: ServerContentTypePlugin = {
   key: "text-content",
+  testMaterial: {
+    normalize: metadata => ({ body: textPayloadSchema.pick({ body: true }).parse(metadata).body ?? "" }),
+    studentMetadata: metadata => ({ body: bodyFrom(metadata) })
+  },
   studentExport: async ({ resource }) => ({ blocks: [{ kind: "markdown", text: bodyFrom(resource.metadata) }] }),
   indexing: {
     policy: resource => ({ revision: contentIndexRevision({ title: resource.title, body: bodyFrom(resource.metadata) }) }),

@@ -11,6 +11,8 @@ export * from "./grading-review";
 export * from "./evaluation-flags";
 import { z } from "zod";
 import { ExportUsageRightsTextSchema } from "./student-course-export";
+import { TestLayoutSchema } from "./test-layout";
+export * from "./test-layout";
 
 // Zod 4 applies inner defaults through optional properties. Patch schemas must
 // preserve omitted fields instead of resetting them to creation defaults.
@@ -820,6 +822,7 @@ export const ActivityUpdateSchema = partialWithoutDefaults(ActivityInputSchema).
 export type ActivityUpdate = z.infer<typeof ActivityUpdateSchema>;
 
 export const TestSettingsSchema = z.object({
+  layout: TestLayoutSchema.optional(),
   timeLimitMinutes: z.number().int().positive().max(1440).nullable().optional().default(null),
   navigationMode: z.enum(["free", "sequential"]).optional().default("free"),
   randomizeItems: z.boolean().optional().default(false),
@@ -832,13 +835,14 @@ export const TestCreateSchema = z.object({
   description: z.string().max(4000).optional().default(""),
   lifecycle: ActivityLifecycleSchema.optional().default("draft"),
   position: z.number().int().min(0).optional().default(0),
-  settings: TestSettingsSchema.prefault({}),
+  settings: TestSettingsSchema.omit({ layout: true }).strict().prefault({}),
   contentPlacement: CourseContentPlacementInputSchema.optional()
 });
 export type TestCreate = z.infer<typeof TestCreateSchema>;
 
 export const TestUpdateSchema = z.object({
   ...LiveActivityChangeSchema.shape,
+  expectedLayout: TestLayoutSchema.optional(),
   title: z.string().trim().min(2).max(180).optional(),
   description: z.string().max(4000).optional(),
   lifecycle: ActivityLifecycleSchema.optional(),
@@ -852,11 +856,12 @@ export const BankTestCreateSchema = z.object({
   lifecycle: ActivityLifecycleSchema.optional().default("draft"),
   position: z.number().int().min(0).optional().default(0),
   folderId: RecordIdSchema.nullable().optional(),
-  settings: TestSettingsSchema.prefault({})
+  settings: TestSettingsSchema.omit({ layout: true }).strict().prefault({})
 });
 export type BankTestCreate = z.infer<typeof BankTestCreateSchema>;
 
 export const BankTestUpdateSchema = z.object({
+  expectedLayout: TestLayoutSchema.optional(),
   title: z.string().trim().min(2).max(180).optional(),
   description: z.string().max(4000).optional(),
   lifecycle: ActivityLifecycleSchema.optional(),

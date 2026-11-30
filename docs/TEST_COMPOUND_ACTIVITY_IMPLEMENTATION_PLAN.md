@@ -4,14 +4,14 @@ This document defines the implementation direction for the core **Test** activit
 
 ## Objective
 
-A Test is a core-owned compound activity composed of ordinary plugin-backed activities.
+A Test is a core-owned compound activity whose pages can contain plugin-backed questions and explanatory materials.
 
 It must:
 
 - behave as one assignable activity in course content;
 - always be summative;
 - create one group assignment and one gradebook entry;
-- contain ordered, independently authored activities;
+- contain ordered, independently authored activities and material elements grouped into pages;
 - accept activities copied from an activity bank;
 - accept new activities created only inside the Test;
 - support reusable, versioned Tests authored directly in activity banks or published from a course;
@@ -88,6 +88,10 @@ The first core definition is `test`. It remains disabled in the generic activity
 `ActivityType` records explicitly persist `providerKind` and `providerKey`. Existing activity types migrate to `providerKind = plugin`, with `providerKey` populated from existing plugin metadata where available.
 
 ## Persistence Model
+
+### Exam pages and materials
+
+The optional `settings.layout` is an ordered list of question references, embedded material elements and page breaks. Only questions have `TestItem` rows, points, saved responses and grades. The same representation lives in bank drafts, published bank versions, course drafts and attempt revisions. Copies remap source question IDs to the new children and retain material content and immutable file references. A legacy Test without a layout opens with one question per page. The change uses the existing JSON settings columns and requires no database migration.
 
 ### Existing `Activity`
 
@@ -422,6 +426,14 @@ The Test editor includes:
 
 Opening an item uses its normal course activity editor with `testActivityId` identifying the parent Test. **Back to Test** preserves any report return context, allowing Test overview → Test editor → exercise editor → Test editor → the same overview/section, even after reloading the exercise editor. The child remains invisible in ordinary course activity lists.
 
+### Material and page authoring
+
+In a course Test or reusable bank Test, choose **Add activity → Material**, choose an enabled type, edit it, and select **Save material**. The material belongs to the Test composition. Teachers can place explanatory Markdown, an attachment, a web link or a public GitHub repository before or between questions. Materials carry no points, answer state, or required-answer controls.
+
+New questions include a trailing page break. **New page** adds a break immediately after the selected element when one is missing. Remove the break to group successive elements on the same learner page. Up and Down move an element together with its trailing break. The final break remains editable and starts a new page only when content follows it. Randomization shuffles complete pages, keeping their explanatory material and questions together.
+
+Both editors persist the ordered composition with `settings.layout` and send its previously loaded value as `expectedLayout` to catch concurrent changes. Newly opened legacy Tests display one question per page. File and text references follow the parent Test through copying and publication. See the [content plugin handbook](plugin-authoring/07-build-your-first-content-type-plugin.md#embedded-test-materials).
+
 ### Bulk AI grading instructions
 
 Course and reusable-bank Test editors offer **Replace AI grading instructions** above the child list. The dialog lists eligible activities, preloads their instruction text when all values agree, and requires a nonblank replacement of at most 8,000 characters. Cancel discards the modal draft. Confirm replaces the existing instruction field on every active child whose definition declares `supportsAiFeedbackGrading` and whose server plugin exposes the `aiGradingInstructions` authoring handler. Feedback-only types, removed/archived children, unavailable plugins, and types without that field are excluded. Eligibility is based on capability, not whether AI grading is currently enabled; replacement never turns AI on or changes rubrics/weights.
@@ -443,7 +455,7 @@ The Test opens as one assigned activity. The shell provides:
 - optional timer;
 - progress and item navigation;
 - each exercise's percentage of the Test total;
-- one embedded child activity at a time, or a continuous layout when configured;
+- all questions and materials on the selected page in teacher-defined order;
 - save/resume state;
 - a final answer-review screen followed by an explicit submission confirmation;
 - read-only submitted state;
@@ -451,13 +463,15 @@ The Test opens as one assigned activity. The shell provides:
 
 Released Tests also appear in the learner Grades tab with an expandable report for every exercise, including zero scores and exercises without a score when the teacher overrides the total. Details use the final submitted manifest and the selected attempt, or the latest submitted attempt for an overall override. Core projects only plugin-declared student feedback from the child result plus reviewed comments/assessment feedback; raw state, configuration, analytics and grading metadata are excluded. Programming Exercise reports independently authorize the released parent and exact child before returning saved code and safe test outcomes. Recovered code without execution evidence remains reviewable without running it. The assigned page reuses the same report. This read-time projection supports previously released Tests without altering grades or historical evidence. Parent release and activity-content closure still govern all child details.
 
-The current numbered exercise button uses `aria-current="step"` and an explicit dark fill with white text. Its selected appearance is independent of ordinary primary/secondary action styling and follows numbered, Previous/Next, and review-return navigation in both learner and teacher Student view.
+A page break ends the current page. A trailing break is editable in the teacher view and never creates a blank page for a learner. A page can consist entirely of material. Free and sequential navigation act on pages. When randomization is enabled, complete pages are shuffled together so instructions stay with their questions. The final review, progress counts and grade weights use questions only. Each mounted editor has its own question and file identity under the attempt’s Monaco scope, including when two programming questions share a page. [Editor undo](EDITOR_UNDO.md) describes the lifetime of saved drafts and keyboard history.
+
+Each navigation button shows the page number above a compact count of its questions. Materials contribute zero, and a material-only page displays zero questions. The accessible button name spells out both the page and the count. The current numbered navigation button uses `aria-current="step"` and an explicit dark fill with white text. Its selected appearance is independent of ordinary primary/secondary action styling and follows numbered, Previous/Next, and review-return navigation in both learner and teacher Student view.
 
 When a new attempt is blocked by grade release, the due date, or the attempt limit, the student Test shell remains visible with a disabled start action and a localized explanation. The assigned-activity tab shell must not hide the Test renderer merely because attempt availability is false.
 
 No child activity should expose standalone submit, attempt-limit, grade-release, or assignment controls. The shared Test host supplies the selected child/parent-attempt reference to core messaging at send time. New student messages retain the server-validated exercise title and displayed number, including randomized ordering; review screens and previous attempts clear that reference. See [Activity messaging](ACTIVITY_MESSAGING.md#exercise-context-in-test-messages).
 
-Manual submission is a separate final step: **Submit the test** appears only on the last exercise, in place of **Next activity**, and opens a review screen within the same mounted attempt/session. It lists every exercise in attempt order with its percentage weight and either **Answered** or **Not answered**, never earned grades, correctness, answer keys, or test outcomes. The review reads persisted responses after pending saves drain. Students can return to any exercise or cancel the final confirmation without submitting. **Submit for grading** opens the shared confirmation dialog, explicitly warning that submission is final and answers can no longer be modified. Unanswered exercises do not block submission. The timer and live-settings polling remain active on the review screen and in the confirmation dialog; deadline expiry and no-resume finalization still submit automatically without requiring these manual steps. Teacher Student view uses the same screens with browser-scoped state.
+Manual submission is a separate final step: **Submit the test** appears only on the last page, in place of **Next activity**, and opens a review screen within the same mounted attempt/session. It lists every exercise in attempt order with its percentage weight and either **Answered** or **Not answered**, never earned grades, correctness, answer keys, or test outcomes. The review reads persisted responses after pending saves drain. Students can return to any exercise or cancel the final confirmation without submitting. **Submit for grading** opens the shared confirmation dialog, explicitly warning that submission is final and answers can no longer be modified. Unanswered exercises do not block submission. The timer and live-settings polling remain active on the review screen and in the confirmation dialog; deadline expiry and no-resume finalization still submit automatically without requiring these manual steps. Teacher Student view uses the same screens with browser-scoped state.
 
 Response presence is plugin-owned and registered beside the embedded renderers in `apps/web/src/lib/test-item-answer-status.ts`. MCQs require a selected choice for each question, regardless of correctness. Coding and web-design exercises require nonempty student code differing from their starter. Parsons saves a response marker on move/indent, clears it on reset, and leaves initial shuffled arrangements unanswered; pre-marker drafts retain their saved arrangement as an answer because historical interaction cannot be reconstructed. These checks never invoke a grader.
 
@@ -610,6 +624,8 @@ Until the final item is implemented, imported Test provenance is retained but th
 ## Verification Strategy
 
 Active saved responses can be [inspected read-only](WORK_IN_PROGRESS_INSPECTION.md) from Student results before submission. The inspector authorizes the started parent/manifest and loads one selected child through its plugin projection; it never starts/resumes a runtime, recovers expiry, evaluates answers or writes grades. Submitted review retains its existing separate workflow.
+
+[Material and page authoring](../tests/e2e/test-material-pages.spec.ts) covers mixed pages in the learner and preview flows. [Bank materials](../tests/e2e/bank-test-materials.spec.ts) exercises publication, import and file retrieval. [Editor undo](../tests/e2e/editor-undo.spec.ts) checks independent keyboard undo/redo and persisted answers with two Monaco editors mounted on one page.
 
 The focused [exam-window acceptance matrix](../tests/e2e/test-exam-window.spec.ts) verifies three-hour Tests with buffered opening/closing dates, late starts, 240/270-minute accommodations, individual/team precedence and visibility exclusions. Six-question C scenarios cover SEB authorization, real compilation, saved-answer resume and automatic submission at duration or calendar expiry. The fixture uses generic disposable content; imported course/exam records remain outside the test mutation scope. See [browser test instructions](../tests/e2e/README.md).
 

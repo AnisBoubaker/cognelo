@@ -6,7 +6,7 @@ import type { ActivityLogCursor, ActivityLogPage, ActivityStudentActionList, Act
 import type { WorkInspection, WorkInspectionFile } from "@cognelo/contracts";
 import type { SubmissionStagePolicies } from "@cognelo/contracts";
 import type { SubmissionStageDefinition } from "@cognelo/activity-sdk";
-import type { TestAiGradingInstructions } from "@cognelo/contracts";
+import type { TestAiGradingInstructions, TestLayoutElement } from "@cognelo/contracts";
 import type { AiGradingRunSummary } from "@cognelo/contracts";
 import type { AnswerExportRequest, AnswerExportStudent, TestAttemptReviewInput } from "@cognelo/contracts";
 import type {
@@ -778,6 +778,7 @@ export type ActivityBankSyncStatus = {
 };
 
 export type CourseTestSettings = {
+  layout?: TestLayoutElement[];
   timeLimitMinutes: number | null;
   navigationMode: "free" | "sequential";
   randomizeItems: boolean;
@@ -1627,7 +1628,7 @@ async function request<T>(path: string, init?: RequestInit, onProgress?: (progre
     ...init,
     credentials: "include",
     headers: {
-      "Content-Type": "application/json",
+      ...(init?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
       ...(init?.headers ?? {})
     }
   }).catch((error: unknown) => {
@@ -1904,6 +1905,14 @@ export const api = {
   }),
   bankTest: (activityBankId: string, bankActivityId: string) =>
     request<{ test: BankTest }>(`/activity-banks/${activityBankId}/activities/${bankActivityId}/test`),
+  bankContentTypes: (bankId: string) =>
+    request<{ contentTypes: ContentTypeDefinition[]; activeContentTypes?: ContentTypeDefinition[] }>(`/activity-banks/${bankId}/content-types`),
+  uploadTestMaterialFile: (scope: "course" | "bank", ownerId: string, activityId: string, contentTypeKey: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    const owner = scope === "course" ? "courses" : "activity-banks";
+    return request<{ metadata: Record<string, unknown> }>(`/${owner}/${ownerId}/activities/${activityId}/test/material-files?contentTypeKey=${encodeURIComponent(contentTypeKey)}`, { method: "POST", body });
+  },
   testAiGradingInstructions: (scope: "course" | "bank", ownerId: string, activityId: string, signal?: AbortSignal) =>
     request<TestAiGradingInstructions>(`${scope === "course" ? `/courses/${ownerId}` : `/activity-banks/${ownerId}`}/activities/${activityId}/test/ai-grading-instructions`, { signal }),
   replaceTestAiGradingInstructions: (scope: "course" | "bank", ownerId: string, activityId: string, input: { instructions: string; expectedRevision: string }) =>
@@ -1911,6 +1920,7 @@ export const api = {
       method: "PUT", body: JSON.stringify(input)
     }),
   updateBankTest: (activityBankId: string, bankActivityId: string, input: {
+    expectedLayout?: TestLayoutElement[];
     title?: string;
     description?: string;
     lifecycle?: "draft" | "published" | "paused" | "archived";
@@ -2753,6 +2763,7 @@ export const api = {
   test: (courseId: string, activityId: string) =>
     request<{ test: CourseTest }>(`/courses/${courseId}/activities/${activityId}/test`),
   updateTest: (courseId: string, activityId: string, input: {
+    expectedLayout?: TestLayoutElement[];
     title?: string;
     description?: string;
     lifecycle?: "draft" | "published" | "archived";

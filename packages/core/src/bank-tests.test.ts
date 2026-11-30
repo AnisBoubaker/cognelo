@@ -2,14 +2,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@cognelo/contracts";
 
 const tx = vi.hoisted(() => ({
+  $executeRaw: vi.fn(),
   activity: { create: vi.fn(), update: vi.fn() },
   activityVersion: { create: vi.fn(), findFirst: vi.fn() },
   bankActivity: { create: vi.fn(), update: vi.fn(), delete: vi.fn() },
-  bankTest: { create: vi.fn(), update: vi.fn(), findUniqueOrThrow: vi.fn() },
-  bankTestItem: { create: vi.fn(), update: vi.fn() },
+  bankTest: { create: vi.fn(), update: vi.fn(), findFirst: vi.fn(), findUniqueOrThrow: vi.fn() },
+  bankTestItem: { count: vi.fn(), create: vi.fn(), update: vi.fn() },
   bankTestVersion: { create: vi.fn() },
   courseContentItem: { count: vi.fn(), create: vi.fn(), findFirst: vi.fn() },
-  test: { create: vi.fn(), findUniqueOrThrow: vi.fn() },
+  test: { create: vi.fn(), update: vi.fn(), findUniqueOrThrow: vi.fn() },
   testItem: { create: vi.fn() }
 }));
 
@@ -58,6 +59,10 @@ describe("reusable bank Test services", () => {
     vi.clearAllMocks();
     db.$transaction.mockImplementation(async (handler: (transaction: typeof tx) => unknown) => handler(tx));
     tx.courseContentItem.count.mockResolvedValue(0);
+    tx.bankTestItem.count.mockResolvedValue(0);
+    tx.bankTest.findUniqueOrThrow.mockResolvedValue({ id: "bank-test-1", settings: {}, items: [] });
+    tx.bankTestItem.create.mockResolvedValue({ id: "bank-item-1" });
+    tx.testItem.create.mockResolvedValue({ id: "course-item-1" });
   });
 
   it("copies a published bank activity into an independently owned bank Test child", async () => {
@@ -134,7 +139,8 @@ describe("reusable bank Test services", () => {
   });
 
   it("publishes a Test as a shell version plus an ordered immutable composition snapshot", async () => {
-    db.bankTest.findFirst.mockResolvedValue({
+    tx.bankTest.findFirst.mockResolvedValue({
+      items: [{id: "item-1", position: 0}],
       id: "bank-test-1",
       bankActivityId: "test-shell-1",
       settings: { navigationMode: "free", randomizeItems: false, allowResume: true, timeLimitMinutes: null },
@@ -276,7 +282,8 @@ describe("reusable bank Test services", () => {
         }]
       }]
     };
-    db.bankTest.findFirst.mockResolvedValue({
+    tx.bankTest.findFirst.mockResolvedValue({
+      items: [{id: "item-1", position: 0}],
       id: "bank-test-1",
       bankActivityId: "test-shell-1",
       settings,
@@ -313,7 +320,7 @@ describe("reusable bank Test services", () => {
     });
     db.bankTestVersion.findUnique.mockResolvedValue({
       id: "bank-test-version-2",
-      settings: { navigationMode: "free", randomizeItems: false, allowResume: true, timeLimitMinutes: 60 },
+      settings: { navigationMode: "free", randomizeItems: false, allowResume: true, timeLimitMinutes: 60, layout: [{ kind: "material", id: "m-1", contentTypeKey: "text", title: "Read", metadata: { body: "Instructions" } }, { kind: "question", testItemId: "bank-item-1" }] },
       activityVersion: {
         id: "shell-version-2",
         bankActivityId: "test-shell-1",
@@ -327,6 +334,7 @@ describe("reusable bank Test services", () => {
       test: { activity: { bank: { subjectId: "subject-1" } } },
       items: [{
         id: "version-item-1",
+        sourceBankTestItemId: "bank-item-1",
         position: 0,
         pointsPossible: 5,
         isRequired: true,
@@ -365,6 +373,12 @@ describe("reusable bank Test services", () => {
       contentPlacement: { isVisible: true }
     });
 
+    expect(tx.test.update).toHaveBeenCalledWith(expect.objectContaining({ data: {
+      settings: expect.objectContaining({ layout: [
+        expect.objectContaining({ kind: "material", metadata: { body: "Instructions" } }),
+        { kind: "question", testItemId: "course-item-1" }
+      ] })
+    } }));
     expect(tx.activity.create).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({
       bankActivityId: "test-shell-1",
       activityVersionId: "shell-version-2",

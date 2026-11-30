@@ -14,6 +14,7 @@ export const linkContentPlugin: ContentTypePlugin = {
     defaultTitle: { default: "Link", i18n: { fr: "Lien", zh: "链接", ar: "رابط" } },
     icon: "link",
     createMode: "shell",
+    testMaterialEditor: "link",
     embeddingSource: "external_url",
     settingsRendererKey: "link-content-settings",
     presentationRendererKey: "link-content-presentation"

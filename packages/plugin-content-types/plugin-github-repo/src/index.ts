@@ -36,6 +36,7 @@ export const githubRepoContentPlugin: ContentTypePlugin = {
       },
       icon: "github",
       createMode: "shell",
+      testMaterialEditor: "url",
       embeddingSource: "external_url",
       settingsRendererKey: "github-repo-settings"
     }

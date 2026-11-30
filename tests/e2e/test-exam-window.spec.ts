@@ -212,7 +212,7 @@ for (const expiry of ["duration", "closing date"] as const) test(`six-question C
     }
     await page.reload();
     expect((await ex.runtime(student)).attempt!.id).toBe(initial.attempt!.id);
-    await page.getByRole("button", { name: "1", exact: true }).click();
+    await page.getByRole("button", { name: "Page 1, 1 question", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "C question 1", exact: true })).toBeEditable();
     await expect.poll(async () => (await savedSource(0))?.replace(/\r\n?/g, "\n")).toBe(cSource);
     await expect(page.locator(".coding-exercise-editor-pane .view-lines")).toContainText("printf");

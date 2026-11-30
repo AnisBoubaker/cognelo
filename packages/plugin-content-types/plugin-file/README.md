@@ -25,3 +25,9 @@ This material provides plugin-owned preparation/refresh through core. See [mater
 The optional server `studentExport` handler contributes to the teacher-enabled [course ZIP](../../../docs/STUDENT_COURSE_EXPORTS.md). Export original uploaded bytes and the original filename through the same no-follow scoped opener as downloads. Check the 25 MiB limit and stored size before buffering; never extract or execute the file for export. Core owns actual learner enrollment, effective folder/section visibility, plugin activation and final access revalidation.
 
 Original PDFs and archives remain byte-for-byte unchanged when the host adds copyright attribution and optional Confidential watermarks to generated PDFs. Rights-of-use policy and page decoration belong to the host, outside file-plugin storage and extraction.
+
+## Test attachments
+
+The File material in a course or reusable bank Test accepts a title and an upload of up to 25 MiB. The server stages the bytes under private `storage/test-material-files/staged` and issues a receipt bound to the owning Test. Saving the layout promotes the file to immutable storage under `storage/test-material-files/files`. Later uploads clear expired staging directories. Saved metadata contains the opaque file ID, original filename and byte count.
+
+A learner download resolves the attachment from the authorized current or submitted Test layout, then streams the original bytes. Copies, published versions and retained revisions continue to reference those bytes, including after the author replaces the attachment in a draft. Include the entire Test attachment directory in instance storage backups. See [Test composition](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#material-and-page-authoring).

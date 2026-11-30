@@ -25,6 +25,8 @@ export type ContentTypeDefinition = {
   defaultTitle: LocalizedText;
   icon: ContentTypeIconName;
   createMode: ContentTypeCreateMode;
+  /** Public authoring fields used when this material is embedded in a Test. */
+  testMaterialEditor?: "markdown" | "url" | "link" | "file";
   embeddingSource: ContentEmbeddingSourceKind;
   rendererKey?: string;
   editorRendererKey?: string;

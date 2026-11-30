@@ -11,11 +11,14 @@ export function OPTIONS() {
   return options();
 }
 
-export async function GET(_request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, { params }: Params) {
   return handleRoute(async () => {
     const user = await requireUser();
     const { assetId } = await params;
+    const query = new URL(request.url).searchParams;
     const asset = await getMediaAssetForDelivery(user, assetId, {
+      testView: query.get("testView") === "previous" ? "previous" : "attempt",
+      testSessionId: query.get("testSessionId"),
       hasSafeExamBrowserAccess: (scope) => hasSafeExamBrowserAccess(user, scope)
     });
     const stream = Readable.toWeb(createReadStream(asset.filePath)) as ReadableStream;

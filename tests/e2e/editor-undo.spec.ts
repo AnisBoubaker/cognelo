@@ -8,7 +8,7 @@ const baselineA = 'print("SAVED_A")\n';
 const baselineB = 'print("SAVED_B")\n';
 const normalize = (value: string) => value.replace(/\r\n?/g, '\n');
 
-async function scenario(kind: "coding-exercise" | "web-design-coding-exercise" = "coding-exercise") {
+async function scenario(kind: "coding-exercise" | "web-design-coding-exercise" = "coding-exercise", groupFirstTwo = false) {
   const data = await provisionActivitySuite();
   const teacher = await createAuthenticatedApi('teacher');
   const student = await createAuthenticatedApi('student');
@@ -18,7 +18,7 @@ async function scenario(kind: "coding-exercise" | "web-design-coding-exercise" =
   } }));
   const parentId = created.activity.id;
   const items: CourseTestItem[] = [];
-  for (const title of ['Question A', 'Question B']) {
+  for (const title of (groupFirstTwo ? ['Question A', 'Question B', 'Question C'] : ['Question A', 'Question B'])) {
     const { item } = await responseJson<{ item: CourseTestItem }>(await teacher.post(`/api/courses/${data.courseId}/activities/${parentId}/test/items`, { data: {
       source: 'local', activityTypeKey: kind, title,
       config: kind === 'coding-exercise' ? { language: 'python', prompt: 'Edit the saved answer.', starterCode: '', sampleTests: [] } : {
@@ -29,6 +29,12 @@ async function scenario(kind: "coding-exercise" | "web-design-coding-exercise" =
       }
     } }));
     items.push(item);
+  }
+  if (groupFirstTwo) {
+    await responseJson(await teacher.patch(`/api/courses/${data.courseId}/activities/${parentId}/test`, { data: { settings: { layout: [
+      { kind: "question", testItemId: items[0].id }, { kind: "question", testItemId: items[1].id }, { kind: "pageBreak" },
+      { kind: "question", testItemId: items[2].id }, { kind: "pageBreak" }
+    ] } } }));
   }
   await assignCourseTest(data, parentId, created.activity.title);
   const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parentId}`;
@@ -83,6 +89,46 @@ async function redo(page: Page, title: string) {
 async function waitForSaves(page: Page) {
   await expect(page.getByRole('button', { name: 'Next activity', exact: true })).toBeEnabled();
 }
+
+test('two programming exercises on the same page keep independent keyboard undo, redo and saved answers', async ({ studentPage: page }) => {
+  test.setTimeout(120_000);
+  const s = await scenario("coding-exercise", true);
+  const [first, second] = s.items.map(item => item.activity.id);
+  const saved = async () => (await Promise.all([s.saved(0), s.saved(1)])).map(state => normalize(state.sourceCode));
+  try {
+    await page.goto(s.assigned.replace('/api', ''));
+    await expectSource(page, first, baselineA);
+    await expectSource(page, second, baselineB);
+    expect((await editorState(page, first))?.uri).not.toBe((await editorState(page, second))?.uri);
+
+    await typeAtEnd(page, 'Question A', 'alpha');
+    await typeAtEnd(page, 'Question B', 'beta');
+    await undo(page, 'Question A');
+    await expectSource(page, first, baselineA);
+    await expectSource(page, second, baselineB + 'beta');
+    await expect.poll(saved).toEqual([baselineA, baselineB + 'beta']);
+
+    await page.getByRole('button', { name: 'Next page', exact: true }).click();
+    await expect(page.getByRole('textbox', { name: 'Question C', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Previous page', exact: true }).click();
+    await expectSource(page, second, baselineB + 'beta');
+    await redo(page, 'Question A');
+    await undo(page, 'Question B');
+    await expectSource(page, first, baselineA + 'alpha');
+    await expectSource(page, second, baselineB);
+    await expect.poll(saved).toEqual([baselineA + 'alpha', baselineB]);
+    await redo(page, 'Question B');
+    await expect.poll(saved).toEqual([baselineA + 'alpha', baselineB + 'beta']);
+
+    await page.reload();
+    await expectSource(page, first, baselineA + 'alpha');
+    await expectSource(page, second, baselineB + 'beta');
+    expect((await editorState(page, first))?.undo).toBe(false);
+    expect((await editorState(page, second))?.undo).toBe(false);
+    await undo(page, 'Question B');
+    await expectSource(page, second, baselineB + 'beta');
+  } finally { await s.close(); }
+});
 
 test('saved code is a fresh baseline; edits, undo and redo autosave normally after slow loading and reload', async ({ studentPage: page }) => {
   test.setTimeout(120_000);

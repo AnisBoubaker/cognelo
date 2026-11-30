@@ -52,3 +52,9 @@ The text-owned indexing service fingerprints the saved title/body and prepares r
 ## Student course exports
 
 The optional server `studentExport` handler contributes to the teacher-enabled [course ZIP](../../../../docs/STUDENT_COURSE_EXPORTS.md). Export only the saved public Markdown body; omit embedding indexes and other metadata. Authorized images use the shared media references. Core owns actual learner enrollment, effective folder/section visibility, plugin activation and final access revalidation.
+
+## Text in Tests
+
+The Test Material picker opens a title and the shared rich-text editor. Saving keeps the title and bounded Markdown `body` on the Test element. Test text appears inline on its authored page. The plugin’s learner projection contains only the body. The parent Test owns access and retains the declared Markdown image references through its copy and revision lifecycle. See [Test composition](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#material-and-page-authoring).
+
+Learner image reads use the current answering session or the permitted submitted revision. [Media lifecycle](../../../../docs/MEDIA_ASSETS.md)

@@ -8,16 +8,17 @@ type MarkdownRendererProps = {
   markdown: string;
   className?: string;
   compact?: boolean;
+  imageUrl?: (source: string) => string;
 };
 
-export function MarkdownRenderer({ markdown, className, compact = false }: MarkdownRendererProps) {
+export function MarkdownRenderer({ markdown, className, compact = false, imageUrl }: MarkdownRendererProps) {
   const html = useMemo(() => {
-    const rendered = renderMarkdownToHtml(markdown);
+    const rendered = renderMarkdownToHtml(markdown, { imageUrl });
     return DOMPurify.sanitize(rendered, {
       USE_PROFILES: { html: true, mathMl: true, svg: true },
       ADD_ATTR: ["translate"]
     });
-  }, [markdown]);
+  }, [markdown, imageUrl]);
 
   if (!markdown.trim()) {
     return null;

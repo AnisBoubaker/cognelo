@@ -1,6 +1,6 @@
 import { withActivityAuthoringChange } from "./activity-authoring-live";
 import { getActivityProviderForActivityType } from "@cognelo/activity-sdk";
-import { TestCreateSchema, TestDuplicateSchema, TestItemCreateSchema, TestItemUpdateSchema, TestSettingsSchema, TestUpdateSchema } from "@cognelo/contracts";
+import { TestCreateSchema, TestDuplicateSchema, TestItemCreateSchema, TestItemUpdateSchema, TestUpdateSchema } from "@cognelo/contracts";
 import type { CurrentUser } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
 import { createActivity } from "./activities";
@@ -8,6 +8,7 @@ import { assertCanManageCourse } from "./authorization";
 import { AppError, notFound } from "./errors";
 import { ensureCoreActivityTypes } from "./plugins";
 import { reconcileMediaAssetReferences } from "./media-assets";
+import { getTestLayout, moveTestLayoutQuestion, prepareTestLayoutSettings, remapTestLayoutSettings, testLayoutQuestionIds, withNormalizedTestLayout } from "./test-layout";
 import { withCourseActivityTimeLimitDefault } from "./activity-assignment-policy";
 
 const testInclude = {
@@ -78,7 +79,7 @@ export async function getTestByActivityId(user: CurrentUser, courseId: string, a
   if (!test) {
     throw notFound("Test");
   }
-  return test;
+  return withNormalizedTestLayout(test);
 }
 
 export async function duplicateTest(user: CurrentUser, courseId: string, activityId: string, input: unknown) {
@@ -137,6 +138,7 @@ export async function duplicateTest(user: CurrentUser, courseId: string, activit
       });
     }
     const activityCopies = [];
+    const itemIds = new Map<string, string>();
     for (const sourceItem of source.items) {
       const child = await tx.activity.create({
         data: {
@@ -158,7 +160,7 @@ export async function duplicateTest(user: CurrentUser, courseId: string, activit
         description: child.description,
         config: child.config
       }, { trustedCopy: true });
-      await tx.testItem.create({
+      const copiedItem = await tx.testItem.create({
         data: {
           testId: duplicated.id,
           activityId: child.id,
@@ -168,7 +170,15 @@ export async function duplicateTest(user: CurrentUser, courseId: string, activit
           metadata: sourceItem.metadata as Prisma.InputJsonValue
         }
       });
+      itemIds.set(sourceItem.id, copiedItem.id);
       activityCopies.push({ sourceActivityId: sourceItem.activityId, activity: child });
+    }
+    if (Array.isArray(asRecord(source.settings).layout)) {
+      const settings = remapTestLayoutSettings(source.settings, itemIds);
+      await tx.test.update({ where: { id: duplicated.id }, data: { settings: settings as Prisma.InputJsonValue } });
+      await reconcileMediaAssetReferences(tx, { activityId: shell.id }, {
+        description: shell.description, config: shell.config, testLayout: settings.layout
+      }, { trustedCopy: true });
     }
     return {
       test: await tx.test.findUniqueOrThrow({ where: { id: duplicated.id }, include: testInclude }),
@@ -186,37 +196,52 @@ function withoutAssignmentPolicy(value: unknown) {
 export async function updateTest(user: CurrentUser, courseId: string, activityId: string, input: unknown) {
   await assertCanManageCourse(user, courseId);
   const data = TestUpdateSchema.parse(input);
-  const current = await prisma.test.findFirst({ where: { courseId, activityId } });
-  if (!current) {
-    throw notFound("Test");
-  }
-  const settings = data.settings
-    ? TestSettingsSchema.parse({ ...asRecord(current.settings), ...data.settings })
-    : undefined;
-
   return withActivityAuthoringChange(user, courseId, activityId, data, async (tx) => {
+    const current = await tx.test.findFirst({ where: { courseId, activityId }, include: testInclude });
+    if (!current) throw notFound("Test");
+    const questionIds = current.items.map(item => item.id);
+    const settings = data.settings && await prepareTestLayoutSettings(user, { courseId, activityId }, current.settings,
+      data.settings, questionIds, data.expectedLayout);
+    let activity = current.activity;
     if (data.title !== undefined || data.description !== undefined || data.lifecycle !== undefined) {
-      const activity = await tx.activity.update({
+      activity = await tx.activity.update({
         where: { id: activityId },
-        data: {
-          title: data.title,
-          description: data.description,
-          lifecycle: data.lifecycle
-        }
+        data: { title: data.title, description: data.description, lifecycle: data.lifecycle },
+        include: testInclude.activity.include
       });
-      await reconcileMediaAssetReferences(tx, { activityId }, {
-        description: activity.description,
-        config: activity.config
-      }, { actorId: user.id });
       if (data.title !== undefined) {
         await tx.courseContentItem.updateMany({ where: { activityId }, data: { titleSnapshot: data.title } });
       }
     }
     if (settings) {
       await tx.test.update({ where: { id: current.id }, data: { settings: settings as Prisma.InputJsonValue } });
+      if (data.settings?.layout && settings.layout) await persistQuestionPositions(tx, current.items, testLayoutQuestionIds(settings.layout));
     }
-    return tx.test.findUniqueOrThrow({ where: { id: current.id }, include: testInclude });
+    if (data.description !== undefined || data.settings?.layout) {
+      await reconcileMediaAssetReferences(tx, { activityId }, {
+        description: activity.description, config: activity.config, testLayout: settings?.layout ?? asRecord(current.settings).layout
+      }, { actorId: user.id });
+    }
+    return withNormalizedTestLayout(await tx.test.findUniqueOrThrow({ where: { id: current.id }, include: testInclude }));
   });
+}
+
+async function persistQuestionPositions(tx: Prisma.TransactionClient, items: {id: string; position: number}[], ordered: string[]) {
+  const positions = new Map(items.map(item => [item.id, item.position]));
+  for (const [position, id] of ordered.entries()) {
+    if (positions.get(id) !== position) await tx.testItem.update({ where: { id }, data: { position } });
+  }
+}
+
+async function syncQuestionLayout(tx: Prisma.TransactionClient, testId: string, move?: {id: string; position: number}) {
+  const test = await tx.test.findUniqueOrThrow({ where: { id: testId }, select: {
+    settings: true, items: { where: { removedAt: null }, orderBy: testInclude.items.orderBy, select: { id: true, position: true } }
+  } });
+  if (!Array.isArray(asRecord(test.settings).layout)) return;
+  const ids = test.items.map(item => item.id);
+  const layout = move ? moveTestLayoutQuestion(test.settings, ids, move.id, move.position) : getTestLayout(test.settings, ids);
+  await tx.test.update({ where: { id: testId }, data: { settings: { ...asRecord(test.settings), layout } as Prisma.InputJsonValue } });
+  await persistQuestionPositions(tx, test.items, testLayoutQuestionIds(layout));
 }
 
 export async function createTestItem(user: CurrentUser, courseId: string, testActivityId: string, input: unknown) {
@@ -254,19 +279,17 @@ export async function createTestItem(user: CurrentUser, courseId: string, testAc
   }
 
   try {
-    const item = await withActivityAuthoringChange(user, courseId, testActivityId, data, (tx) => tx.testItem.create({
-      data: {
-        testId: test.id,
-        activityId: activity.id,
-        position,
-        pointsPossible: data.pointsPossible,
-        isRequired: data.isRequired,
-        metadata: data.metadata as Prisma.InputJsonValue
-      },
-      include: {
-        activity: { include: { activityType: true, bankActivity: true, activityVersion: true } }
-      }
-    }), { eventType: "test_item_added" });
+    const item = await withActivityAuthoringChange(user, courseId, testActivityId, data, async (tx) => {
+      const created = await tx.testItem.create({
+        data: {
+          testId: test.id, activityId: activity.id, position,
+          pointsPossible: data.pointsPossible, isRequired: data.isRequired, metadata: data.metadata as Prisma.InputJsonValue
+        },
+        include: testInclude.items.include
+      });
+      await syncQuestionLayout(tx, test.id, data.position === undefined ? undefined : { id: created.id, position: data.position });
+      return created;
+    }, { eventType: "test_item_added" });
     return { item, activity, testId: test.id };
   } catch (error) {
     await prisma.activity.delete({ where: { id: activity.id } }).catch(() => undefined);
@@ -296,16 +319,20 @@ export async function updateTestItem(user: CurrentUser, courseId: string, testAc
   await assertCanManageCourse(user, courseId);
   const data = TestItemUpdateSchema.parse(input);
   const item = await findTestItem(courseId, testActivityId, testItemId);
-  return withActivityAuthoringChange(user, courseId, testActivityId, data, (tx) => tx.testItem.update({
-    where: { id: item.id },
-    data: {
-      pointsPossible: data.pointsPossible,
-      isRequired: data.isRequired,
-      position: data.position,
-      metadata: data.metadata as Prisma.InputJsonValue | undefined
-    },
-    include: { activity: { include: { activityType: true, bankActivity: true, activityVersion: true } } }
-  }), { eventType: "test_item_updated" });
+  return withActivityAuthoringChange(user, courseId, testActivityId, data, async (tx) => {
+    const updated = await tx.testItem.update({
+      where: { id: item.id, removedAt: null },
+      data: {
+        pointsPossible: data.pointsPossible,
+        isRequired: data.isRequired,
+        position: data.position,
+        metadata: data.metadata as Prisma.InputJsonValue | undefined
+      },
+      include: testInclude.items.include
+    });
+    if (data.position !== undefined) await syncQuestionLayout(tx, item.testId, { id: item.id, position: data.position });
+    return updated;
+  }, { eventType: "test_item_updated" });
 }
 
 export async function getTestItemForDeletion(user: CurrentUser, courseId: string, testActivityId: string, testItemId: string) {
@@ -316,8 +343,10 @@ export async function getTestItemForDeletion(user: CurrentUser, courseId: string
 export async function deleteTestItem(user: CurrentUser, courseId: string, testActivityId: string, testItemId: string, input: unknown = {}) {
   await assertCanManageCourse(user, courseId);
   const item = await findTestItem(courseId, testActivityId, testItemId);
-  await withActivityAuthoringChange(user, courseId, testActivityId, input, (tx) =>
-    tx.testItem.update({ where: { id: item.id }, data: { removedAt: new Date() } }),
+  await withActivityAuthoringChange(user, courseId, testActivityId, input, async (tx) => {
+    await tx.testItem.update({ where: { id: item.id }, data: { removedAt: new Date() } });
+    await syncQuestionLayout(tx, item.testId);
+  },
     { eventType: "test_item_removed" });
   return { ok: true } as const;
 }

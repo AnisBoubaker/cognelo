@@ -40,12 +40,12 @@ describe("media asset content route", () => {
   });
 
   it("streams authenticated media without retaining it in the browser cache", async () => {
-    const response = await GET({} as never, { params: Promise.resolve({ assetId: "asset-1" }) });
+    const response = await GET(new Request("http://localhost/api/media-assets/asset-1/content?testView=previous&testSessionId=local") as never, { params: Promise.resolve({ assetId: "asset-1" }) });
 
     expect(mocks.getMediaAssetForDelivery).toHaveBeenCalledWith(
       { id: "teacher-1", roles: ["teacher"] },
       "asset-1",
-      { hasSafeExamBrowserAccess: expect.any(Function) }
+      { hasSafeExamBrowserAccess: expect.any(Function), testView: "previous", testSessionId: "local" }
     );
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("content-type")).toBe("image/png");

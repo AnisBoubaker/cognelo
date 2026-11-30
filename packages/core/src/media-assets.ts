@@ -9,7 +9,9 @@ import { AppError, forbidden, notFound } from "./errors";
 import { getContentResourceForPluginRoute } from "./course-content";
 import { assertCanViewGroup, assignmentRequiresSafeExamBrowser, getGroupAssignedActivity } from "./groups";
 import { assertActivityContentAccess } from "./activity-content-access";
-import { courseActivityHidesAfterAttempts } from "./activity-assignment-policy";
+import { studentTestLayout } from "./test-layout";
+import { getTestLayout, testAttemptResumeBlocked } from "./test-layout-order";
+import { assignmentAttemptExpiresAt, assignmentTimeLimitMinutes, courseActivityHidesAfterAttempts } from "./activity-assignment-policy";
 
 export const MAX_MEDIA_IMAGE_BYTES = 10 * 1024 * 1024;
 export const MEDIA_ASSET_STAGING_HOURS = 24;
@@ -109,6 +111,8 @@ export async function uploadMediaImage(user: CurrentUser, file: File) {
 }
 
 type MediaAssetDeliveryOptions = {
+  testView?: "previous" | "attempt";
+  testSessionId?: string | null;
   hasSafeExamBrowserAccess?: (scope: { courseId: string; groupId: string; activityId: string }) => boolean | Promise<boolean>;
 };
 
@@ -148,7 +152,9 @@ async function canDeliverActiveAsset(
     return true;
   }
   if ((isTeacher(user) || isCourseManager(user)) && asset.references.some((reference) =>
-    Boolean(reference.subjectId || reference.bankActivityId || reference.activityVersionId)
+    reference.fieldKey === "testLayout"
+      ? reference.bankActivity?.bank.ownerId === user.id || reference.activityVersion?.bankActivity.bank.ownerId === user.id
+      : Boolean(reference.subjectId || reference.bankActivityId || reference.activityVersionId)
   )) {
     return true;
   }
@@ -173,6 +179,7 @@ async function canDeliverActiveAsset(
   }
 
   const courseActivities = new Map<string, Set<string>>();
+  const ordinaryActivityRefs = new Set<string>();
   for (const reference of asset.references) {
     const activityContext = reference.activity
       ? { activityId: reference.activity.id, courseId: reference.activity.courseId }
@@ -180,6 +187,7 @@ async function canDeliverActiveAsset(
         ? reference.testRevision.test
         : reference.testRevisionItem?.revision.test;
     if (!activityContext) continue;
+    if (reference.fieldKey !== "testLayout") ordinaryActivityRefs.add(activityContext.activityId);
     const activityIds = courseActivities.get(activityContext.courseId) ?? new Set<string>();
     activityIds.add(activityContext.activityId);
     courseActivities.set(activityContext.courseId, activityIds);
@@ -218,6 +226,8 @@ async function canDeliverActiveAsset(
         ) {
           continue;
         }
+        if (!ordinaryActivityRefs.has(assignment.activityId) &&
+          !await canReadTestLayoutImage(user, courseId, assignment, assignedActivity.assignment, asset.id, options)) continue;
         return true;
       } catch {
         // Try the next assignment. This preserves normal publication and visibility checks.
@@ -227,6 +237,30 @@ async function canDeliverActiveAsset(
   return false;
 }
 
+/** Layout images use the same selected sitting and material projection as Test file downloads. */
+async function canReadTestLayoutImage(
+  user: CurrentUser, courseId: string, scope: { groupId: string; activityId: string },
+  assignment: { metadata: unknown; availableUntil: Date | null }, assetId: string, options: MediaAssetDeliveryOptions
+) {
+  const previous = options.testView === "previous";
+  const attempt = await prisma.activityAttempt.findFirst({
+    where: { ...scope, courseId, pluginKey: "core:test", participant: { userId: user.id, role: "student" },
+      lifecycle: previous ? { in: ["submitted", "graded"] } : "started" },
+    orderBy: { attemptNumber: "desc" },
+    select: { startedAt: true, metadata: true, testRevision: { select: { settings: true } } }
+  });
+  if (!attempt) return false;
+  let settings = attempt.testRevision?.settings;
+  if (!previous) {
+    const deadline = assignmentAttemptExpiresAt(attempt.startedAt, assignmentTimeLimitMinutes(assignment.metadata), assignment.availableUntil);
+    if (deadline && deadline.getTime() <= Date.now()) return false;
+    settings = (await prisma.test.findFirst({ where: { activityId: scope.activityId, courseId }, select: { settings: true } }))?.settings;
+    if (testAttemptResumeBlocked(attempt.metadata, settings, options.testSessionId)) return false;
+  }
+  const materials = await studentTestLayout(getTestLayout(settings, []), true);
+  return materials.some(element => element.kind === "material" && extractMediaAssetIds(element.metadata).has(assetId));
+}
+
 async function loadAssetForDelivery(assetId: string) {
   return prisma.mediaAsset.findUnique({
     where: { id: assetId },
@@ -234,6 +268,8 @@ async function loadAssetForDelivery(assetId: string) {
       blob: true,
       references: {
         include: {
+          bankActivity: { select: { bank: { select: { ownerId: true } } } },
+          activityVersion: { select: { bankActivity: { select: { bank: { select: { ownerId: true } } } } } },
           contentResource: { select: { id: true, courseId: true, groupId: true } },
           activity: { select: { id: true, courseId: true } },
           testRevision: { select: { test: { select: { activityId: true, courseId: true } } } },
@@ -297,7 +333,10 @@ export async function reconcileMediaAssetReferences(
       .filter((assetId) => !existingPairs.has(referencePair(fieldKey, assetId)))
       .map((assetId) => ({ assetId, fieldKey }))
   );
-  const removals = existing.filter((reference) => !desiredPairs.has(referencePair(reference.fieldKey, reference.assetId)));
+  // Shell activity edits do not own the Test layout, which has its own save boundary.
+  const removals = existing.filter((reference) =>
+    (reference.fieldKey !== "testLayout" || desired.has("testLayout")) &&
+    !desiredPairs.has(referencePair(reference.fieldKey, reference.assetId)));
 
   if (additions.length) {
     const assets = await tx.mediaAsset.findMany({

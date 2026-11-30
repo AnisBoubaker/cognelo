@@ -14,6 +14,10 @@ const payloadSchema = linkPayloadSchema.extend({
 
 export const linkContentServerPlugin: ServerContentTypePlugin = {
   key: "link-content",
+  testMaterial: {
+    normalize: metadata => linkPayloadSchema.pick({ url: true, description: true, openInNewTab: true }).required({ url: true }).parse(metadata),
+    studentMetadata: metadata => readLinkMetadata(metadata)
+  },
   studentExport: async ({ resource }) => {
     const { href } = getLinkContentPresentation(resource.metadata);
     const { description } = readLinkMetadata(resource.metadata);

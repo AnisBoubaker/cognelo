@@ -59,3 +59,7 @@ The link policy includes extraction version `readable-content-v2`. Previously pr
 ## Student course exports
 
 The optional server `studentExport` handler contributes to the teacher-enabled [course ZIP](../../../../docs/STUDENT_COURSE_EXPORTS.md). Export only validated public URL, title and plain-text description. Do not fetch the page or load private summaries, generation settings or derived indexes. Core owns actual learner enrollment, effective folder/section visibility, plugin activation and final access revalidation.
+
+## Links in Tests
+
+Course and bank Test editors show a link title, URL, optional description and new-tab preference. Saving reuses the link schema’s URL, description and target validation. The Test layout owns the title and stable element ID. The plugin exposes only the validated URL, description and new-tab setting to learners. It does not load private summary records or fetch the destination. See [Test composition](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#material-and-page-authoring).

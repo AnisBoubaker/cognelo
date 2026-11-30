@@ -4,6 +4,8 @@ import { assertCanPreviewGroupAsStudent } from "./authorization";
 import { listContentItems } from "./course-content";
 import { notFound } from "./errors";
 import { getGroupAssignedActivityForStudentPreview } from "./groups";
+import { getTestLayout, studentTestLayout } from "./test-layout";
+import { projectStudentActivity } from "./student-activity";
 import { assignmentTimeLimitMinutes } from "./activity-assignment-policy";
 
 export async function getStudentPreviewWorkspace(user: CurrentUser, courseId: string, groupId: string) {
@@ -57,6 +59,7 @@ export async function getStudentPreviewTestRuntime(user: CurrentUser, courseId: 
     include: {
       activity: { include: { activityType: true, bankActivity: true, activityVersion: true } },
       items: {
+        where: { removedAt: null },
         include: { activity: { include: { activityType: true, bankActivity: true, activityVersion: true } } },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }]
       }
@@ -65,10 +68,13 @@ export async function getStudentPreviewTestRuntime(user: CurrentUser, courseId: 
   if (!test) throw notFound("Test");
   const settings = {
     ...(test.settings && typeof test.settings === "object" && !Array.isArray(test.settings) ? test.settings as Record<string, unknown> : {}),
+    layout: await studentTestLayout(getTestLayout(test.settings, test.items.map(item => item.id)), true),
     timeLimitMinutes: assignmentTimeLimitMinutes(assignedActivity.assignment.metadata)
   };
   return {
-    test: { ...test, settings, items: test.items.map((item) => ({ ...item, itemAttempt: null })) },
+    test: { id: test.id, activity: projectStudentActivity(test.activity), settings,
+      items: test.items.map(item => ({ id: item.id, position: item.position, pointsPossible: item.pointsPossible,
+        activity: projectStudentActivity(item.activity), itemAttempt: null })) },
     attempt: null,
     timing: { timeLimitMinutes: readTimeLimitMinutes(settings), expiresAt: null, remainingSeconds: null, isExpired: false },
     resume: { allowed: true, blocked: false },
@@ -86,7 +92,7 @@ export async function getStudentPreviewTestItemActivity(
 ) {
   await getGroupAssignedActivityForStudentPreview(user, courseId, groupId, testActivityId);
   const item = await prisma.testItem.findFirst({
-    where: { id: testItemId, test: { courseId, activityId: testActivityId } },
+    where: { id: testItemId, removedAt: null, test: { courseId, activityId: testActivityId } },
     include: { activity: { include: { activityType: true } } }
   });
   if (!item) throw notFound("Test item");

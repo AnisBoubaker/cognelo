@@ -49,6 +49,7 @@ describe("Test authoring services", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     db.$transaction.mockImplementation(async (handler: (transaction: typeof tx) => unknown) => handler(tx));
+    tx.test.findUniqueOrThrow.mockResolvedValue({ settings: {}, items: [] });
     tx.courseContentItem.count.mockResolvedValue(0);
     db.activityAttempt.count.mockResolvedValue(0);
   });
@@ -138,7 +139,10 @@ describe("Test authoring services", () => {
   it("duplicates the shell and every contained activity as an editable draft", async () => {
     db.test.findFirst.mockResolvedValue({
       id: "test-1",
-      settings: { allowResume: true, timeLimitMinutes: 90 },
+      settings: { allowResume: true, timeLimitMinutes: 90, layout: [
+        { kind: "material", id: "intro", title: "Read first", contentTypeKey: "text", metadata: { body: "Instructions" } },
+        { kind: "question", testItemId: "item-1" }, { kind: "pageBreak" }
+      ] },
       activity: {
         id: "test-activity-1",
         activityTypeId: "type-test",
@@ -181,6 +185,7 @@ describe("Test authoring services", () => {
         metadata: {},
         activityType: { key: "mcq", name: "MCQ", description: "" }
       });
+    tx.testItem.create.mockResolvedValue({ id: "copied-item" });
     tx.test.create.mockResolvedValue({ id: "test-copy-row" });
     tx.test.findUniqueOrThrow.mockResolvedValue({ id: "test-copy-row", activityId: "test-copy", items: [] });
 
@@ -197,6 +202,11 @@ describe("Test authoring services", () => {
     });
     expect(tx.activity.create).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: expect.objectContaining({ title: "Question", lifecycle: "draft" }) }));
     expect(tx.testItem.create).toHaveBeenCalledWith({ data: expect.objectContaining({ testId: "test-copy-row", activityId: "child-copy" }) });
+    expect(tx.test.update).toHaveBeenCalledWith({ where: { id: "test-copy-row" }, data: {
+      settings: expect.objectContaining({ layout: [
+        expect.objectContaining({ id: "intro" }), { kind: "question", testItemId: "copied-item" }, { kind: "pageBreak" }
+      ] })
+    } });
     expect(result.activityCopies).toEqual([expect.objectContaining({ sourceActivityId: "child-1" })]);
   });
 });
