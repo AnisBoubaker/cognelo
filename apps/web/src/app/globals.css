@@ -2408,6 +2408,54 @@ a.card:hover,
   padding: 0;
 }
 
+.markdown-renderer pre .token.comment,
+.markdown-renderer pre .token.prolog,
+.markdown-renderer pre .token.doctype,
+.markdown-renderer pre .token.cdata {
+  color: #586069;
+  font-style: italic;
+}
+
+.markdown-renderer pre .token.string,
+.markdown-renderer pre .token.attr-value {
+  color: #a31555;
+}
+
+.markdown-renderer pre .token.punctuation,
+.markdown-renderer pre .token.operator {
+  color: #393a34;
+}
+
+.markdown-renderer pre .token.entity,
+.markdown-renderer pre .token.url,
+.markdown-renderer pre .token.symbol,
+.markdown-renderer pre .token.number,
+.markdown-renderer pre .token.boolean,
+.markdown-renderer pre .token.variable,
+.markdown-renderer pre .token.constant,
+.markdown-renderer pre .token.property,
+.markdown-renderer pre .token.regex,
+.markdown-renderer pre .token.inserted {
+  color: #137c7a;
+}
+
+.markdown-renderer pre .token.atrule,
+.markdown-renderer pre .token.keyword,
+.markdown-renderer pre .token.attr-name,
+.markdown-renderer pre .token.selector,
+.markdown-renderer pre .token.tag {
+  color: #00009f;
+}
+
+.markdown-renderer pre .token.function,
+.markdown-renderer pre .token.deleted {
+  color: #b31d28;
+}
+
+.markdown-renderer pre .token.function-variable {
+  color: #6f42c1;
+}
+
 .markdown-renderer a {
   color: var(--accent);
   text-decoration: underline;

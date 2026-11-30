@@ -11,6 +11,7 @@
 
 - Reuse `ActionIcon` from `@cognelo/activity-ui` and the shared [action-button rules](../../../docs/ACTION_BUTTONS.md); keep localized labels and action semantics, without plugin-local SVG/emoji substitutes.
 
+- Keep fenced-code syntax highlighting in the shared Markdown renderer and preserve the declared language/source through Visual edits.
 - Keep rendering behind the shared raw-HTML allowlist and sanitizer. Authored styles/forms/attributes must never become live page markup; use the editor’s Markdown image and formatting features instead.
 
 - Modal text readers keep the localized close cross in a sticky header; full-screen editing exits through the top cross without remounting or losing draft content. Card hover transforms must be disabled while a descendant rich-text editor is fullscreen, because they otherwise make fixed positioning relative to the card. See [dialog headers](../../../docs/DIALOGS.md).

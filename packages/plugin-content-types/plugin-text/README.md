@@ -10,6 +10,8 @@ See [Text material reference](docs/REFERENCE.md) for routes, defaults, image lif
 
 Interface actions use the shared [button style and semantic icons](../../../docs/ACTION_BUTTONS.md), including teacher and learner controls.
 
+Language-tagged code fences use the shared syntax highlighting in Visual mode and student views. See [student display](docs/REFERENCE.md#student-display).
+
 Raw attributed HTML is displayed literally; ordinary Markdown, attribute-free formatting, images, and bounded untrusted math remain supported through the shared renderer. See [student display](docs/REFERENCE.md#student-display).
 
 Modal readers and full-screen editors use the shared [persistent close cross](../../../docs/DIALOGS.md).

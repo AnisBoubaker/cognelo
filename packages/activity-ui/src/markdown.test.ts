@@ -31,6 +31,27 @@ describe("shared Markdown rendering", () => {
     expect(html).not.toContain('<p class="notranslate"');
   });
 
+  it("highlights declared languages and aliases across complete multiline code blocks", () => {
+    for (const language of ["python", "py", "PYTHON example.py"]) {
+      const html = renderMarkdownToHtml(`\`\`\`${language}\ndef greet(name):\n    \"\"\"A multiline\n    description.\"\"\"\n    return \"Hello, \" + name\n\`\`\``);
+      expect(html).toContain('<span class="token keyword">def</span>');
+      expect(html).toContain('<span class="token function">greet</span>');
+      expect(html).toContain('<span class="token triple-quoted-string string">"""A multiline\n    description."""</span>');
+      expect(html).toContain('<span class="token keyword">return</span>');
+    }
+  });
+
+  it("escapes code and keeps unfamiliar or missing language labels readable", () => {
+    const source = '<img src=x onerror="alert(1)">';
+    for (const language of ["", "unknown-language", "text", "python", "html"]) {
+      const html = renderMarkdownToHtml(`\`\`\`${language}\n${source}\n\`\`\``);
+      expect(html).not.toMatch(/<img\b/);
+      expect(html).toContain("&lt;");
+      expect(html).toContain('translate="no"');
+      if (["", "unknown-language", "text"].includes(language)) expect(html).not.toContain('class="token');
+    }
+  });
+
   it("renders Cognelo URI image sizing without changing ordinary Markdown images", () => {
     expect(renderMarkdownToHtml("![Pixels](/api/media-assets/a1/content#cognelo-size=px:320)"))
       .toContain('<img src="/api/media-assets/a1/content#cognelo-size=px:320" alt="Pixels" style="width: 320px; height: auto">');

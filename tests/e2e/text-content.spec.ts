@@ -5,6 +5,48 @@ import { ensureContentTypePluginEnabled } from "./fixtures/content-plugins";
 
 test.beforeAll(() => ensureContentTypePluginEnabled("text-content"));
 
+test("language-tagged Markdown stays highlighted through editing and student display", async ({ teacherPage: page, studentPage }) => {
+  const data = await provisionActivitySuite();
+  const teacher = await createAuthenticatedApi("teacher");
+  const code = 'def greet(name):\n    html = "<img src=x onerror=alert(1)>"\n    return "Hello, " + name';
+  const body = ["# Python example", "", "```python", code, "```", "", "```unknown-language", "raw <example>", "```", "", "Keep this explanation."].join("\n");
+  try {
+    const { resource } = await responseJson<{ resource: { id: string } }>(await teacher.post(`/api/courses/${data.courseId}/content-resources`, {
+      data: { contentTypeKey: "text", payload: { title: "Python reference", body }, isVisible: true }
+    }));
+    await page.goto(`/courses/${data.courseId}/materials/${resource.id}/edit`);
+    const editor = page.locator(".rich-text-editor");
+    const visual = editor.locator(".rich-text-editor-visual");
+    await expect(visual.locator("code.language-python .token.keyword").first()).toHaveText("def");
+    await visual.getByText("Keep this explanation.", { exact: true }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Updated.");
+    await editor.getByRole("tab", { name: "Markdown", exact: true }).click();
+    const source = await editor.getByRole("textbox", { name: "Content", exact: true }).inputValue();
+    expect(source).toContain(["```python", code, "```"].join("\n"));
+    expect(source).not.toContain('<span class="token');
+    await editor.getByRole("tab", { name: "Visual", exact: true }).click();
+    await expect(visual.locator("code.language-python .token.keyword").first()).toHaveText("def");
+    await page.getByRole("button", { name: "Save material", exact: true }).click();
+    await expect(page.getByText("Text material saved.", { exact: true })).toBeVisible();
+
+    await studentPage.goto(`/courses/${data.courseId}/groups/${data.groupId}`);
+    const python = studentPage.locator(".content-resource-body code.language-python");
+    await expect.poll(() => python.textContent()).toBe(code + "\n");
+    await expect(python.locator(".token.keyword").first()).toHaveCSS("color", "rgb(0, 0, 159)");
+    await expect(python.locator(".token.string").last()).toHaveCSS("color", "rgb(163, 21, 85)");
+    await expect(python.locator(".token.keyword").first()).not.toHaveCSS("color", await python.evaluate(element => getComputedStyle(element).color));
+    await expect(python).toHaveAttribute("translate", "no");
+    await expect(studentPage.locator(".content-resource-body img")).toHaveCount(0);
+    const unknown = studentPage.locator(".content-resource-body code.language-unknown-language");
+    await expect.poll(() => unknown.textContent()).toBe("raw <example>\n");
+    await expect(unknown.locator(".token")).toHaveCount(0);
+  } finally {
+    await teacher.dispose();
+    await removeActivitySuite(data);
+  }
+});
+
 test("display settings preserve long imported text and concurrent content edits", async ({ teacherPage: page }) => {
   const data = await provisionActivitySuite();
   const teacher = await createAuthenticatedApi("teacher");

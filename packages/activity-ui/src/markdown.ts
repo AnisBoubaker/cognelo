@@ -1,5 +1,7 @@
 import katex from "katex";
 import { Marked, type Tokens } from "marked";
+import { Prism } from "prism-react-renderer";
+import { normalizeCodeLanguage } from "./code-language";
 import { markdownImageWidth, readMarkdownImageSize } from "./image-sizing";
 
 type MathToken = Tokens.Generic & {
@@ -43,8 +45,12 @@ function createMarkdownParser(protectMath: boolean) {
         },
         code({ text, lang, escaped }: Tokens.Code) {
           const language = lang?.match(/^\S*/)?.[0] ?? "";
+          const normalizedLanguage = normalizeCodeLanguage(language);
           const renderedCode = `${text.replace(/\n$/, "")}\n`;
-          const code = escaped ? renderedCode : escapeHtml(renderedCode);
+          const grammar = normalizedLanguage === "text" ? undefined : Prism.languages[normalizedLanguage];
+          const code = escaped ? renderedCode : grammar
+            ? Prism.highlight(renderedCode, grammar, normalizedLanguage)
+            : escapeHtml(renderedCode);
           const languageClass = language ? ` language-${escapeHtmlAttribute(language)}` : "";
           return `<pre class="notranslate" translate="no"><code class="notranslate${languageClass}" translate="no">${code}</code></pre>\n`;
         },
