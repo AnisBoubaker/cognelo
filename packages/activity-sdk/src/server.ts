@@ -413,7 +413,7 @@ export type WorkInspectionContext = {
   /** Generic server-saved draft or current Test-item response, never a submission/grading request. */
   state: Record<string, unknown> | null; embedded: boolean;
 };
-/** Private, read-only authoring evidence for a preceding question in a core Test. */
+/** Private, read-only saved evidence for Test authoring context and automatic learning targets. */
 export type ActivityAiAuthoringContext = {
   scope: "course" | "bank";
   activity: ServerActivityRecord;

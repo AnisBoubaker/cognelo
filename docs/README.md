@@ -55,6 +55,7 @@ Open these only when changing or reviewing the named area:
 
 - [Required teacher grading reviews](GRADING_REVIEWS.md): shared plugin review requests, grade/release gates and audited teacher resolution.
 - [Activity IP controls](ACTIVITY_IP_CONTROLS.md): per-activity IP-change signals, allowed IPv4/IPv6 ranges, trusted request source and observation lifecycle.
+- [Automatic activity targets](ACTIVITY_KNOWLEDGE_TARGETS.md): saved description/solution evidence, subject catalogue matching and draft review.
 - [Teacher evaluation flags](EVALUATION_FLAGS.md): core warning icons, teacher confirmation/overrides, private research history and Homework answer thresholds.
 - [Atomic AI grading and interruption recovery](AI_GRADING_RUNS.md)
 - [AI feedback, grading, and challenges](AI_FEEDBACK_GRADING_CHALLENGES_IMPLEMENTATION_PLAN.md)

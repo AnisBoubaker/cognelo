@@ -230,6 +230,8 @@ export default function BankActivityAuthoringPage() {
             selectedConcepts={activity.knowledgeConcepts?.map((link) => ({ conceptId: link.conceptId, selectsAllSkills: link.selectsAllSkills, selectedSkills: link.selectedSkills, selectedSkillIds: link.selectedSkillIds, selectedMisconceptions: link.selectedMisconceptions, selectedMisconceptionIds: link.selectedMisconceptionIds })) ?? []}
             onSaveConcepts={saveConcepts}
             onConceptDraftChange={updateConceptDraft}
+            canSuggestConcepts={hasQuestionAuthoringAgent}
+            onSuggestConcepts={signal => api.suggestActivityKnowledge("bank", activityBankId, bankActivityId, signal).then(result => result.knowledgeConceptSelections)}
             t={t}
             locale={locale}
             showGradingTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.gradingTab === true}

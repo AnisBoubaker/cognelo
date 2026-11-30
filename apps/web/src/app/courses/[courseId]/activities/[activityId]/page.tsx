@@ -110,6 +110,8 @@ export default function ActivityPage() {
             selectedConcepts={activity.knowledgeConcepts?.map((link) => ({ conceptId: link.conceptId, selectsAllSkills: link.selectsAllSkills, selectedSkills: link.selectedSkills, selectedSkillIds: link.selectedSkillIds, selectedMisconceptions: link.selectedMisconceptions, selectedMisconceptionIds: link.selectedMisconceptionIds })) ?? []}
             onSaveConcepts={saveConcepts}
             onConceptDraftChange={updateConceptDraft}
+            canSuggestConcepts={hasQuestionAuthoringAgent}
+            onSuggestConcepts={signal => api.suggestActivityKnowledge("course", courseId, activityId, signal).then(result => result.knowledgeConceptSelections)}
             t={t}
             locale={locale}
             showSettingsTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.settingsTab === true}
@@ -149,6 +151,8 @@ export default function ActivityPage() {
             selectedConcepts={activity.knowledgeConcepts?.map((link) => ({ conceptId: link.conceptId, selectsAllSkills: link.selectsAllSkills, selectedSkills: link.selectedSkills, selectedSkillIds: link.selectedSkillIds, selectedMisconceptions: link.selectedMisconceptions, selectedMisconceptionIds: link.selectedMisconceptionIds })) ?? []}
             onSaveConcepts={saveConcepts}
             onConceptDraftChange={updateConceptDraft}
+            canSuggestConcepts={hasQuestionAuthoringAgent}
+            onSuggestConcepts={signal => api.suggestActivityKnowledge("course", courseId, activityId, signal).then(result => result.knowledgeConceptSelections)}
             t={t}
             locale={locale}
             showSettingsTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.settingsTab === true}

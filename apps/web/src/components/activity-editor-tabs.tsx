@@ -1,9 +1,10 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
+import { HelpLabel, ProgressDialog, useDialogs } from "@cognelo/activity-ui";
 
 import { ActivityReferenceAuthoringProvider, type ActivityReferenceAuthoringState, ActivityKnowledgeGenerationProvider, EditActionBar, getEditActionBarCopy, useNotifications, useUnsavedChangesActions, useUnsavedChangesGuard, type ActivityKnowledgeGenerationMode, type ActivityKnowledgeGenerationRequest } from "@cognelo/activity-ui";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityKnowledgeConceptSelection } from "@cognelo/contracts";
+import { AppIcon } from "./app-icon";
 import { ActivityMaterialReferences } from "./activity-material-references";
 import type { SubjectKnowledgeConcept, SubjectKnowledgePrerequisite } from "@/lib/api";
 
@@ -14,6 +15,8 @@ type ActivityEditorTabsProps = {
   prerequisites: SubjectKnowledgePrerequisite[];
   selectedConcepts: ActivityKnowledgeConceptSelection[];
   onSaveConcepts: (selections: ActivityKnowledgeConceptSelection[]) => Promise<void>;
+  canSuggestConcepts?: boolean;
+  onSuggestConcepts?: (signal: AbortSignal) => Promise<ActivityKnowledgeConceptSelection[]>;
   onConceptDraftChange?: (selections: ActivityKnowledgeConceptSelection[]) => void;
   t: (key: string, values?: Record<string, string | number>) => string;
   locale: string;
@@ -88,8 +91,12 @@ function ConceptCheckbox({ checked, partial, label, onChange }: { checked: boole
   return <input ref={ref} type="checkbox" checked={checked} aria-label={label} onChange={(event) => onChange(event.target.checked)} />;
 }
 
-export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites, selectedConcepts, onSaveConcepts, onConceptDraftChange, t, locale, showGradingTab = false, showSolutionTab = false, showReferenceMaterialsTab = false, showSettingsTab = false, showSimulationTab = false, materialReferences }: ActivityEditorTabsProps) {
+export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites, selectedConcepts, onSaveConcepts, onConceptDraftChange, onSuggestConcepts, canSuggestConcepts = false, t, locale, showGradingTab = false, showSolutionTab = false, showReferenceMaterialsTab = false, showSettingsTab = false, showSimulationTab = false, materialReferences }: ActivityEditorTabsProps) {
   const notifications = useNotifications();
+  const dialogs = useDialogs();
+  const [selecting, setSelecting] = useState(false);
+  const selectionController = useRef<AbortController | null>(null);
+  useEffect(() => () => { selectionController.current?.abort(); selectionController.current = null; }, []);
   const unsavedActions = useUnsavedChangesActions();
   const [activeTab, setActiveTab] = useState<"activity" | "solution" | "concepts" | "grading" | "references" | "settings" | "simulation">("activity");
   const [solutionPortalTarget, setSolutionPortalTarget] = useState<HTMLDivElement | null>(null);
@@ -238,6 +245,33 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
     });
   }
 
+  async function selectTargetsAutomatically() {
+    if (!onSuggestConcepts || !canSuggestConcepts || selectionController.current) return;
+    const controller = new AbortController();
+    selectionController.current = controller;
+    setSelecting(true);
+    try {
+      if (draftSelections.length && !await dialogs.confirm({
+        title: t("activityConcepts.autoReplaceTitle"), message: t("activityConcepts.autoReplaceMessage"),
+        confirmLabel: t("activityConcepts.autoReplaceConfirm")
+      })) return;
+      if (controller.signal.aborted) return;
+      const selections = await onSuggestConcepts(controller.signal);
+      if (controller.signal.aborted || selectionController.current !== controller) return;
+      setDraftSelections(selections);
+      setQuery("");
+      setActiveConceptId(selections[0]?.conceptId ?? null);
+      notifications.success(t(selections.length ? "activityConcepts.autoSelected" : "activityConcepts.autoEmpty"));
+    } catch (error) {
+      if (!controller.signal.aborted) notifications.error(error instanceof Error ? error.message : t("activityConcepts.autoError"));
+    } finally {
+      if (selectionController.current === controller) {
+        selectionController.current = null;
+        setSelecting(false);
+      }
+    }
+  }
+
   async function saveConceptsOnly() {
     setSaving(true);
     try {
@@ -313,6 +347,13 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
             <div><HelpLabel help={<>{t("activityConcepts.description")}</>}><h2>{t("activityConcepts.title")}</h2></HelpLabel></div>
             {concepts.length ? (
               <>
+                {onSuggestConcepts ? <div className="row wrap">
+                  <HelpLabel help={<p>{t(canSuggestConcepts ? "activityConcepts.autoHelp" : "activityConcepts.autoAgentRequired")}</p>}>
+                    <button type="button" className="secondary" disabled={!canSuggestConcepts || saving || selecting} onClick={() => void selectTargetsAutomatically()}>
+                      <AppIcon name="generate" />{t("activityConcepts.autoSelect")}
+                    </button>
+                  </HelpLabel>
+                </div> : null}
                 <div className="field">
                   <label htmlFor="activity-concept-search">{t("activityConcepts.search")}</label>
                   <input id="activity-concept-search" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -373,6 +414,8 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
       {showSettingsTab ? <div id="activity-editor-settings-panel" role="tabpanel" aria-labelledby="activity-editor-settings-tab" hidden={activeTab !== "settings"} ref={settingsPortalRef} /> : null}
       {showGradingTab ? <div role="tabpanel" hidden={activeTab !== "grading"} ref={gradingPortalRef} /> : null}
     </div>
+    <ProgressDialog open={selecting} title={t("activityConcepts.autoSelecting")} progressLabel={t("common.operationProgress")}
+      cancelLabel={t("common.cancel")} onCancel={() => { selectionController.current?.abort(); selectionController.current = null; setSelecting(false); }} />
     </ActivityKnowledgeGenerationProvider>
     </ActivityEditorSolutionPortalContext.Provider>
     </ActivityEditorGradingPortalContext.Provider>

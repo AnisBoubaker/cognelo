@@ -226,3 +226,5 @@ The separate `studentExport` projection uses accessible instructions and the lea
 ## AI authoring inside a Test
 
 Core supplies the preceding saved Test content, including page relationships, to model calls in this activity’s editor. The private `aiAuthoringContext` adapter returns relevant authored content for the current storage scope. See [Test AI authoring context](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) for ordering, permissions and the model-request lifetime.
+
+The shared Concepts tab reuses this read-only projection for [automatic learning targets](../../../../docs/ACTIVITY_KNOWLEDGE_TARGETS.md) from the saved activity description, prompt and available solution. Core matches the owning subject catalogue and returns a draft for review; this never changes private solutions, execution or student work.

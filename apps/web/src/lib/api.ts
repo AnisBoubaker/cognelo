@@ -2476,6 +2476,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(input)
     }),
+  suggestActivityKnowledge: (scope: "course" | "bank", ownerId: string, activityId: string, signal?: AbortSignal) =>
+    request<{ knowledgeConceptSelections: import("@cognelo/contracts").ActivityKnowledgeConceptSelection[] }>(
+      scope === "course" ? `/courses/${ownerId}/activities/${activityId}/knowledge-suggestions`
+        : `/activity-banks/${ownerId}/activities/${activityId}/knowledge-suggestions`,
+      { method: "POST", body: "{}", signal }),
   courseActivityAssignmentSettings: (courseId: string, activityId: string) =>
     request<{ settings: CourseActivityAssignmentSettings }>(
       `/courses/${courseId}/activities/${activityId}/assign-all-groups`

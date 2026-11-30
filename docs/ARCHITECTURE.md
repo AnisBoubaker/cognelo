@@ -194,6 +194,8 @@ Core also resolves site/course usage-rights inheritance and the administrator's 
 
 Core Test [AI authoring context](TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) aggregates preceding saved questions and materials with page relationships for contained activity editors. Optional plugin-owned content projections supply private solutions; the authorized request scope adds this evidence at the shared model boundary.
 
+The shared Concepts tab's [automatic learning-target selection](ACTIVITY_KNOWLEDGE_TARGETS.md) uses that private projection for the current saved activity, with core aggregating whole-Test composition. Core owns authorization, the subject catalogue and validated selections; plugins own private reference reads. The action fills a reviewable draft and uses the existing save boundary.
+
 ## Content Type Extensibility
 
 Content type plugins are the sibling system for non-activity course content. Their contracts/registry API live in `packages/content-type-sdk`, their installed composition lives in `packages/plugin-registry`, and implementations live under `packages/plugin-content-types/*`.

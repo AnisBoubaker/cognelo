@@ -12,6 +12,7 @@ For the public project overview, visit [cognelo.org](https://cognelo.org/).
 - [Platform details](docs/reference/PLATFORM_DETAILS.md): exhaustive product, API, setup, seed, and UI reference formerly kept in this README.
 - [Required teacher grading reviews](docs/GRADING_REVIEWS.md): reusable review requests, publication gates and final-grade resolution.
 - [Activity IP controls](docs/ACTIVITY_IP_CONTROLS.md): IP-change signals and allowed address ranges.
+- [Automatic activity targets](docs/ACTIVITY_KNOWLEDGE_TARGETS.md): selecting existing concepts and skills from saved activity content.
 - [Teacher evaluation flags](docs/EVALUATION_FLAGS.md): reusable warning icons, teacher confirmation/overrides and research history, including ungraded work.
 - [Plugin authoring handbook](docs/plugin-authoring/README.md): activity and content-type plugin development.
 

@@ -132,4 +132,20 @@ describe("activity knowledge generation", () => {
     await expect(suggestActivityKnowledgeSelections({ user, knowledge: { mode: "ignore", concepts: catalog.concepts }, generatedActivity: "Anything" })).resolves.toBeUndefined();
     expect(mocks.generateQuestionAuthoringText).not.toHaveBeenCalled();
   });
+  it("retains full activity evidence and the authoritative catalogue on correction retries", async () => {
+    mocks.generateQuestionAuthoringText.mockResolvedValueOnce("invalid").mockResolvedValueOnce('{"selections":[]}');
+    const content = "x".repeat(51_000) + "REFERENCE_SOLUTION_TAIL";
+    await suggestActivityKnowledgeSelections({ user, knowledge: catalog, generatedActivity: content });
+    for (const [, request] of mocks.generateQuestionAuthoringText.mock.calls.slice(-2)) {
+      expect(request.userPrompt).toContain("REFERENCE_SOLUTION_TAIL");
+      expect(request.userPrompt).toContain("Write a counted loop");
+    }
+  });
+  it("can select a matching concept whose subject catalogue has no individual targets", async () => {
+    mocks.generateQuestionAuthoringText.mockResolvedValue('{"selections":[{"conceptId":"recursion","skills":[],"misconceptions":[]}]}');
+    const selections = await suggestActivityKnowledgeSelections({ user, generatedActivity: "Explain recursive decomposition.",
+      knowledge: { mode: "suggest", concepts: [{ id: "recursion", title: "Recursion", skills: [] }] } });
+    expect(selections).toEqual([{ conceptId: "recursion", selectsAllSkills: true, selectedSkills: [], selectedSkillIds: [], selectedMisconceptions: [], selectedMisconceptionIds: [] }]);
+  });
+
 });

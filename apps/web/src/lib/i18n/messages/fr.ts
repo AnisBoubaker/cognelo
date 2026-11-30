@@ -1103,6 +1103,17 @@ export const frMessages = {
       versionNote: "L'enregistrement d'un brouillon met à jour l'activité modifiable sans créer de version. Un enregistrement avec le statut Publié crée une version seulement si le contenu rédigé a changé."
     },
     activityConcepts: {
+      autoSelect: "Sélectionner les cibles automatiquement",
+      autoHelp: "Utilise la description, la consigne et la solution enregistrées, si disponibles. Vérifiez les concepts, compétences et conceptions erronées sélectionnés avant d’enregistrer.",
+      autoAgentRequired: "Choisissez un agent de conception de questions actif dans Paramètres → Agents IA.",
+      autoReplaceTitle: "Remplacer les cibles de connaissances ?",
+      autoReplaceMessage: "Remplacer les cibles actuelles par une sélection automatique à partir du contenu enregistré de l’activité ?",
+      autoReplaceConfirm: "Remplacer la sélection",
+      autoSelecting: "Sélection des cibles d’apprentissage",
+      autoSelected: "Cibles sélectionnées. Vérifiez et enregistrez la sélection.",
+      autoEmpty: "Aucune cible d’apprentissage correspondante n’a été trouvée.",
+      autoError: "Impossible de sélectionner automatiquement les cibles.",
+
       settingsTab: "Paramètres",
       simulationTab: "Simulation",
       referenceMaterialsTab: "Documents de référence",

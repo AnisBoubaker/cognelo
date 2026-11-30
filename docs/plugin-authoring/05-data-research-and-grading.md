@@ -218,6 +218,8 @@ A type with `grading.supportsAiFeedbackGrading` may expose `ServerActivityPlugin
 
 Activity-owned class mutations use `reports.activityActions`, separate from download-only `gradebookActions`. Preview only the host-authorized roster, require a count/reason confirmation and revision, and atomically write the mutation plus UUID receipt. Never accept raw target/user lists from clients or invoke models inside the transaction. See [the class action contract](../ACTIVITY_LOGS.md#confirmed-activity-wide-operations).
 
-## Private context for Test authoring AI
+## Private evidence for authoring AI
 
 `ServerActivityPlugin.aiAuthoringContext` declares supported activity type keys and a read-only `getContent({scope, activity})` handler returning `ActivitySolutionContent` blocks. Project the relevant prompt/scaffold and reference solution from the owning plugin's course or bank storage. Core Test code aggregates only preceding authored elements and owns page relationships and manager authorization. The shared AI transport supplies that context to contained activity authoring calls. See [the Test contract](../TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).
+
+The shared Concepts action also uses this projection for [automatic learning targets](../ACTIVITY_KNOWLEDGE_TARGETS.md) from the current saved activity. Keep it independent of learner solution-release policy and free of mutations or attempt creation. Core validates catalogue matches and the browser reviews the draft before saving.

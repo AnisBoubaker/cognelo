@@ -95,3 +95,4 @@ Students can also use teacher-enabled [course exports](../../../docs/STUDENT_COU
 The host adds usage rights, student attribution and optional watermarks to generated export pages, including appended assignment pages; separately copied original files remain unchanged.
 
 AI actions in contained Test activity editors receive preceding saved content and page context from core. This plugin supplies its relevant authored content through the [Test AI authoring contract](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).
+The shared Concepts tab also uses this saved evidence to [select learning targets automatically](../../../docs/ACTIVITY_KNOWLEDGE_TARGETS.md), with review before saving.

@@ -1097,6 +1097,17 @@ export const enMessages = {
       versionNote: "Draft saves update the mutable activity without creating a version. Saving while Published creates a new version only when authored content changed."
     },
     activityConcepts: {
+      autoSelect: "Select targets automatically",
+      autoHelp: "Uses the saved activity description, prompt and solution when available. Review the selected concepts, skills and misconceptions before saving.",
+      autoAgentRequired: "Choose an enabled question-authoring AI agent in Settings → AI agents.",
+      autoReplaceTitle: "Replace knowledge selections?",
+      autoReplaceMessage: "Replace the current learning-target selections with an automatic selection from the saved activity content?",
+      autoReplaceConfirm: "Replace selections",
+      autoSelecting: "Selecting learning targets",
+      autoSelected: "Learning targets selected. Review and save the selections.",
+      autoEmpty: "No matching learning targets were found.",
+      autoError: "Unable to select learning targets automatically.",
+
       settingsTab: "Settings",
       simulationTab: "Simulation",
       referenceMaterialsTab: "Reference materials",

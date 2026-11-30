@@ -1103,6 +1103,17 @@ export const zhMessages = {
       versionNote: "保存草稿只更新可变活动，不创建版本。以“已发布”状态保存时，仅在编写内容发生变化后创建新版本。"
     },
     activityConcepts: {
+      autoSelect: "自动选择学习目标",
+      autoHelp: "使用已保存的活动描述、题目和可用答案。保存前请检查所选概念、技能和错误观念。",
+      autoAgentRequired: "请在设置 → AI 助手中选择已启用的题目编写助手。",
+      autoReplaceTitle: "替换知识目标选择？",
+      autoReplaceMessage: "是否根据已保存的活动内容自动选择并替换当前学习目标？",
+      autoReplaceConfirm: "替换选择",
+      autoSelecting: "正在选择学习目标",
+      autoSelected: "已选择学习目标。请检查后保存。",
+      autoEmpty: "未找到匹配的学习目标。",
+      autoError: "无法自动选择学习目标。",
+
       settingsTab: "设置",
       simulationTab: "模拟",
       referenceMaterialsTab: "参考资料",
