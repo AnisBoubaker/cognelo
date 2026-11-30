@@ -14,6 +14,19 @@ export const webDesignCodingExercisesServerPlugin: ServerActivityPlugin = {
   studentExport: { activityTypeKeys: ["web-design-coding-exercise"], getContent: exportStudentWebDesign },
   key: "web-design-coding-exercises",
   workInspection: webDesignWorkInspection,
+  aiAuthoringContext: {
+    activityTypeKeys: ["web-design-coding-exercise"],
+    getContent: async ({ activity, scope }) => {
+      const config = parseWebDesignExerciseConfig(activity.config);
+      const reference = scope === "bank"
+        ? await prisma.pluginBankWebDesignExerciseReferenceBundle.findUnique({ where: { bankActivityId: activity.id } })
+        : await prisma.pluginWebDesignExerciseReferenceBundle.findUnique({ where: { activityId: activity.id } });
+      const solution = reference ? parseWebDesignExerciseConfig({ ...activity.config, files: reference.files }) : null;
+      return { blocks: [{ kind: "markdown", markdown: config.prompt },
+        ...config.files.map(file => ({ kind: "code" as const, title: `Student scaffold: ${file.path}`, code: file.starterCode, language: file.language })),
+        ...(solution?.files ?? []).map(file => ({ kind: "code" as const, title: `Reference solution: ${file.path}`, code: file.starterCode, language: file.language }))] };
+    }
+  },
   studentSolution: {
     activityTypeKeys: ["web-design-coding-exercise"],
     getSolution: async (activity) => {

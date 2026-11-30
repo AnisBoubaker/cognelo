@@ -180,3 +180,7 @@ Inspection projects saved selections and authored prompts/choices only. Ignore u
 ## Student course exports
 
 The separate `studentExport` projection prints public question/choice text and the learner’s saved selections, never answer keys. Saved AI feedback is read only when the host permits it; ordinary Formative exports do not load that fallback. The host enforces enrollment, visibility, content closure, SEB and feedback release, then revalidates before delivery. See [course export contract and limits](../../../../docs/STUDENT_COURSE_EXPORTS.md).
+
+## AI authoring inside a Test
+
+Core supplies the preceding saved Test content, including page relationships, to model calls in this activity’s editor. The private `aiAuthoringContext` adapter returns relevant authored content for the current storage scope. See [Test AI authoring context](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) for ordering, permissions and the model-request lifetime.

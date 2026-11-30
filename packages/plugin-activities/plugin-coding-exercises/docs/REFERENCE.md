@@ -454,3 +454,7 @@ Inspection reads only the generic saved source; it needs no execution or submitt
 ## Student course exports
 
 The separate `studentExport` projection reads only the learner’s exact saved execution or recovered answer. It includes accessible prompts, source files and permitted saved feedback/test outcomes; private diagnostic messages, reference code and hidden test data are omitted. Ordinary Formative exports do not query AI feedback. The host enforces enrollment, visibility, content closure, SEB and feedback release, then revalidates before delivery. See [course export contract and limits](../../../../docs/STUDENT_COURSE_EXPORTS.md).
+
+## AI authoring inside a Test
+
+Core supplies the preceding saved Test content, including page relationships, to model calls in this activity’s editor. The private `aiAuthoringContext` adapter returns relevant authored content for the current storage scope. See [Test AI authoring context](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) for ordering, permissions and the model-request lifetime.

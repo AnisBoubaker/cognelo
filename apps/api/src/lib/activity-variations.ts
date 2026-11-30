@@ -1,3 +1,4 @@
+import { withTestAiAuthoringContext } from "@cognelo/core";
 import {
   resolveBankActivityVariationHandler,
   runBankActivityDeletedHooks,
@@ -182,7 +183,7 @@ async function processActivityVariation(job: BackgroundJobRecord) {
         step: "content",
         total: copies.length
       });
-      const result = await handler({
+      const result = await withTestAiAuthoringContext({ user: payload.user, activityBankId: payload.activityBankId, activityId: copy.bankActivityId }, () => handler({
         user: payload.user,
         activityBankId: payload.activityBankId,
         sourceActivity: toServerActivityRecord(sourceActivity),
@@ -201,7 +202,7 @@ async function processActivityVariation(job: BackgroundJobRecord) {
             total: copies.length
           });
         }
-      });
+      }));
       if (result?.warnings?.length) {
         const variedActivity = await getBankActivity(payload.user, payload.activityBankId, copy.bankActivityId);
         warnings.push(...result.warnings.map((warning) => ({

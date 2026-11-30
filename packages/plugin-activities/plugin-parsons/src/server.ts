@@ -19,6 +19,14 @@ export const parsonsServerPlugin: ServerActivityPlugin = {
   submissionExport: { activityTypeKeys: ["parsons-problem"], getContent: exportParsonsSubmission },
   studentExport: { activityTypeKeys: ["parsons-problem"], getContent: exportStudentParsons },
   key: "parsons",
+  aiAuthoringContext: {
+    activityTypeKeys: ["parsons-problem"],
+    getContent: async ({ activity }) => {
+      const config = parseParsonsConfig(activity.config);
+      return { blocks: [{ kind: "markdown", markdown: config.prompt },
+        { kind: "code", title: "Reference solution", code: config.solution, language: config.language }] };
+    }
+  },
   studentSolution: {
     activityTypeKeys: ["parsons-problem"],
     getSolution: async (activity) => {

@@ -80,3 +80,5 @@ Released exercise scores and available teacher feedback are accessible from the 
 Teacher AI assessment supports [atomic cancellable grading runs](../../../docs/AI_GRADING_RUNS.md): completed copies stay private until saved, and interrupted runs offer named Keep/Discard results.
 
 Students can also use teacher-enabled [course exports](../../../docs/STUDENT_COURSE_EXPORTS.md); see [student export details](docs/REFERENCE.md#student-course-exports).
+
+AI actions in contained Test activity editors receive preceding saved content and page context from core. This plugin supplies its relevant authored content through the [Test AI authoring contract](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).

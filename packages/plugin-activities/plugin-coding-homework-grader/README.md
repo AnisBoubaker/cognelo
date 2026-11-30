@@ -93,3 +93,5 @@ Scheduling advertises all stage names through capabilities. File preparation sta
 Students can also use teacher-enabled [course exports](../../../docs/STUDENT_COURSE_EXPORTS.md); see [student export details](docs/REFERENCE.md#student-course-exports).
 
 The host adds usage rights, student attribution and optional watermarks to generated export pages, including appended assignment pages; separately copied original files remain unchanged.
+
+AI actions in contained Test activity editors receive preceding saved content and page context from core. This plugin supplies its relevant authored content through the [Test AI authoring contract](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).

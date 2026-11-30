@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const routeHandler = vi.hoisted(() => vi.fn());
 
 const mocks = vi.hoisted(() => ({
+  aiContext: vi.fn((_scope: unknown, handler: () => unknown) => handler()),
   assertActivityTypePluginEnabled: vi.fn(),
   assertCanManageCourse: vi.fn(),
   assertCanViewCourseGradebook: vi.fn(),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@cognelo/core", () => ({
+  withTestAiAuthoringContext: mocks.aiContext,
   AppError: class AppError extends Error {
     constructor(
       public status: number,
@@ -73,6 +75,7 @@ describe("course activity plugin dispatch route", () => {
     });
 
     await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(mocks.aiContext).toHaveBeenCalledWith(expect.objectContaining({ courseId: "course-1", activityId: "activity-1" }), expect.any(Function));
     expect(mocks.getActivity).toHaveBeenCalledWith({ id: "user-1", roles: ["teacher"] }, "course-1", "activity-1");
     expect(mocks.assertActivityTypePluginEnabled).toHaveBeenCalledWith("coding-exercise");
     expect(mocks.resolvePluginRoute).toHaveBeenCalledWith("coding-exercise", ["run"]);
@@ -110,6 +113,7 @@ describe("course activity plugin dispatch route", () => {
       params: Promise.resolve({ courseId: "course-1", activityId: "activity-1", pluginPath: ["review-all"] })
     });
 
+    expect(mocks.aiContext).toHaveBeenCalledWith(null, expect.any(Function));
     expect(mocks.assertCanViewCourseGradebook).toHaveBeenCalledWith({ id: "user-1", roles: ["teacher"] }, "course-1");
     expect(mocks.getActivityForGradebook).toHaveBeenCalledWith({ id: "user-1", roles: ["teacher"] }, "course-1", "activity-1");
     expect(mocks.assertCanManageCourse).not.toHaveBeenCalled();

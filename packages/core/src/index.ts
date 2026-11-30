@@ -42,6 +42,7 @@ export * from "./student-preview";
 export * from "./student-groupings";
 export * from "./student-team-choice";
 export * from "./tests";
+export { withTestAiAuthoringContext } from "./test-ai-authoring-context";
 export * from "./test-materials";
 export * from "./test-execution";
 export * from "./test-item-review";

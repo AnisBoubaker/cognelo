@@ -18,6 +18,10 @@ The account and course screens use separate connection and model selectors. Omit
 
 Course embedding preferences have an independent Save/Cancel boundary and manager-only route, persisted in `CourseMaterialEmbeddingSettings`. An absent explicit choice retains the course staff default. Changes invalidate future preparation while enabled activities and existing hand-ins keep their pinned references. See [shared activity references](ACTIVITY_MATERIAL_REFERENCES.md).
 
+## AI actions in Test activity editors
+
+Core Test code automatically supplies earlier saved questions, relevant private reference solutions and explanatory materials to AI actions in contained activity editors, including page numbers and same-page relationships. The existing account/model selection still applies. See [Test AI authoring context](TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).
+
 ## Providers
 
 OpenAI and Codex connections use the OpenAI-compatible Responses and embeddings endpoints. Ollama uses `/api/chat` and `/api/embed`, including an optional saved bearer token. Claude uses its Messages endpoint for generation; Anthropic has no native embedding model, so indexing requires a separate embedding-capable connection. A custom compatible endpoint must expose the requested API and model.

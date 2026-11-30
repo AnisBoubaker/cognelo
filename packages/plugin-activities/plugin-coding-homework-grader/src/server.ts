@@ -55,6 +55,19 @@ import { markCodingHomeworkSubmissionDeleted } from "./submission-deletion";
 registerCodingHomeworkBackgroundJobs();
 
 export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
+  aiAuthoringContext: {
+    activityTypeKeys: ["coding-homework-grader"],
+    getContent: async ({ activity, scope }) => {
+      const owner = { ownerKind: scope === "bank" ? "bank_activity" as const : "course_activity" as const, ownerId: activity.id };
+      const solution = await prisma.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
+      const files = Array.isArray(solution?.files) ? solution.files : [];
+      return { blocks: files.flatMap(value => {
+        const file = objectRecord(value);
+        return typeof file.path === "string" && typeof file.text === "string"
+          ? [{ kind: "code" as const, title: `Reference solution: ${file.path}`, code: file.text, language: "c" }] : [];
+      }) };
+    }
+  },
   sharedGrading: homeworkSharedGrading,
   gradeCompletion: { activityTypeKeys: ["coding-homework-grader"], getCompletions: homeworkGradeCompletions },
   evaluationFlags: { activityTypeKeys: ["coding-homework-grader"], getFlags: homeworkEvaluationFlags },

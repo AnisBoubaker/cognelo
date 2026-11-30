@@ -131,7 +131,9 @@ test("authors page breaks and text, then answers two independent MCQs on one exa
     expect(await prisma.activityAttempt.count({ where: { activityId } })).toBe(0);
     await workThroughPages(studentPage, `${section}/activities/assigned/${activityId}`);
     await studentPage.getByRole("button", { name: "Next page", exact: true }).click();
+    await expect(studentPage.getByText("Page 2 of 3", { exact: true })).toBeVisible();
     await studentPage.getByRole("button", { name: "Next page", exact: true }).click();
+    await expect(studentPage.getByText("Page 3 of 3", { exact: true })).toBeVisible();
     await studentPage.getByRole("button", { name: "Submit the test", exact: true }).click();
     await studentPage.getByRole("region", { name: "Review your answers" }).getByRole("button", { name: "Submit for grading" }).click();
     await studentPage.getByRole("dialog", { name: "Submit the entire Test?" }).getByRole("button", { name: "Submit for grading" }).click();

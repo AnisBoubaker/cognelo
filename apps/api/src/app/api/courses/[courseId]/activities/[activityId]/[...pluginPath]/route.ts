@@ -1,4 +1,4 @@
-import { readBoundedJson, MAX_UPLOAD_JSON_BYTES } from "@cognelo/core";
+import { readBoundedJson, MAX_UPLOAD_JSON_BYTES, withTestAiAuthoringContext } from "@cognelo/core";
 import { NextRequest } from "next/server";
 import { resolveCoursePluginRouteAuthorization, resolvePluginRoute, type PluginRouteMethod } from "@cognelo/activity-sdk/server";
 import {
@@ -44,7 +44,7 @@ async function dispatchPluginRoute(request: NextRequest, params: Awaited<Params[
     throw new AppError(405, "METHOD_NOT_ALLOWED", "This plugin route does not support that HTTP method.");
   }
 
-  const payload = await handler({
+  const payload = await withTestAiAuthoringContext(gradebookRead ? null : { user, courseId, activityId }, () => handler({
     request,
     context: {
       user,
@@ -70,7 +70,7 @@ async function dispatchPluginRoute(request: NextRequest, params: Awaited<Params[
     readJson: async () => {
       return readBoundedJson(request, MAX_UPLOAD_JSON_BYTES);
     }
-  });
+  }));
 
   return json(payload);
 }

@@ -413,7 +413,17 @@ export type WorkInspectionContext = {
   /** Generic server-saved draft or current Test-item response, never a submission/grading request. */
   state: Record<string, unknown> | null; embedded: boolean;
 };
+/** Private, read-only authoring evidence for a preceding question in a core Test. */
+export type ActivityAiAuthoringContext = {
+  scope: "course" | "bank";
+  activity: ServerActivityRecord;
+};
+
 export type ServerActivityPlugin = {
+  aiAuthoringContext?: {
+    activityTypeKeys: readonly string[];
+    getContent: (context: ActivityAiAuthoringContext) => Promise<ActivitySolutionContent>;
+  };
   key: string;
   workInspection?: {
     activityTypeKeys: readonly string[];
@@ -747,6 +757,12 @@ export function resolvePluginStudentGradeReportHandler(activityTypeKey: string) 
   return currentServerPlugins().find((plugin) =>
     plugin.studentGradeReport?.activityTypeKeys.includes(activityTypeKey)
   )?.studentGradeReport?.getReport ?? null;
+}
+
+export function resolvePluginAiAuthoringContextHandler(activityTypeKey: string) {
+  return currentServerPlugins().find(plugin =>
+    plugin.aiAuthoringContext?.activityTypeKeys.includes(activityTypeKey)
+  )?.aiAuthoringContext?.getContent ?? null;
 }
 
 export function resolvePluginStudentSolutionHandler(activityTypeKey: string) {

@@ -1,3 +1,4 @@
+import { getCodingAiAuthoringContext } from "./ai-authoring-context";
 import { referenceCodingFiles, readCodingSourceFiles } from "./coding-files";
 import { codingBlankReviewRequest } from "./review-request";
 import { codingExerciseGradingInstructions } from "./grading-instructions";
@@ -58,6 +59,7 @@ export const codingExercisesServerPlugin: ServerActivityPlugin = {
   key: "coding-exercises",
   studentProgress: codingExerciseStudentProgress,
   workInspection: codingWorkInspection,
+  aiAuthoringContext: { activityTypeKeys: ["coding-exercise"], getContent: getCodingAiAuthoringContext },
   studentSolution: {
     activityTypeKeys: ["coding-exercise"],
     getSolution: async (activity) => {

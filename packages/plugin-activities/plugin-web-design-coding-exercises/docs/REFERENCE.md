@@ -235,3 +235,7 @@ Inspection displays the generic saved file bundle as escaped source. Never mount
 ## Student course exports
 
 The separate `studentExport` projection prints accessible prompts, the already-cached expected-result image, the learner’s saved files and permitted public outcomes. It omits private grader messages and never invokes the screenshot or execution runner. The host enforces enrollment, visibility, content closure, SEB and feedback release, then revalidates before delivery. See [course export contract and limits](../../../../docs/STUDENT_COURSE_EXPORTS.md).
+
+## AI authoring inside a Test
+
+Core supplies the preceding saved Test content, including page relationships, to model calls in this activity’s editor. The private `aiAuthoringContext` adapter returns relevant authored content for the current storage scope. See [Test AI authoring context](../../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) for ordering, permissions and the model-request lifetime.

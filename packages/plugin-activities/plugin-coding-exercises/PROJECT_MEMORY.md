@@ -94,3 +94,5 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) only for the area being changed.
 - Teacher report actions stay in the host-owned Activity actions menu across activity types; the context-sensitive Back link stays visible. Keep plugin permissions, eligibility, handlers and confirmation/reason flows unchanged. See [shared report actions](../../../docs/ACTION_BUTTONS.md#activity-report-actions).
 
 - [Student course exports](docs/REFERENCE.md#student-course-exports) use an explicit learner projection. The separate `studentExport` projection reads only the learner’s exact saved execution or recovered answer. It includes accessible prompts, source files and permitted saved feedback/test outcomes; private diagnostic messages, reference code and hidden test data are omitted. Ordinary Formative exports do not query AI feedback.
+
+- Core owns previous-question/page aggregation for [Test authoring AI](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context). Keep the private `aiAuthoringContext` projection read-only and explicitly select relevant authored blocks from the correct course/bank owner.

@@ -192,6 +192,8 @@ Default-off [student course exports](STUDENT_COURSE_EXPORTS.md) use separate exp
 
 Core also resolves site/course usage-rights inheritance and the administrator's teacher-edit lock, serialized with course-term writes. The host reserves a first rights PDF in the course teaching language and attributes every generated page to the downloading student, with an optional Confidential watermark. Appended PDF artwork receives a Unicode-capable notice; copied originals stay unchanged. Policy, terms, language and watermark choices participate in final revalidation.
 
+Core Test [AI authoring context](TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context) aggregates preceding saved questions and materials with page relationships for contained activity editors. Optional plugin-owned content projections supply private solutions; the authorized request scope adds this evidence at the shared model boundary.
+
 ## Content Type Extensibility
 
 Content type plugins are the sibling system for non-activity course content. Their contracts/registry API live in `packages/content-type-sdk`, their installed composition lives in `packages/plugin-registry`, and implementations live under `packages/plugin-content-types/*`.

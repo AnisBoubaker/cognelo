@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const routeHandler = vi.hoisted(() => vi.fn());
 
 const mocks = vi.hoisted(() => ({
+  aiContext: vi.fn((_scope: unknown, handler: () => unknown) => handler()),
   assertActivityTypePluginEnabled: vi.fn(),
   assertCanManageActivityBank: vi.fn(),
   getBankActivity: vi.fn(),
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@cognelo/core", () => ({
+  withTestAiAuthoringContext: mocks.aiContext,
   AppError: class AppError extends Error {
     constructor(
       public status: number,
@@ -62,6 +64,7 @@ describe("bank activity plugin dispatch route", () => {
     });
 
     await expect(response.json()).resolves.toEqual({ ok: true });
+    expect(mocks.aiContext).toHaveBeenCalledWith(expect.objectContaining({ activityBankId: "bank-1", activityId: "bank-activity-1" }), expect.any(Function));
     expect(mocks.getBankActivity).toHaveBeenCalledWith({ id: "user-1", roles: ["teacher"] }, "bank-1", "bank-activity-1");
     expect(mocks.assertActivityTypePluginEnabled).toHaveBeenCalledWith("coding-exercise");
     expect(routeHandler).toHaveBeenCalledWith(

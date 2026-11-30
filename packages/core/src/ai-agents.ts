@@ -1,3 +1,4 @@
+import { testAiAuthoringPrompt } from "./test-ai-authoring-context";
 import { createHash } from "node:crypto";
 import { encryptCredential, decryptCredential } from "./credentials";
 import { fetchAiResponse } from "./ai-http";
@@ -277,7 +278,7 @@ export async function generateAiAgentText(
     signal?: AbortSignal;
   }
 ) {
-  return callAiAgent(connection, input);
+  return callAiAgent(connection, { ...input, ...await testAiAuthoringPrompt(input) });
 }
 
 async function getManageableConnection(user: CurrentUser, connectionId: string) {

@@ -17,6 +17,10 @@ export const mcqServerPlugin: ServerActivityPlugin = {
   studentExport: { activityTypeKeys: ["mcq"], getContent: exportStudentMcq },
   key: "mcq",
   workInspection: mcqWorkInspection,
+  aiAuthoringContext: {
+    activityTypeKeys: ["mcq"],
+    getContent: async ({ activity }) => ({ blocks: [{ kind: "markdown", markdown: String(activity.config?.source ?? "") }] })
+  },
   studentSolution: {
     activityTypeKeys: ["mcq"],
     getSolution: async (activity) => ({ blocks: [{ kind: "markdown", markdown: String(activity.config?.source ?? "") }] })

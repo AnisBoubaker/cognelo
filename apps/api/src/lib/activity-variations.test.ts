@@ -24,6 +24,7 @@ vi.mock("@cognelo/activity-sdk/server", () => ({
   runBankActivityDuplicatedHooks: vi.fn()
 }));
 vi.mock("@cognelo/core", () => ({
+  withTestAiAuthoringContext: (_scope: unknown, handler: () => unknown) => handler(),
   AppError: class AppError extends Error {
     constructor(public status: number, public code: string, message: string, public details?: unknown) { super(message); }
   },
