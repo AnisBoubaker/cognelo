@@ -84,6 +84,8 @@ Teachers can [reopen the last submission](../../../docs/SUBMISSION_CONTINUATION.
 
 Compound Test submission includes a final answer review with plugin-owned response checks; it reports whether work was answered without revealing correctness. See the [detailed reference](docs/REFERENCE.md).
 
+Tests defer runner-backed grading at submission by default. Saved code can be graded later using the Test's teacher automatic-grading action, or the teacher can disable deferral in Test Activity settings.
+
 Unanswered programming responses can be submitted. Enabled automatic tests give them zero credit without starting the code runner; code that fails compilation is submitted with failed test results.
 
 Live course-question edits preserve active responses and use the shared warning/audit workflow; summative outcomes remain hidden until grade release. Exercises without enabled hidden tests still submit and await grading. See [Live authoring and grade visibility](docs/REFERENCE.md#live-authoring-and-grade-visibility).

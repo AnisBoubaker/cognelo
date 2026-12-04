@@ -27,6 +27,7 @@ import {
   codingExerciseRequiresTeacherReview,
   codingExerciseRunInputSchema,
   codingExerciseSubmitInputSchema,
+  prepareDeferredCodingExerciseSubmission,
   runCodingExercise,
   runCodingExercisePreview,
   submitCodingExercise,
@@ -191,6 +192,7 @@ export const codingExercisesServerPlugin: ServerActivityPlugin = {
   },
   compositeExecution: {
     activityTypeKeys: ["coding-exercise"],
+    deferSubmission: async ({ activity, payload }) => ({ state: prepareDeferredCodingExerciseSubmission(activity.config, payload), gradingResult: null }),
     regrade: async (input) => {
       const state = input.payload as Record<string, unknown>;
       if (typeof state.executionId !== "string") {

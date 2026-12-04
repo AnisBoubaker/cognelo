@@ -199,6 +199,7 @@ const {
   runCodingExercisePreview,
   submitCodingExercise,
   submitCodingExercisePreview,
+  prepareDeferredCodingExerciseSubmission,
   validateReferenceSolutionAgainstHiddenTests
 } = await import("./executions");
 
@@ -234,6 +235,15 @@ describe("coding exercise executions", () => {
         metadata: { testCode: "" }
       }
     ];
+  });
+
+  it("prepares a deferred code-blank submission from the trusted template without running or persisting", () => {
+    const blankTemplate = "print({{ BLANK:value }})";
+    expect(prepareDeferredCodingExerciseSubmission({ ...activityConfig, responseMode: "blanks", blankTemplate }, {
+      sourceCode: "forged", blankTemplate, blankAnswers: { value: "42" }
+    })).toMatchObject({ sourceCode: "print(42)", blankTemplate, blankAnswers: { value: "42" } });
+    expect(dbMocks.prisma.pluginCodingExerciseExecution.create).not.toHaveBeenCalled();
+    expect(judge0Mocks.runJudge0Submission).not.toHaveBeenCalled();
   });
 
   it("assembles blanks on the server for persisted and stateless execution", async () => {

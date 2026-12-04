@@ -1,6 +1,6 @@
 import { prisma } from "@cognelo/db";
 import { expect, test, createAuthenticatedApi } from "./fixtures/auth";
-import { assignCourseTest, provisionActivitySuite, removeActivitySuite, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, provisionActivitySuite, removeActivitySuite, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 
 test("an untouched blank question submitted inside a Test receives zero without running the private reference", async ({ studentPage: page }) => {
   test.setTimeout(120_000);
@@ -21,6 +21,7 @@ test("an untouched blank question submitted inside a Test receives zero without 
       referenceSolution: `print(${secret})`, privateConfig: { templateSource: "{{ STUDENT_CODE }}", blankReferenceAnswers: { value: secret } }
     } }));
     await assignCourseTest(data, activityId, title);
+    await setTestRunnerDeferral(data, activityId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${activityId}`;
     expect(JSON.stringify(await responseJson(await student.get(assigned)))).not.toContain(secret);
     await page.goto(assigned.replace("/api", ""));

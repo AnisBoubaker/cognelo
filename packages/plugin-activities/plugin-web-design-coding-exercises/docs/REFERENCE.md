@@ -92,6 +92,8 @@ The activity-bank **Create variation** action runs against an independent deep d
 
 ## Playwright Grading
 
+When the parent Test defers runner execution, final submission saves the trusted file bundle without contacting the Playwright runner or creating a plugin submission. The Test child remains submitted ungraded until a teacher starts Test automatic grading. Disabling the Test setting restores immediate execution.
+
 Core applies [team and student assignment exceptions](../../../../docs/ACTIVITY_ASSIGNMENT_EXCEPTIONS.md) to access, timing, attempts, grading, and challenge policy. Plugin routes consume the resolved assignment and core grade services; unsubmitted attempt deadlines resolve the latest effective limit from the original start, and the host refreshes policy every 20 seconds. Submitted timing stays fixed.
 
 Student view runs the selected sample or hidden suite through Playwright but constructs the response in memory. It does not create `PluginWebDesignExerciseSubmission` or test-result rows and is available only through the SDK stateless preview dispatcher.

@@ -463,6 +463,13 @@ export async function listCodingExerciseReviewExecutionAttempts(params: { activi
   });
 }
 
+/** Prepare the same authoritative response as a submission without grading or calling a runner. */
+export function prepareDeferredCodingExerciseSubmission(activityConfig: unknown, payload: unknown) {
+  const config = parseCodingExerciseConfig(activityConfig);
+  const input = resolveExecutionInput(config, codingExerciseSubmitInputSchema.parse(payload));
+  return { sourceCode: input.sourceCode, ...(input.files ? { files: input.files } : {}), ...(readCodingBlankResponse(input) ?? {}) };
+}
+
 export async function submitCodingExercise(params: {
   activityId: string;
   userId: string;

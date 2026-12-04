@@ -123,6 +123,24 @@ describe("web design coding exercises server plugin lifecycle hooks", () => {
     }));
   });
 
+  it("defers web-design submission without execution and preserves the trusted file layout", async () => {
+    const files = [
+      { id: "html", path: "index.html", language: "html", starterCode: "start", isEditable: true, orderIndex: 0 },
+      { id: "locked", path: "locked.js", language: "javascript", starterCode: "safe", isEditable: false, orderIndex: 1 }
+    ];
+    const activity = { ...testActivity("web-design-coding-exercise"), config: { files, previewEntry: "index.html" } };
+    const result = await webDesignCodingExercisesServerPlugin.compositeExecution!.deferSubmission!({
+      user: testUser(), courseId: "course-1", groupId: "group-1", parentAttemptId: "attempt-1", testItemId: "item-1", activity,
+      payload: { files: [{ ...files[0], path: "forged.html", starterCode: "answer" }, { ...files[1], starterCode: "forged" }] }
+    });
+    expect(result).toEqual({ state: { files: [{ ...files[0], starterCode: "answer" }, files[1]] }, gradingResult: null });
+    expect(executionMocks.submitWebDesignExercise).not.toHaveBeenCalled();
+    const empty = await webDesignCodingExercisesServerPlugin.compositeExecution!.deferSubmission!({
+      user: testUser(), courseId: "course-1", groupId: "group-1", parentAttemptId: "attempt-1", testItemId: "item-1", activity, payload: {}
+    });
+    expect(empty).toEqual({ state: { files }, gradingResult: null });
+  });
+
   it("routes Student view through the stateless web-design evaluator", async () => {
     executionMocks.previewWebDesignExercise.mockResolvedValue({ id: "preview-1" });
     const context = { user: testUser(), courseId: "course-1", groupId: "group-1", activity: testActivity("web-design-coding-exercise") };

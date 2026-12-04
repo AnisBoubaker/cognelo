@@ -3,7 +3,7 @@ import { prisma } from "@cognelo/db";
 import { parseMcqSource } from "@cognelo/plugin-mcq";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect, ORIGINAL_SOURCE } from "./fixtures/bank-course";
-import { assignCourseTest, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials, confirmSharedDialog } from "./fixtures/auth";
 import type { CourseTestRuntime } from "../../apps/web/src/lib/api";
 
@@ -152,6 +152,7 @@ test("Test regrading uses corrected and added hidden tests with current weights 
     const definition = (answer: string) => ({ tests: [{ id: "output", name: "Output", stdin: "", expectedOutput: answer, isEnabled: true, weight: 1 }], referenceSolution: `print(${answer})`, privateConfig: { templateSource: "{{ STUDENT_CODE }}" } });
     await responseJson(await teacherApi.put(privatePath, { data: definition("1") }));
     await assignCourseTest(data, activityId, created.activity.title);
+    await setTestRunnerDeferral(data, activityId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${activityId}`;
     const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await student.post(`${assigned}/test`, { data: { sessionId: "coding" } }));
     const id = runtime.attempt!.id;

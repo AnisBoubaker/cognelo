@@ -562,6 +562,8 @@ export type ServerActivityPlugin = {
   compositeExecution?: {
     activityTypeKeys: readonly string[];
     submit: CompositeExecutionSubmissionHandler;
+    /** Persist a runner-backed answer without executing it; teacher regrading invokes the normal handler later. */
+    deferSubmission?: CompositeExecutionSubmissionHandler;
     regrade?: CompositeExecutionRegradingHandler;
     actions?: Readonly<Record<string, CompositeExecutionActionHandler>>;
   };
@@ -822,6 +824,12 @@ export function resolveCompositeExecutionSubmissionHandler(activityTypeKey: stri
   return currentServerPlugins().find((plugin) =>
     plugin.compositeExecution?.activityTypeKeys.includes(activityTypeKey)
   )?.compositeExecution?.submit ?? null;
+}
+
+export function resolveCompositeExecutionDeferredSubmissionHandler(activityTypeKey: string) {
+  return currentServerPlugins().find((plugin) =>
+    plugin.compositeExecution?.activityTypeKeys.includes(activityTypeKey)
+  )?.compositeExecution?.deferSubmission ?? null;
 }
 
 export function resolveCompositeExecutionRegradingHandler(activityTypeKey: string) {

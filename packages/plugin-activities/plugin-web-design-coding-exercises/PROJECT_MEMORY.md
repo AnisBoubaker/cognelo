@@ -13,6 +13,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) only for the area being changed.
 - Keep learner files through live prompt changes; private edits use plugin-owned revisions within the core audit transaction. Enforce release at submission/history APIs, including diagnostic and test-result fields. See [the reference](docs/REFERENCE.md#live-authoring-and-grade-visibility).
 
 - The compound Test answer-review check must inspect response presence only, never correctness or grading evidence; automatically persisted initial state is not a new answer. See [the reference](docs/REFERENCE.md) for this plugin’s criteria.
+- Deferred Test submission reconstructs the trusted learner file bundle without runner calls or submission rows. Teacher Test regrading creates the first runner submission from that saved bundle, including an untouched workspace. Never defer standalone submissions or practice runs.
 
 - Reuse the shared Monaco loader; its asset paths must be absolute and same-origin for blob-worker module fetches. Do not add plugin-local worker URLs. Shared model paths must omit empty group segments so JavaScript workers resolve standalone solution/starter files; see [model identity](../../../docs/EDITOR_UNDO.md#lifetime-and-isolation).
 - Keep this plugin separate from Programming Exercises: browser preview and Playwright grading have different trust and runtime boundaries from Judge0.

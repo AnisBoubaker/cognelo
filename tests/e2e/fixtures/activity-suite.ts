@@ -352,6 +352,16 @@ export async function assignCourseTest(
   }
 }
 
+/** Explicitly select runner behavior for scenarios that exercise automatic Test grading. */
+export async function setTestRunnerDeferral(data: ActivitySuiteData, activityId: string, enabled: boolean) {
+  const api = await createAuthenticatedApi("teacher");
+  try {
+    const path = `/api/courses/${data.courseId}/activities/${activityId}/assign-all-groups`;
+    const { settings } = await responseJson<{ settings: import("../../../apps/web/src/lib/api").CourseActivityAssignmentSettings }>(await api.get(path));
+    await responseJson(await api.post(path, { data: { ...settings.general, deferTestRunnerExecutions: enabled, groupAssignments: settings.groups } }));
+  } finally { await api.dispose(); }
+}
+
 export async function createCourseActivity(
   data: ActivitySuiteData,
   input: {

@@ -1676,6 +1676,8 @@ export const enMessages = {
       activitySettingsNavigation: "Activity settings sections",
       activitySettingsLoading: "Loading activity settings...",
       activitySettingsGeneralTitle: "General settings",
+      deferTestRunnerExecutions: "Disable runner execution on submission",
+      deferTestRunnerExecutionsHelp: "Save runner-backed answers without running them when the Test is submitted or time expires. Use automatic grading later from Student results; other question types are graded normally.",
       activitySettingsGeneralText: "These settings are inherited by every assigned group unless that group has an override.",
       activitySettingsGroupTabs: "Course groups",
       activitySettingsAssignAll: "Assign to all",

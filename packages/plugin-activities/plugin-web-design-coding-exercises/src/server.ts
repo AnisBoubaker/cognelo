@@ -1,7 +1,7 @@
 import { exportWebDesignSubmission, exportStudentWebDesign } from "./submission-export";
 import { webDesignWorkInspection } from "./work-inspection";
 import { prisma } from "./db-client";
-import { parseWebDesignExerciseConfig } from "./web-design-coding-exercises";
+import { constrainWebDesignStudentFiles, parseWebDesignExerciseConfig } from "./web-design-coding-exercises";
 import type { ServerActivityPlugin } from "@cognelo/activity-sdk/server";
 import { webDesignExerciseExpectedResultRoute, webDesignExerciseReviewAllRoute, webDesignExerciseRunRoute, webDesignExerciseSubmitRoute, webDesignExerciseTestsRoute } from "./routes";
 import { copyBankWebDesignExerciseData, copyBankWebDesignExerciseTestsToCourseActivity, copyCourseWebDesignExerciseData, copyCourseWebDesignExerciseDataToBankActivity, deleteBankWebDesignExerciseData, deleteCourseWebDesignExerciseData } from "./tests";
@@ -56,6 +56,10 @@ export const webDesignCodingExercisesServerPlugin: ServerActivityPlugin = {
   },
   compositeExecution: {
     activityTypeKeys: ["web-design-coding-exercise"],
+    deferSubmission: async ({ activity, payload }) => {
+      const state = payload && typeof payload === "object" && !Array.isArray(payload) ? payload as Record<string, unknown> : {};
+      return { state: { files: constrainWebDesignStudentFiles(activity.config, state.files) }, gradingResult: null };
+    },
     regrade: async (input) => {
       const originalConfig = input.previousConfig && typeof input.previousConfig === "object" && !Array.isArray(input.previousConfig)
         ? input.previousConfig as Record<string, unknown> : input.activity.config;

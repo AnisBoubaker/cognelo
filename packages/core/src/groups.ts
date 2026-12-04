@@ -60,6 +60,7 @@ type CourseWideAssignmentMetadata = {
   twoWayMessagingEnabled?: boolean;
   releaseSolution?: boolean;
   hideAfterAttempts?: boolean;
+  deferTestRunnerExecutions?: boolean;
   requireSafeExamBrowser?: boolean;
   gradeChallengesEnabled?: boolean;
   gradebookSettings?: GradebookItemSettingsInput;
@@ -263,6 +264,7 @@ export async function getCourseActivityAssignmentSettings(user: CurrentUser, cou
   const stageConfiguration = await getActivitySubmissionStageConfiguration(activity);
   const generalStages = compatibleStageSecurityPolicies(activity.activityType?.key ?? "", mergeSubmissionStagePolicies(stageConfiguration.defaults, legacyGeneralStagePolicies(activity.activityType?.key ?? "", rule?.timeLimitMinutes), legacyStageSafeExamBrowserPolicies(activity.activityType?.key ?? "", rule?.requireSafeExamBrowser), rule?.submissionStages));
   const general = {
+    ...(activity.activityType?.key === "test" ? { deferTestRunnerExecutions: rule?.deferTestRunnerExecutions !== false } : {}),
     ...(stageConfiguration.stages.length ? { submissionStages: generalStages } : {}),
     ...(supportsTeamwork ? { teamworkEnabled: rule?.teamworkEnabled === true, teamworkLocked: lockedTeamGroups.size > 0 } : {}),
     messagingEnabled: courseActivityMessagingEnabled(activity.metadata),
@@ -441,6 +443,7 @@ export async function assignActivityToAllCourseGroups(user: CurrentUser, courseI
         metadata: {
           ...activityMetadata,
           [COURSE_WIDE_ASSIGNMENT_METADATA_KEY]: {
+            ...(activity.activityType?.key === "test" ? { deferTestRunnerExecutions: data.deferTestRunnerExecutions ?? (getCourseWideAssignmentMetadata(activity.metadata)?.deferTestRunnerExecutions !== false) } : {}),
             ...(supportsTeamwork ? { teamworkEnabled } : {}),
             enabled: assignedGroupIds.length > 0 && assignedGroupIds.length === groups.length,
             ...(stageConfiguration.stages.length ? { submissionStages: stagePolicies } : {}),

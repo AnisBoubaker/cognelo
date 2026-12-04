@@ -1,6 +1,6 @@
 import { prisma } from "@cognelo/db";
 import { expect, test, createAuthenticatedApi } from "./fixtures/auth";
-import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 
 const template = "def square(x):\n    return {{ BLANK:expression }} + {{ BLANK:offset }}";
 const referenceAnswers = { expression: "x * x", offset: "0" };
@@ -178,6 +178,7 @@ test("saves, reviews and submits code blanks inside a Test", async ({ studentPag
       data: { tests, sampleTests: config.sampleTests, referenceSolution, privateConfig }
     }));
     await assignCourseTest(data, activityId, title);
+    await setTestRunnerDeferral(data, activityId, false);
     await page.goto(`/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${activityId}`);
     await page.getByRole("button", { name: "Start Test", exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Start Test", exact: true }).click();

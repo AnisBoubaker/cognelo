@@ -1,5 +1,5 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
+import { HelpLabel, ToggleSwitch } from "@cognelo/activity-ui";
 
 import { ActivityStageSchedule, StageScheduleContext, stagePoliciesForDraft, stagePoliciesForSave, useStageSchedule, type StageScheduleDefinition } from "./activity-stage-schedule";
 import { ActivityIpPolicySchema, mergeSubmissionStagePolicies, type SubmissionStagePolicies } from "@cognelo/contracts";
@@ -60,6 +60,7 @@ type GroupAssignmentDraft = AssignmentValueDraft & {
 };
 type ExceptionDraft = AssignmentValueDraft & { key: string; teamId: string | null; participantId: string | null; overrideFields: ActivityAssignmentOverrideField[] };
 type ActivitySettingsDraft = {
+  deferTestRunnerExecutions: boolean;
   teamworkEnabled: boolean;
   teamworkLocked: boolean;
   assessmentMode: AssignedActivityAssessmentMode;
@@ -239,6 +240,7 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
         allowedRanges: draft.ipRanges.split(/[\s,;]+/).filter(Boolean) });
       if (!ipPolicy.success) throw new Error(t("activityIp.invalidRanges"));
       const input = {
+        ...(isTest ? { deferTestRunnerExecutions: draft.deferTestRunnerExecutions } : {}),
         submissionStages: stagePoliciesForSave(draft.general.submissionStages, timeZone),
         availableFrom: toIsoOrNull(draft.general.availableFrom, timeZone),
         availableUntil: toIsoOrNull(draft.general.availableUntil, timeZone),
@@ -366,6 +368,10 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
                     <HelpLabel help={<>{draft.teamworkLocked ? t("courseDetail.teamworkLocked") : t("courseDetail.teamworkHelp")}</>}><label className="checkbox-row"><input type="checkbox" checked={draft.teamworkEnabled} disabled={saving || draft.teamworkLocked} onChange={event => { const enabled = event.target.checked; setDraft(current => current ? { ...current, teamworkEnabled: enabled } : current); }} /> {t("courseDetail.teamworkEnabled")}</label></HelpLabel>
 
                   </div> : null}
+                  {isTest ? <ToggleSwitch checked={draft.deferTestRunnerExecutions} disabled={saving} locale={locale}
+                    label={t("courseDetail.deferTestRunnerExecutions")}
+                    help={t("courseDetail.deferTestRunnerExecutionsHelp")}
+                    onChange={value => setDraft(current => current ? { ...current, deferTestRunnerExecutions: value } : current)} /> : null}
                   <div className="settings-grid">
                     <div className="field">
                       <label htmlFor={`activity-settings-mode-${activity.id}`}>{t("groupPage.assessmentMode")}</label>
@@ -1078,6 +1084,7 @@ function OverrideField({
 function buildDraft(settings: CourseActivityAssignmentSettings, isTest: boolean, timeZone: string = "UTC"): ActivitySettingsDraft {
   const assessmentMode = isTest ? "summative" : settings.general.assessmentMode;
   return {
+    deferTestRunnerExecutions: settings.general.deferTestRunnerExecutions !== false,
     teamworkEnabled: settings.general.teamworkEnabled ?? false,
     teamworkLocked: settings.general.teamworkLocked ?? false,
     assessmentMode,

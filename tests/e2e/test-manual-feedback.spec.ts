@@ -1,7 +1,7 @@
 import { openActivityReportActions } from "./fixtures/gradebook-ui";
 import { prisma } from "@cognelo/db";
 import { test, expect } from "./fixtures/bank-course";
-import { assignCourseTest, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials } from "./fixtures/auth";
 import type { CourseTestRuntime, TestItemTeacherReview } from "../../apps/web/src/lib/api";
 
@@ -30,6 +30,7 @@ test("Test review saves all drafts, recalculates totals, and warns before leavin
       } }));
     }
     await assignCourseTest(data, created.activity.id, created.activity.title, 2);
+    await setTestRunnerDeferral(data, created.activity.id, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${created.activity.id}`;
     async function submit(sessionId: string, learner = student) {
       const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await learner.post(`${assigned}/test`, { data: { sessionId } }));

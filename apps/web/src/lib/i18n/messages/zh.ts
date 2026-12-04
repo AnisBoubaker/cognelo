@@ -1651,6 +1651,8 @@ export const zhMessages = {
       activitySettingsNavigation: "活动设置分区",
       activitySettingsLoading: "正在加载活动设置...",
       activitySettingsGeneralTitle: "常规设置",
+      deferTestRunnerExecutions: "提交时禁用运行器执行",
+      deferTestRunnerExecutionsHelp: "提交测试或时间结束时保存需要运行器的答案，但不执行。稍后在学生结果中运行自动评分；其他题型正常评分。",
       activitySettingsGeneralText: "除非某个分组设置了覆盖值，否则所有已分配分组都会继承这些设置。",
       activitySettingsGroupTabs: "课程分组",
       activitySettingsAssignAll: "分配给全部",

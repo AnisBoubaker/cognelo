@@ -1,6 +1,6 @@
 import { prisma } from "@cognelo/db";
 import { test, expect, ORIGINAL_SOURCE } from "./fixtures/bank-course";
-import { assignCourseTest, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 import { createAuthenticatedApi } from "./fixtures/auth";
 import type { Activity, CourseTest, CourseTestItem, CourseActivityAssignmentSettings, CourseTestRuntime } from "../../apps/web/src/lib/api";
 
@@ -95,6 +95,7 @@ test("a Test submits unanswered and non-compiling programming questions with zer
       } }));
     }
     await assignCourseTest(data, parentId, created.activity.title);
+    await setTestRunnerDeferral(data, parentId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parentId}`;
     const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await studentApi.post(`${assigned}/test`, { data: { sessionId: "empty-and-compile" } }));
     await responseJson(await studentApi.put(`${assigned}/test/items/${items[1].id}`, { data: {
@@ -122,6 +123,7 @@ test("coding exercises without hidden tests submit standalone and inside a Test"
       source: "local", activityTypeKey: "coding-exercise", title: "Ungraded coding", config: { language: "python", prompt: "Write a program.", starterCode: "", sampleTests: [] }
     } }));
     await assignCourseTest(data, parentId, created.activity.title);
+    await setTestRunnerDeferral(data, parentId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parentId}`;
     const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await studentApi.post(`${assigned}/test`, { data: { sessionId: "no-tests" } }));
     // Entirely unanswered coding work is also allowed at final submission.
@@ -187,6 +189,7 @@ test("hidden-test corrections during a Test are audited and used for final gradi
     const privateData = (value: string) => ({ tests: [{ id: "hidden-one", name: "Output", stdin: "", expectedOutput: value, isEnabled: true, weight: 1 }], referenceSolution: `print(${value})`, privateConfig: { templateSource: "{{ STUDENT_CODE }}" } });
     await responseJson(await teacherApi.put(privatePath, { data: privateData("1") }));
     await assignCourseTest(data, parentId, created.activity.title);
+    await setTestRunnerDeferral(data, parentId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parentId}`;
     const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await studentApi.post(`${assigned}/test`, { data: { sessionId: "live-private" } }));
     await responseJson(await studentApi.put(`${assigned}/test/items/${item.id}`, { data: { parentAttemptId: runtime.attempt!.id, sessionId: "live-private", state: { sourceCode: "print(2)" } } }));

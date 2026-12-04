@@ -1,7 +1,7 @@
 import { activityContentResponse } from "@/lib/activity-content-response";
 import { NextRequest } from "next/server";
 import { z } from "zod";
-import { resolveCompositeExecutionSubmissionHandler } from "@cognelo/activity-sdk/server";
+import { resolveCompositeExecutionDeferredSubmissionHandler, resolveCompositeExecutionSubmissionHandler } from "@cognelo/activity-sdk/server";
 import {
   AppError,
   assertActivityTypePluginEnabled,
@@ -51,6 +51,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         await releaseTestAttemptSubmission(input.parentAttemptId);
         return json({ runtime });
       }
+      let deferRunnerExecutions: boolean | undefined;
       for (const item of runtime.test.items) {
         if (item.itemAttempt?.lifecycle === "submitted" || item.itemAttempt?.lifecycle === "graded") {
           continue;
@@ -65,8 +66,10 @@ export async function POST(request: NextRequest, { params }: Params) {
           { allowExpiredParent: true, allowResumePolicyBypass: true }
         );
         const activityTypeKey = context.item.activity.activityType.key;
+        deferRunnerExecutions ??= asRecord(asRecord(context.assignedActivity.metadata).allGroupsAssignment).deferTestRunnerExecutions !== false;
         await assertActivityTypePluginEnabled(activityTypeKey);
-        const handler = resolveCompositeExecutionSubmissionHandler(activityTypeKey);
+        const deferredHandler = deferRunnerExecutions ? resolveCompositeExecutionDeferredSubmissionHandler(activityTypeKey) : null;
+        const handler = deferredHandler ?? resolveCompositeExecutionSubmissionHandler(activityTypeKey);
         if (!handler) {
           throw new AppError(409, "TEST_ITEM_COMPOSITE_UNSUPPORTED", `${context.item.activity.title} does not support Test submission yet.`);
         }
@@ -91,8 +94,11 @@ export async function POST(request: NextRequest, { params }: Params) {
               description: context.item.activity.activityType.description
             }
           },
-          payload: item.itemAttempt?.state ?? {}
+          payload: deferredHandler ? asRecord(asRecord(context.itemAttempt?.result).state) : item.itemAttempt?.state ?? {}
         });
+        if (deferredHandler && (execution.gradingResult || execution.reviewRequired || execution.pluginAttemptRef)) {
+          throw new AppError(500, "TEST_DEFERRED_RESULT_INVALID", "A deferred activity cannot return a grade or execution reference.");
+        }
         await submitTestItemAttemptResult(
           user,
           courseId,

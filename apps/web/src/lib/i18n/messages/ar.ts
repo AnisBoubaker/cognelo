@@ -1602,6 +1602,8 @@ export const arMessages = {
       activitySettingsNavigation: "أقسام إعدادات النشاط",
       activitySettingsLoading: "جارٍ تحميل إعدادات النشاط...",
       activitySettingsGeneralTitle: "الإعدادات العامة",
+      deferTestRunnerExecutions: "تعطيل تشغيل البرامج عند التسليم",
+      deferTestRunnerExecutionsHelp: "يحفظ الإجابات التي تتطلب مشغّلاً دون تنفيذها عند تسليم الاختبار أو انتهاء الوقت. شغّل التصحيح التلقائي لاحقاً من نتائج الطلاب؛ وتُصحّح أنواع الأسئلة الأخرى كالمعتاد.",
       activitySettingsGeneralText: "ترث كل مجموعة مُسنَد إليها النشاط هذه الإعدادات ما لم يكن لها تجاوز خاص.",
       activitySettingsGroupTabs: "مجموعات المقرر",
       activitySettingsAssignAll: "إسناد إلى الجميع",

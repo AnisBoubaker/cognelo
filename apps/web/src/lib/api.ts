@@ -985,6 +985,7 @@ export type ActivityAssignmentGradebookSettings = {
 export type CourseActivityAssignmentSettings = {
   submissionStages?: Array<SubmissionStageDefinition & { active?: boolean }>;
   general: {
+    deferTestRunnerExecutions?: boolean;
     submissionStages?: SubmissionStagePolicies;
     teamworkEnabled?: boolean;
     teamworkLocked?: boolean;

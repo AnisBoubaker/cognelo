@@ -1005,6 +1005,7 @@ export type CourseActivityGroupAssignmentSettings = z.infer<typeof CourseActivit
 
 export const CourseAllGroupsActivityAssignmentInputSchema = z.object({
   submissionStages: SubmissionStagePoliciesSchema.optional(),
+  deferTestRunnerExecutions: z.boolean().optional(),
   teamworkEnabled: z.boolean().optional(),
   availableFrom: z.string().datetime().nullable().optional(),
   availableUntil: z.string().datetime().nullable().optional(),

@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { prisma } from "@cognelo/db";
 import { expect, test, createAuthenticatedApi } from "./fixtures/auth";
-import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson, type ActivitySuiteData } from "./fixtures/activity-suite";
+import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson, setTestRunnerDeferral, type ActivitySuiteData } from "./fixtures/activity-suite";
 
 const maximumTemplate = "def maximum(a, b):\n    if {{ BLANK:condition }}:\n        return a\n    return {{ BLANK:fallback }}";
 const maximumReferences = { condition: "a >= b", fallback: "b" };
@@ -167,6 +167,7 @@ test("Test questions request shared review and an explicit item grade resolves i
       referenceSolution, tests: maximumTests, privateConfig: { templateSource: "{{ STUDENT_CODE }}\n{{ TEST_CODE }}", blankReferenceAnswers: maximumReferences }
     } }));
     await assignCourseTest(data, activityId, "Review Test", 2);
+    await setTestRunnerDeferral(data, activityId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${activityId}`;
     const { runtime } = await responseJson<{ runtime: { attempt: { id: string } } }>(await student.post(`${assigned}/test`, { data: { sessionId: data.token } }));
     const parentAttemptId = runtime.attempt.id;

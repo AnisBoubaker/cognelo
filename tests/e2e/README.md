@@ -16,6 +16,8 @@
 
 `coding-blanks-coverage.spec.ts` submits an untouched blank question inside a Test and verifies zero credit without running or exposing the private reference or requesting teacher review.
 
+`test-deferred-runner-submission.spec.ts` covers the default-on Test setting and its Save/Cancel behavior, manual and expired submission without Judge0 or Web Design executions, ordinary MCQ grading, later teacher grading, and immediate grading when the setting is off. It uses only an isolated local/preprod database and runners.
+
 `coding-template-placement.spec.ts` checks the mounted Solution tab, execution CPU display/persistence, horizontal files and left editor sections, draft retention, marker placement/moving, dedicated test-only files, desktop/mobile layout, long-code growth without inner vertical scrolling, and real code/blanks grading with fixtures outside the entry file. AI generation coverage also compiles and saves a selected non-entry fixture file.
 
 `coding-blank-grading.spec.ts` covers equal partial credit for missing and syntax/compile-invalid Python/C blanks, the combined/isolated interaction conflict, generic review/release gates, stale final-grade protection, teacher resolution, current-test regrading, private substituted output, and Test-question resolution/reopening. All executions and academic fixtures are local.

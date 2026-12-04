@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   getTestItemExecutionContext: vi.fn(),
   getTestRuntime: vi.fn(),
   handler: vi.fn(),
+  deferredHandler: vi.fn(),
+  deferredResolver: vi.fn(),
   readJson: vi.fn(),
   requireUser: vi.fn(),
   releaseTestAttemptSubmission: vi.fn(),
@@ -15,7 +17,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@cognelo/activity-sdk/server", () => ({
-  resolveCompositeExecutionSubmissionHandler: () => mocks.handler
+  resolveCompositeExecutionSubmissionHandler: () => mocks.handler,
+  resolveCompositeExecutionDeferredSubmissionHandler: mocks.deferredResolver
 }));
 
 vi.mock("@cognelo/core", () => ({
@@ -48,6 +51,7 @@ describe("whole Test submission route", () => {
     mocks.requireUser.mockResolvedValue({ id: "student-1", roles: ["student"] });
     mocks.readJson.mockResolvedValue({ parentAttemptId: "parent-attempt-1", sessionId: "session-1" });
     mocks.claimTestAttemptSubmission.mockResolvedValue(true);
+    mocks.deferredResolver.mockReturnValue(null);
     mocks.getTestRuntime.mockResolvedValue({
       attempt: { id: "parent-attempt-1", lifecycle: "started" },
       test: {
@@ -58,6 +62,8 @@ describe("whole Test submission route", () => {
       }
     });
     mocks.getTestItemExecutionContext.mockImplementation(async (_user, _courseId, _groupId, _activityId, _attemptId, testItemId) => ({
+      assignedActivity: { metadata: {} },
+      itemAttempt: testItemId === "item-1" ? { result: { state: { answers: { "question-1": ["choice-1"] } } } } : null,
       item: {
         activity: {
           id: `activity-${testItemId}`,
@@ -78,6 +84,38 @@ describe("whole Test submission route", () => {
     }));
     mocks.submitTestItemAttemptResult.mockResolvedValue({ id: "item-attempt" });
     mocks.submitTestAttempt.mockResolvedValue({ attempt: { id: "parent-attempt-1", lifecycle: "submitted" } });
+  });
+
+  it.each([false, true])("defers runner-backed items by default, including expiry=%s", async (expired) => {
+    if (expired) {
+      mocks.readJson.mockResolvedValue({ parentAttemptId: "parent-attempt-1", sessionId: "session-1", onlyIfExpired: true });
+      mocks.getTestRuntime.mockResolvedValue({ attempt: { id: "parent-attempt-1", lifecycle: "started" }, timing: { isExpired: true }, test: { items: [
+        { id: "item-1", itemAttempt: { lifecycle: "started", state: { sourceCode: "saved code" } } },
+        { id: "item-2", itemAttempt: null }
+      ] } });
+    }
+    mocks.getTestItemExecutionContext.mockImplementation(async (_u, _c, _g, _a, _p, id) => ({
+      assignedActivity: { metadata: {} }, itemAttempt: id === "item-1" ? { result: { state: { sourceCode: "saved code" } } } : null,
+      item: { activity: { id, activityType: { key: id === "item-1" ? "runner" : "mcq" }, config: {}, metadata: {} } }
+    }));
+    mocks.deferredResolver.mockImplementation((key) => key === "runner" ? mocks.deferredHandler : null);
+    mocks.deferredHandler.mockImplementation(async ({ payload }) => ({ state: payload, gradingResult: null }));
+    await POST(new Request("http://test.local", { method: "POST" }) as never, { params: Promise.resolve({ courseId: "course-1", groupId: "group-1", activityId: "test-activity-1" }) });
+    expect(mocks.deferredHandler).toHaveBeenCalledWith(expect.objectContaining({ payload: { sourceCode: "saved code" } }));
+    expect(mocks.handler).toHaveBeenCalledTimes(1);
+    expect(mocks.submitTestItemAttemptResult).toHaveBeenCalledWith(expect.anything(), "course-1", "group-1", "test-activity-1", "parent-attempt-1", "item-1", { state: { sourceCode: "saved code" }, gradingResult: null });
+    expect(mocks.completeTestAttemptSubmission).toHaveBeenCalled();
+  });
+
+  it("runs the ordinary handler when deferral is disabled", async () => {
+    mocks.getTestItemExecutionContext.mockImplementation(async (_u, _c, _g, _a, _p, id) => ({
+      assignedActivity: { metadata: { allGroupsAssignment: { deferTestRunnerExecutions: false } } },
+      item: { activity: { id, activityType: { key: "runner" }, config: {}, metadata: {} } }, itemAttempt: null
+    }));
+    mocks.deferredResolver.mockReturnValue(mocks.deferredHandler);
+    await POST(new Request("http://test.local", { method: "POST" }) as never, { params: Promise.resolve({ courseId: "course-1", groupId: "group-1", activityId: "test-activity-1" }) });
+    expect(mocks.handler).toHaveBeenCalledTimes(2);
+    expect(mocks.deferredHandler).not.toHaveBeenCalled();
   });
 
   it("submits every saved or unanswered child before finalizing the parent Test", async () => {

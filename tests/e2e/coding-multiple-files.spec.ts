@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { prisma } from "@cognelo/db";
 import { expect, test, createAuthenticatedApi, confirmSharedDialog } from "./fixtures/auth";
-import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, createCourseActivity, provisionActivitySuite, removeActivitySuite, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 
 const mainC = '#include <stdio.h>\n#include "ops.h"\nstatic int offset = 0;\nint main(void) { int n; scanf("%d", &n); printf("%d\\n", triple(n) + offset); return 0; }';
 const starterC = '#include "ops.h"\nstatic int offset = 0;\nint triple(int n) { return 0 + offset; }';
@@ -241,6 +241,7 @@ test("submits and regrades every project file inside a Test and retains files in
         { referenceSolution: file.sourceCode, templateSource: "{{ STUDENT_CODE }}", templateVisibleLineNumbers: [] }])) }
     } }));
     await assignCourseTest(data, parent.activity.id, "Project Test");
+    await setTestRunnerDeferral(data, parent.activity.id, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parent.activity.id}`;
     const { runtime } = await responseJson<{ runtime: { attempt: { id: string } } }>(await student.post(`${assigned}/test`, { data: { sessionId: data.token } }));
     const parentId = runtime.attempt.id;

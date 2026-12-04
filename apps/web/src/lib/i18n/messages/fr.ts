@@ -1652,6 +1652,8 @@ export const frMessages = {
       activitySettingsNavigation: "Sections des paramètres de l’activité",
       activitySettingsLoading: "Chargement des paramètres de l’activité...",
       activitySettingsGeneralTitle: "Paramètres généraux",
+      deferTestRunnerExecutions: "Désactiver l’exécution des programmes à la remise",
+      deferTestRunnerExecutionsHelp: "Enregistre les réponses qui nécessitent un moteur d’exécution sans les exécuter à la remise ou à la fin du temps. Lancez la correction automatique plus tard dans Résultats des étudiants; les autres questions sont corrigées normalement.",
       activitySettingsGeneralText: "Ces paramètres sont hérités par chaque groupe affecté, sauf si ce groupe possède une valeur de remplacement.",
       activitySettingsGroupTabs: "Groupes du cours",
       activitySettingsAssignAll: "Assigner à tous",

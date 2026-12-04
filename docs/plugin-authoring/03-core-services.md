@@ -71,6 +71,8 @@ Plugins that store private bank-owned data must also use `ServerActivityPlugin.h
 
 Use `withActivityAuthoringChange` for course-private authoring writes, executing private SQL through its supplied transaction so validation, active-student confirmation, notice, and audit remain coordinated with the parent Test. Full private revisions stay in plugin tables; core receives only fingerprints. `ActivityDefinition.reconcileResponseState` preserves responses after configuration edits, and `studentResponseState` strips evaluation from generic learner drafts/history. A composite submission may return `gradingResult: null` for successfully submitted work awaiting grading. Assigned summative result/status/history routes must use `canShowStudentActivityGrade` before returning scores or grading evidence; hiding only the UI is insufficient. See [Live activity authoring](../LIVE_ACTIVITY_AUTHORING.md).
 
+Runner-backed composite activities must implement `compositeExecution.deferSubmission`: validate and reconstruct the saved learner state without executing code, making network requests, queuing work, or inventing a grade or execution reference. The host uses it when a Test defers runner execution, enabled by default. The normal submit/regrade handler must later grade that saved state, including an untouched response, under the existing teacher-triggered Test regrading contract.
+
 ## Plugin Route Dispatch
 
 The shared plugin route system lives in:
