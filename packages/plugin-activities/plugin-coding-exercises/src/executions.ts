@@ -472,7 +472,7 @@ export async function submitCodingExercise(params: {
   const config = parseCodingExerciseConfig(params.activityConfig);
   const input = resolveExecutionInput(config, codingExerciseSubmitInputSchema.parse(params.input));
   const privateConfig = await getCodingExercisePrivateConfig({ activityId: params.activityId });
-  const runtime = privateConfig.aiFeedback.testsEnabled === false || (config.responseMode === "blanks" && !input.sourceCode.trim())
+  const runtime = privateConfig.aiFeedback.testsEnabled === false || isEmptyCodingSubmission(config.responseMode, input)
     ? { languageKey: config.language, languageId: 0, languageName: config.language } : await resolveJudge0Language(config.language);
   const hiddenTests = privateConfig.aiFeedback.testsEnabled === false ? [] : await prisma.pluginCodingExerciseHiddenTest.findMany({
     where: { activityId: params.activityId, isEnabled: true },
@@ -567,7 +567,7 @@ export async function submitCodingExercisePreview(params: {
   const input = resolveExecutionInput(config, codingExerciseSubmitInputSchema.parse(params.input));
   const privateConfig = await getCodingExercisePrivateConfig({ activityId: params.activityId });
   const [runtime, hiddenTests] = await Promise.all([
-    privateConfig.aiFeedback.testsEnabled === false || (config.responseMode === "blanks" && !input.sourceCode.trim())
+    privateConfig.aiFeedback.testsEnabled === false || isEmptyCodingSubmission(config.responseMode, input)
       ? Promise.resolve({ languageKey: config.language, languageId: 0, languageName: config.language }) : resolveJudge0Language(config.language),
     privateConfig.aiFeedback.testsEnabled === false ? Promise.resolve([]) : prisma.pluginCodingExerciseHiddenTest.findMany({
       where: { activityId: params.activityId, isEnabled: true },
@@ -668,6 +668,14 @@ async function evaluateCodingSubmissionTests(input: Parameters<typeof executeHid
   };
 }
 
+function isEmptyCodingSubmission(
+  responseMode: "code" | "blanks" | undefined,
+  input: { sourceCode: string; files?: CodingSourceFile[] }
+) {
+  if (responseMode === "blanks") return !input.sourceCode.trim();
+  return input.files ? input.files.every(file => !file.sourceCode.trim()) : !input.sourceCode.trim();
+}
+
 async function executeHiddenTests(input: {
   config: ReturnType<typeof parseCodingExerciseConfig>;
   privateConfig: CodingExercisePrivateConfig;
@@ -679,6 +687,23 @@ async function executeHiddenTests(input: {
   stopAfterCompilationFailure?: boolean;
 }) {
   const { config, privateConfig, runtime, hiddenTests } = input;
+  if (config.responseMode !== "blanks" && isEmptyCodingSubmission(config.responseMode, input)) {
+    const totalWeight = hiddenTests.reduce((total, test) => total + test.weight, 0);
+    return {
+      summary: {
+        judge0LanguageName: runtime.languageName, executionMode: config.executionMode, phase: "finished",
+        accepted: totalWeight > 0 ? false : null, gradingPending: totalWeight === 0, outputTruncated: false,
+        testCount: hiddenTests.length, passedCount: 0, earnedWeight: 0, totalWeight,
+        tests: hiddenTests.map(test => ({
+          id: test.id, name: test.name, passed: false, weight: test.weight,
+          statusId: null, statusLabel: null, message: null, outputMatchMode: test.outputMatchMode,
+          containsLinesOrderMatters: test.containsLinesOrderMatters, timeSeconds: null, memoryKb: null
+        }))
+      },
+      firstFailureMessage: null, latestToken: null, latestStdout: null, latestStderr: null,
+      latestCompileOutput: null, latestStatusId: null, latestStatusLabel: null, latestTime: null, latestMemory: null
+    };
+  }
   const testResults = [];
   let totalWeight = 0;
   let earnedWeight = 0;

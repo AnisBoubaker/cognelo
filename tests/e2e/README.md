@@ -206,7 +206,7 @@ npm run test:e2e -- --grep @regression
 
 Help controls have distinct accessible names prefixed with `Help:`. Form-field locators should use exact labels or explicit control roles so a partial label search cannot also match help. Use exact action-button names too: a dialog's help title may contain the action's text. Code-editor fixtures should select the owning field container rather than assuming its label's immediate parent contains the input. Coordinate-based editor dragging first scrolls the handle clear of sticky actions and waits for the actual resized layout.
 
-`live-test-content.spec.ts` adds prompt/answer-key edits during an active Test, preserved answers, cancellation/notices, composition history, standalone prompt refresh, and release/re-hide API checks. Its coding cases cover test-free submission and live private-test corrections with audit evidence, and require Judge0.
+`live-test-content.spec.ts` adds prompt/answer-key edits during an active Test, preserved answers, cancellation/notices, composition history, standalone prompt refresh, and release/re-hide API checks. Its coding cases cover unanswered and non-compiling Test submissions, test-free submission, and live private-test corrections with audit evidence, and require Judge0.
 
 These focused tests require the normal migrated/seeded database, API, and web app, but no AI provider, Judge0, or web-design runner. Each test provisions its own disposable course/section scenario (with bank/MCQ content where needed) through public APIs and runs lifecycle-aware cleanup, so failures do not skip later scenarios in a serial chain. The bank/course fixture creates both shared course placement and group assignment, which are distinct content scopes.
 

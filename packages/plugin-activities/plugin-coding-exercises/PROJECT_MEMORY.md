@@ -20,6 +20,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) only for the area being changed.
 - No enabled hidden tests must not block submission or manufacture a grade. Private live edits are audited in plugin revisions, and summative execution/history outcomes are release-gated on the server. See [the reference](docs/REFERENCE.md#live-authoring-and-grade-visibility).
 
 - The compound Test answer-review check must inspect response presence only, never correctness or grading evidence; automatically persisted initial state is not a new answer. See [the reference](docs/REFERENCE.md) for this plugin’s criteria.
+- Empty code submissions, including empty file workspaces, bypass Judge0 and receive zero credit for enabled tests; absent tests remain ungraded. Compilation failures are ordinary failed test results and must not block Test finalization. Preserve saved empty responses for later review and grading.
 
 - Public activity config is student-visible. Reference solutions, hidden execution scaffolds, hidden tests, rubrics, and raw evaluation artifacts must remain private.
 - Judge0 is server-only and all source/input/output fields cross its boundary as Base64. Status 13 is an infrastructure failure, never a learner result or consumed attempt.

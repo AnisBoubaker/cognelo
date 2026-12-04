@@ -554,6 +554,40 @@ describe("coding exercise executions", () => {
     });
   });
 
+  it.each(["", " \n\t"])("submits an unanswered program with zero test credit without contacting Judge0: %j", async (sourceCode) => {
+    const params = { activityId: "activity-1", userId: "student-1", activityConfig, input: { sourceCode } };
+    const execution = await submitCodingExercise(params);
+    expect(execution).toMatchObject({ status: "failed", resultSummary: {
+      phase: "finished", accepted: false, passedCount: 0, earnedWeight: 0, totalWeight: 5,
+      tests: [expect.objectContaining({ passed: false, weight: 2, statusId: null }), expect.objectContaining({ passed: false, weight: 3, statusId: null })]
+    } });
+    expect(dbMocks.prisma.pluginCodingExerciseExecution.create).toHaveBeenCalledWith({ data: expect.objectContaining({ sourceCode }) });
+    expect(judge0Mocks.resolveJudge0Language).not.toHaveBeenCalled();
+    expect(judge0Mocks.runJudge0Submission).not.toHaveBeenCalled();
+    await expect(submitCodingExercisePreview(params)).resolves.toMatchObject({ sourceCode, resultSummary: { earnedWeight: 0, totalWeight: 5 } });
+    expect(judge0Mocks.runJudge0Submission).not.toHaveBeenCalled();
+  });
+
+  it("submits an empty multi-file answer without running or treating filenames as code", async () => {
+    const files = [
+      { id: "main", name: "main.py", starterCode: "", studentTemplateSource: "{{ STUDENT_CODE }}" },
+      { id: "helper", name: "helper.py", starterCode: "", studentTemplateSource: "{{ STUDENT_CODE }}" }
+    ];
+    await expect(submitCodingExercise({ activityId: "activity-1", userId: "student-1", activityConfig: { ...activityConfig, files }, input: { sourceCode: "" } }))
+      .resolves.toMatchObject({ resultSummary: { earnedWeight: 0, totalWeight: 5, passedCount: 0 } });
+    expect(judge0Mocks.resolveJudge0Language).not.toHaveBeenCalled();
+    expect(judge0Mocks.runJudge0Submission).not.toHaveBeenCalled();
+  });
+
+  it("records compilation errors as failed tests without rejecting the submission", async () => {
+    judge0Mocks.runJudge0Submission.mockResolvedValue({ token: "compile-failure", compile_output: "syntax error", status: { id: 6, description: "Compilation Error" } });
+    await expect(submitCodingExercise({ activityId: "activity-1", userId: "student-1", activityConfig, input: { sourceCode: "invalid code" } }))
+      .resolves.toMatchObject({ status: "failed", compileOutput: "syntax error", resultSummary: {
+        phase: "finished", earnedWeight: 0, totalWeight: 5, passedCount: 0,
+        tests: [expect.objectContaining({ passed: false, statusId: 6 }), expect.objectContaining({ passed: false, statusId: 6 })]
+      } });
+  });
+
   it("bounds hidden-test output and diagnostics in the saved submission", async () => {
     const hugeOutput = "result\n".repeat(100_000);
     judge0Mocks.runJudge0Submission.mockResolvedValue({

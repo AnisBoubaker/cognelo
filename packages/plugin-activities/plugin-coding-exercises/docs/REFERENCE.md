@@ -276,6 +276,8 @@ The root Prisma seed publishes `C exercise: Median of three integers` as `seed-b
 
 ## Judge0 Integration
 
+An empty or whitespace-only code response, including an entirely empty file workspace, is saved without a Judge0 request. Enabled hidden tests receive zero credit; with no enabled tests, the response remains ungraded. A nonempty program that fails compilation is saved with failed test results rather than blocking the submission. These rules apply to Test questions and standalone submissions, including student preview.
+
 Student view calls the same Judge0 execution primitives but bypasses `PluginCodingExerciseExecution` and all core-attempt/feedback snapshot creation. The result is serialized in the ordinary learner execution shape with `resultSummary.studentPreview=true`; callers must dispatch it only through the SDK stateless preview contract.
 
 The browser should never call Judge0 directly.

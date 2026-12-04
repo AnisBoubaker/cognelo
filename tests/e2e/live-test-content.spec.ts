@@ -75,6 +75,41 @@ test("live Test corrections preserve answers, audit changes, notify students and
   } finally { await studentApi.dispose(); }
 });
 
+test("a Test submits unanswered and non-compiling programming questions with zero credit", async ({ bankCourse: data, teacherApi }) => {
+  test.setTimeout(120_000);
+  const studentApi = await createAuthenticatedApi("student");
+  try {
+    const { test: created } = await responseJson<{ test: CourseTest }>(await teacherApi.post(`/api/courses/${data.courseId}/tests`, { data: {
+      title: `Unanswered and non-compiling ${data.token}`, lifecycle: "published", contentPlacement: { isVisible: true }
+    } }));
+    const parentId = created.activity.id;
+    const items: CourseTestItem[] = [];
+    for (const title of ["Unanswered programming", "Non-compiling programming"]) {
+      const { item } = await responseJson<{ item: CourseTestItem }>(await teacherApi.post(`/api/courses/${data.courseId}/activities/${parentId}/test/items`, { data: {
+        source: "local", activityTypeKey: "coding-exercise", title, config: { language: "c", prompt: "Print the number 1.", starterCode: "", sampleTests: [] }
+      } }));
+      items.push(item);
+      await responseJson(await teacherApi.put(`/api/courses/${data.courseId}/activities/${item.activityId}/coding-exercises/hidden-tests`, { data: {
+        tests: [{ id: "hidden-one", name: "Output", stdin: "", expectedOutput: "1", isEnabled: true, weight: 1 }],
+        referenceSolution: "#include <stdio.h>\nint main(void) { printf(\"1\"); return 0; }", privateConfig: { templateSource: "{{ STUDENT_CODE }}" }
+      } }));
+    }
+    await assignCourseTest(data, parentId, created.activity.title);
+    const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${parentId}`;
+    const { runtime } = await responseJson<{ runtime: CourseTestRuntime }>(await studentApi.post(`${assigned}/test`, { data: { sessionId: "empty-and-compile" } }));
+    await responseJson(await studentApi.put(`${assigned}/test/items/${items[1].id}`, { data: {
+      parentAttemptId: runtime.attempt!.id, sessionId: "empty-and-compile", state: { sourceCode: "int main(void) { this is not C; }" }
+    } }));
+    await responseJson(await studentApi.post(`${assigned}/test/submit`, { data: { parentAttemptId: runtime.attempt!.id, sessionId: "empty-and-compile" } }));
+    const parent = await prisma.activityAttempt.findUniqueOrThrow({ where: { id: runtime.attempt!.id }, include: { testItemAttempts: true } });
+    expect(parent.lifecycle).toBe("graded");
+    for (const item of items) expect(parent.testItemAttempts.find(entry => entry.testItemId === item.id)).toMatchObject({ lifecycle: "graded", rawScore: 0, rawMaxScore: 1 });
+    const failedCode = parent.testItemAttempts.find(entry => entry.testItemId === items[1].id)!;
+    const executions = await prisma.$queryRaw<Array<{ judge0StatusId: number | null }>>`SELECT "judge0StatusId" FROM "PluginCodingExerciseExecution" WHERE id = ${failedCode.pluginAttemptRef}`;
+    expect(executions).toEqual([{ judge0StatusId: 6 }]);
+  } finally { await studentApi.dispose(); }
+});
+
 test("coding exercises without hidden tests submit standalone and inside a Test", async ({ bankCourse: data, teacherApi }) => {
   test.setTimeout(90_000);
   const studentApi = await createAuthenticatedApi("student");
