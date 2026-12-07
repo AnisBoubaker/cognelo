@@ -206,6 +206,7 @@ function isIgnored(path: string, ignoredPaths: string[]) {
 }
 
 function isLikelySourceForLanguage(path: string, languageKey: string) {
+  if (languageKey === "python") return /\.py$/i.test(path);
   if (languageKey === "c") {
     return /\.(c|h)$/i.test(path);
   }

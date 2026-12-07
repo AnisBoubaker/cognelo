@@ -35,7 +35,7 @@ export async function processPreparedHomework(job: BackgroundJobRecord) {
   await prisma.pluginCodingHomeworkSubmission.updateMany({ where: { id: submissionId, status: { in: ["uploaded", "processing", "failed"] } }, data: { status: "processing", processingError: null } });
   try {
     const sources = [];
-    for (const file of submission.files.filter(file => file.languageKey === "c")) sources.push({ path: file.path, languageKey: "c", content: (await readFrozenHomeworkFile(file)).toString("utf8") });
+    for (const file of submission.files.filter(file => file.languageKey === "c" || file.languageKey === "python")) sources.push({ path: file.path, languageKey: file.languageKey!, content: (await readFrozenHomeworkFile(file)).toString("utf8") });
     const providedCode = readProvidedCodeBaseline(metadata.providedCode) ?? await snapshotProvidedCode(scope.activityId);
     if (!metadata.providedCode) await prisma.pluginCodingHomeworkSubmission.updateMany({ where: { id: submissionId, status: "processing" }, data: { metadata: json({ ...metadata, providedCode }) } });
     const pinnedModel = storedHomeworkAiSelection(metadata.questionGenerationAi);

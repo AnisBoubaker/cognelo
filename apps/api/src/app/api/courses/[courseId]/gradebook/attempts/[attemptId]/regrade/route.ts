@@ -51,6 +51,7 @@ export async function POST(request: NextRequest, { params }: Params) {
         rawScore: gradingResult.rawScore,
         rawMaxScore: gradingResult.rawMaxScore,
         source: "regrade",
+        expectedVersions: gradingResult.expectedVersions,
         isPass: gradingResult.isPass,
         rawResult: {
           feedback: gradingResult.feedback ?? {},

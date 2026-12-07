@@ -1,5 +1,7 @@
+import { homeworkSourceLanguage } from "./source-language";
+import { homeworkGenerateFunctionTests, homeworkValidateFunctionTests } from "./function-test-service";
 import { homeworkGradebookActionService } from "./gradebook-actions";
-import { evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } from "./rubric-grading";
+import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } from "./rubric-grading";
 import { homeworkSharedGrading } from "./shared-rubric";
 import { homeworkRubricRoutes } from "./rubric-routes";
 import { getHomeworkStudentGradeReport } from "./rubric-report";
@@ -64,7 +66,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
       return { blocks: files.flatMap(value => {
         const file = objectRecord(value);
         return typeof file.path === "string" && typeof file.text === "string"
-          ? [{ kind: "code" as const, title: `Reference solution: ${file.path}`, code: file.text, language: "c" }] : [];
+          ? [{ kind: "code" as const, title: `Reference solution: ${file.path}`, code: file.text, language: homeworkSourceLanguage(file.path) ?? "text" }] : [];
       }) };
     }
   },
@@ -133,6 +135,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     }
   },
   routes: [
+    homeworkGenerateFunctionTests, homeworkValidateFunctionTests,
     ...homeworkRubricRoutes,
     ...homeworkWorkflowRoutes,
     homeworkPreparationRoute, homeworkPreparedFileRoute, homeworkTeacherSolutionRoute, homeworkSelectFunctionsRoute,
@@ -158,38 +161,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     codingHomeworkGradebookFileRoute,
     codingHomeworkReprocessRoute
   ],
-  grading: {
-    gradeAttempt: async ({ activityId, pluginAttemptRef }) => {
-      if (!pluginAttemptRef) {
-        throw new AppError(400, "CODING_HOMEWORK_SUBMISSION_REF_REQUIRED", "Programming homework grading requires a submission reference.");
-      }
-      const submission = await prisma.pluginCodingHomeworkSubmission.findFirst({
-        where: {
-          id: pluginAttemptRef,
-          activityId
-        },
-        include: {
-          reviews: { orderBy: { createdAt: "desc" } }
-        }
-      });
-      if (!submission) {
-        throw new AppError(404, "CODING_HOMEWORK_SUBMISSION_NOT_FOUND", "The programming homework submission was not found.");
-      }
-      const review = submission.reviews.find(review => objectRecord(review.metadata).status !== "staged");
-      if (!review || review.score === null || review.maxScore === null) {
-        throw new AppError(409, "CODING_HOMEWORK_MANUAL_GRADE_REQUIRED", "This programming homework submission requires manual grading.");
-      }
-      return {
-        rawScore: review.score,
-        rawMaxScore: review.maxScore,
-        feedback: { feedbackText: review.feedback },
-        metadata: {
-          kind: "coding-homework-grader",
-          reviewId: review.id
-        }
-      };
-    }
-  },
+  grading: { gradeAttempt: gradeHomeworkFunctions },
   hooks: {
     onCourseActivityPublishedToBank: async ({ activity, bankActivityId }) => {
       if (activity.activityType.key === "coding-homework-grader") await copyCourseCodingHomeworkAuthoringToBankActivity({ activityId: activity.id, bankActivityId });

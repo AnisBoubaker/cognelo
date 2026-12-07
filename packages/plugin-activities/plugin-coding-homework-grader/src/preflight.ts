@@ -1,3 +1,4 @@
+import { homeworkSourceLanguage } from "./source-language";
 import { acquireHomeworkUploadSlot, limitHomeworkUploads, lockHomeworkUploadBudget } from "./upload-budget";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile, unlink } from "node:fs/promises";
@@ -183,7 +184,7 @@ export async function readHomeworkSimulationPreflight(scope: PreflightScope, pre
   const readiness = codingHomeworkSubmissionReadiness(summary);
   if (!readiness.canSubmit) throw new AppError(400, "HOMEWORK_FILES_INVALID", "Resolve the file requirements or safety issues before simulating submission.", { issues: readiness.blocking });
   if (readiness.requiresAcknowledgement && !acknowledgeIncomplete) throw new AppError(409, "HOMEWORK_INCOMPLETE_ACKNOWLEDGEMENT_REQUIRED", "Confirm that you want to simulate submission of incomplete work.", { issues: readiness.incomplete });
-  return { sources: archive.entries.filter(entry => !entry.isDirectory && entry.content && summary.validFiles.includes(entry.path) && /\.(c|h)$/i.test(entry.path))
+  return { sources: archive.entries.filter(entry => !entry.isDirectory && entry.content && summary.validFiles.includes(entry.path) && homeworkSourceLanguage(entry.path) === requirements.languageKey)
     .map(entry => ({ path: entry.path, content: entry.content!.toString("utf8"), languageKey: requirements.languageKey })),
     fingerprint: contentIndexRevision({ id: submission.id, sha256: attachment.sha256, requirements }), incomplete: readiness.requiresAcknowledgement };
 }

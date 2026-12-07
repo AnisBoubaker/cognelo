@@ -13,6 +13,7 @@
     "@cognelo/activity-ui": "0.1.0",
     "@cognelo/core": "0.1.0",
     "@cognelo/db": "0.1.0",
+    "@lezer/python": "^1.1.21",
     "@prisma/client": "^5.14.0",
     "fflate": "^0.8.3",
     "react": "^19.2.5",

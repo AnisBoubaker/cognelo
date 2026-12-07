@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { runSavedHomeworkTests } from "./function-test-service";
+import { homeworkSourceLanguage } from "./source-language";
 import { z } from "zod";
 import { prisma as coreDb } from "@cognelo/db";
 import { AppError, assertCanGradeGroup, assessmentInstructionPrompt, generateAiAgentText, getCourseAssessmentFeedbackAiAgentConnection, getCourseAssessmentFeedbackPolicy, hashAiFeedbackValue } from "@cognelo/core";
@@ -75,7 +78,7 @@ export async function getHomeworkGradingTemplate(context: PluginAiFeedbackTeache
 async function gradingSources(files: Array<{ path: string; sizeBytes: bigint; storedName: string; sha256: string }>) {
   const result: Array<{ path: string; text: string }> = [];
   let bytes = 0;
-  for (const file of files.filter(file => /\.(c|h)$/i.test(file.path))) {
+  for (const file of files.filter(file => homeworkSourceLanguage(file.path))) {
     bytes += Number(file.sizeBytes);
     if (bytes > 160_000) throw new AppError(413, "HOMEWORK_GRADING_CONTEXT_TOO_LARGE", "The submitted source exceeds the AI assessment limit. Review and grade it manually.");
     result.push({ path: file.path, text: (await readFrozenHomeworkFile(file)).toString("utf8") });
@@ -92,10 +95,10 @@ export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeac
 }
 
 export function homeworkRubricGradingResult(feedback: HomeworkRubricFeedback): PluginGradingResult | undefined {
-  const hasComponent = feedback.codeWeightPercent > 0 && feedback.codeScore !== null || feedback.questionsWeightPercent > 0 && feedback.questionsScore !== null;
+  const hasComponent = feedback.testWeightPercent > 0 && typeof feedback.testScore === "number" || feedback.codeWeightPercent > 0 && feedback.codeScore !== null || feedback.questionsWeightPercent > 0 && feedback.questionsScore !== null;
   if (!feedback.gradingEnabled || !hasComponent) return undefined;
   return { rawScore: homeworkPartialScore(feedback), rawMaxScore: 100,
-    metadata: { kind: "coding-homework-grader", codeScore: feedback.codeScore, questionsScore: feedback.questionsScore, combinedScore: feedback.combinedScore,
+    metadata: { kind: "coding-homework-grader", codeScore: feedback.codeScore, questionsScore: feedback.questionsScore, combinedScore: feedback.combinedScore, testScore: feedback.testScore ?? null,
       gradingComplete: feedback.combinedScore !== null } };
 }
 
@@ -130,7 +133,7 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
   let feedback: HomeworkRubricFeedback = await createHomeworkFeedbackDraft(context);
   if (questionsOnly && isHomeworkFeedback(context.currentFeedback)) {
     const previous = context.currentFeedback;
-    feedback = { ...feedback, code: previous.code, privateCodePolicyHash: previous.privateCodePolicyHash,
+    feedback = { ...feedback, testScore: previous.testScore, testResults: previous.testResults, privateTestCases: previous.privateTestCases, code: previous.code, privateCodePolicyHash: previous.privateCodePolicyHash,
       privateSharedCodeRevision: previous.privateSharedCodeRevision, summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements };
   }
   if (questionsOnly && (!submission.questions.length || !policy.questions.criteria.length)) throw new AppError(409, "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE", "Submitted challenge answers and a saved answer rubric are required.");
@@ -188,6 +191,7 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
     const files = questionContext?.filePath ? numberedSources.filter(file => file.path === questionContext.filePath) : numberedSources;
     feedback.questions[index] = { ...await assess("questions", feedback.questions[index], { question: question.questionText, answer: question.studentAnswer ?? "", context: questionContext, files }, !question.studentAnswer?.trim()), id: question.id };
   }
+  if (!questionsOnly && policy.testWeightPercent > 0) Object.assign(feedback, await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files));
   feedback = calculateHomeworkFeedback(feedback);
   if (!questionsOnly && feedback.combinedScore === null) throw new AppError(409, "HOMEWORK_GRADING_INCOMPLETE", "Every contributing rubric requires completed scores. Question generation may be disabled for this submission.");
   const artifact = await prisma.pluginCodingHomeworkReview.create({ data: { submissionId: submission.id, reviewerUserId: context.user.id, score: feedback.combinedScore, maxScore: 100,
@@ -199,10 +203,10 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
 
 export const homeworkGradeCompletions: PluginGradeCompletionHandler = async ({ activityId, rows }) => {
   const policy = homeworkGradingPolicy((await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId } }))?.settings);
-  const required = Number(policy.codeWeightPercent > 0) + Number(policy.questionsWeightPercent > 0);
+  const required = Number(policy.codeWeightPercent > 0) + Number(policy.questionsWeightPercent > 0) + Number(policy.testWeightPercent > 0);
   return Object.fromEntries(rows.map(row => {
     const feedback = isHomeworkFeedback(row.gradingResult.studentFeedback) ? row.gradingResult.studentFeedback : isHomeworkFeedback(row.feedback) ? row.feedback : isHomeworkFeedback(record(row.feedback).details) ? record(row.feedback).details as HomeworkRubricFeedback : null;
-    const count = feedback ? Number(policy.codeWeightPercent > 0 && typeof feedback.codeScore === "number") + Number(policy.questionsWeightPercent > 0 && typeof feedback.questionsScore === "number") : 0;
+    const count = feedback ? Number(policy.testWeightPercent > 0 && typeof feedback.testScore === "number") + Number(policy.codeWeightPercent > 0 && typeof feedback.codeScore === "number") + Number(policy.questionsWeightPercent > 0 && typeof feedback.questionsScore === "number") : 0;
     const complete = !policy.enabled || row.gradeSource === "override" || row.gradeSource === "manual" || count === required;
     return [row.participantId, { status: complete ? "complete" : "partial", completedComponentCount: complete ? required : count, requiredComponentCount: required }];
   }));
@@ -227,3 +231,34 @@ export const homeworkEvaluationFlags: PluginEvaluationFlagHandler = async ({ act
     return [row.participantId, warning ? [{ kind: "possible_unauthorized_assistance" as const, reasonCode: "homework_challenge_answers_low", messages: homeworkQuestionWarningMessages(warning) }] : []];
   }));
 };
+
+/** Run the deterministic component through the ordinary staff regrade action. */
+export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherReviewContext) {
+  const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
+  const policy = homeworkGradingPolicy(assignment?.settings);
+  if (!assignment || !policy.enabled || !policy.testWeightPercent) {
+    return { deferred: true as const, reason: "Assign points to function tests in Grading to run automatic grading for this homework." };
+  }
+  const { attempt, submission } = await homeworkReviewSubmission(context);
+  const grade = await coreDb.grade.findUnique({
+    where: { gradebookItemId_participantId: { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId } }
+  });
+  if (grade?.isActive && ["override", "manual"].includes(grade.source)) throw new AppError(409, "HOMEWORK_FINAL_OVERRIDE", "The final grade was set by a teacher. Review it before rerunning automatic grading.");
+  const prior = grade?.isActive && grade.selectedAttemptId === attempt.id ? record(grade.normalizedResult).studentFeedback : undefined;
+  const previous = isHomeworkFeedback(prior) ? prior : record(attempt.metadata).teacherFeedback;
+  const draft = await createHomeworkFeedbackDraft(context);
+  const result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files);
+  const currentAssignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
+  if (currentAssignment?.updatedAt.getTime() !== assignment.updatedAt.getTime()) {
+    throw new AppError(409, "HOMEWORK_GRADING_CONFLICT", "Grading changed during the test run. Refresh and retry.");
+  }
+  await homeworkReviewSubmission(context);
+  // Keep the teacher's individual rubric work. The current policy sets the contribution of each component.
+  const feedback = calculateHomeworkFeedback({ ...draft, ...(isHomeworkFeedback(previous) ? {
+    code: previous.code, questions: previous.questions, summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements,
+    privateSharedCodeRevision: previous.privateSharedCodeRevision, privateCodePolicyHash: previous.privateCodePolicyHash
+  } : {}), ...result });
+  const studentFeedback = { ...feedback, feedbackRef: "homework-tests:" + randomUUID(), feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback) };
+  const grading = homeworkRubricGradingResult(feedback)!;
+  return { ...grading, expectedVersions: { attemptUpdatedAt: attempt.updatedAt.toISOString(), gradeUpdatedAt: grade?.updatedAt.toISOString() ?? null }, metadata: { ...grading.metadata, studentFeedback } };
+}

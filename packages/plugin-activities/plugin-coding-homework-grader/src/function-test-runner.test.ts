@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from "vitest";
+import { strFromU8, unzipSync } from "fflate";
+import { evaluateFunctionTests, functionTestArchive } from "./function-test-runner";
+import { calculateHomeworkFeedback, defaultHomeworkGrading, homeworkFeedbackDraft } from "./rubric";
+
+const testCase = { title: "Example", code: "print(f(2))", stdin: "", expectedOutput: "3" };
+const suite = { filePath: "src/functions.py", name: "f", weight: 1, cases: [testCase] };
+const teacher = [{ path: suite.filePath, text: "def helper(x): return x+1\n\ndef f(x): return helper(x)\n" }];
+describe("isolated homework function tests", () => {
+  it("splices only the targeted top-level definition and retains other source files verbatim", async () => {
+    const reference = [...teacher, { path: "src/library.py", text: "VALUE = 85" }];
+    const student = [{ path: suite.filePath, text: "def helper(x): return 0\n\ndef f(x):\n    def inner(): return helper(x)\n    return inner()\n" }, { path: "src/library.py", text: "VALUE = 0" }];
+    const execute = vi.fn().mockResolvedValue(true);
+    await evaluateFunctionTests(reference, student, [suite], execute);
+    expect(execute.mock.calls[1][1]).toEqual([{ path: suite.filePath, text: "def helper(x): return x+1\n\ndef f(x):\n    def inner(): return helper(x)\n    return inner()\n" }, reference[1]]);
+  });
+  it("awards zero for missing or ambiguous definitions and still checks the reference", async () => {
+    for (const text of ["def other(): pass", "def f(x): return 1\ndef f(x): return 2"]) {
+      const execute = vi.fn().mockResolvedValue(true);
+      const result = await evaluateFunctionTests(teacher, [{ path: suite.filePath, text }], [suite], execute);
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(result.testScore).toBe(0);
+    }
+  });
+  it("aborts a grade for a failing reference case or runner outage", async () => {
+    await expect(evaluateFunctionTests(teacher, [], [suite], async () => false)).rejects.toMatchObject({ code: "HOMEWORK_TEST_SETUP" });
+    await expect(evaluateFunctionTests(teacher, teacher, [suite], vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("runner unavailable")))).rejects.toThrow("runner unavailable");
+  });
+  it("packages project files separately from infrastructure and refuses traversal", () => {
+    const js = functionTestArchive("python", "/bin/python3", teacher, suite, testCase);
+    const archive = unzipSync(Buffer.from(js, "base64"));
+    expect(strFromU8(archive["project/src/functions.py"])).toBe(teacher[0].text);
+    expect(strFromU8(archive.run)).toContain("driver.py");
+    expect(() => functionTestArchive("python", "/bin/python3", [...teacher, { path: "../outside.py", text: "" }], suite, testCase)).toThrow();
+  });
+  it("keeps mixed grades pending until each contributing component is assessed, counting a real zero", () => {
+    const policy = { ...defaultHomeworkGrading(false), enabled: true, codeWeightPercent: 40, testWeightPercent: 60,
+      code: { instructions: "", criteria: [{ id: "quality", title: "Quality", description: "", weightPercent: 100 }] } };
+    const draft = homeworkFeedbackDraft(policy, []);
+    draft.code.criteria[0].scorePercent = 80;
+    expect(calculateHomeworkFeedback(draft).combinedScore).toBeNull();
+    expect(calculateHomeworkFeedback({ ...draft, testScore: 0 }).combinedScore).toBe(32);
+    expect(calculateHomeworkFeedback({ ...draft, testScore: 50 }).combinedScore).toBe(62);
+  });
+});

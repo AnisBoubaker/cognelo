@@ -1,13 +1,15 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
+import { HomeworkFunctionTests } from "./homework-function-tests";
 import { createPortal } from "react-dom";
 import { AuthoringSection, ActionIcon, ConfirmationDialog, HelpLabel, ProgressDialog, SideNavigation, ToggleSwitch, useActivityKnowledgeGeneration, useNotifications } from "@cognelo/activity-ui";
 import { homeworkGradingSchema, defaultHomeworkGrading, type HomeworkGradingPolicy, type HomeworkCriterion } from "../rubric";
 import { homeworkRubricCopy } from "./rubric-copy";
 import type { HomeworkRequest } from "./workflow-types";
 
-export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
+export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, required, language, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
   policy: HomeworkGradingPolicy; onChange: (value: HomeworkGradingPolicy) => void; questionsEnabled: boolean; locale: "en" | "fr" | "zh" | "ar";
+  required: { filePath?: string; name: string; required?: boolean }[]; language: string;
   request?: HomeworkRequest; title: string; prompt: string; guidance: Record<string, unknown>; onGuidanceSaved: (kind: "code" | "questions", guidance: string) => void; disabled: boolean;
 }) {
   const copy = homeworkRubricCopy(locale), notifications = useNotifications(), id = useId();
@@ -38,7 +40,9 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
   }
   const valid = homeworkGradingSchema.safeParse(policy).success && (!policy.enabled || questionsEnabled || policy.questionsWeightPercent === 0);
   const assessQuestions = questionsEnabled && policy.assessQuestions !== false;
+  const remaining = 100 - policy.testWeightPercent;
   const tabs = [{ id: "general", label: copy.general },
+    ...(policy.enabled ? [{ id: "tests", label: copy.tests }] : []),
     ...(policy.enabled && policy.codeWeightPercent > 0 ? [{ id: "code", label: copy.code }] : []),
     ...(policy.enabled && assessQuestions ? [{ id: "questions", label: copy.challengeQuestions }] : [])];
   const activeTab = tabs.some(item => item.id === tab) ? tab : "general";
@@ -64,21 +68,27 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
         {activeTab === "general" && <AuthoringSection title={copy.general} icon="review" tone="violet">
           <ToggleSwitch locale={locale} label={copy.enabled} checked={policy.enabled} disabled={disabled} onChange={enabled => { setTab("general"); onChange({ ...policy, enabled }); }} />
           {policy.enabled && <>
-            <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? 70 : 0, questionsWeightPercent: enabled ? 30 : 100 }); }} /></HelpLabel>
-            <HelpLabel label={copy.assessQuestions} help={questionsEnabled ? copy.questionsAssessmentHelp : copy.questionsUnavailableHelp}><ToggleSwitch locale={locale} label={copy.assessQuestions} checked={assessQuestions} disabled={disabled || !questionsEnabled} onChange={enabled => { setTab("general"); onChange({ ...policy, assessQuestions: enabled, ...(!enabled ? { codeWeightPercent: 100, questionsWeightPercent: 0 } : {}) }); }} /></HelpLabel>
+            <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions || remaining === 0} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? Math.ceil(remaining * 0.7) : 0, questionsWeightPercent: enabled ? Math.floor(remaining * 0.3) : remaining }); }} /></HelpLabel>
+            <HelpLabel label={copy.assessQuestions} help={questionsEnabled ? copy.questionsAssessmentHelp : copy.questionsUnavailableHelp}><ToggleSwitch locale={locale} label={copy.assessQuestions} checked={assessQuestions} disabled={disabled || !questionsEnabled} onChange={enabled => { setTab("general"); onChange({ ...policy, assessQuestions: enabled, ...(!enabled ? { codeWeightPercent: remaining, questionsWeightPercent: 0 } : {}) }); }} /></HelpLabel>
             <div className="settings-grid">
+              <label className="field"><span>{copy.testPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} value={policy.testWeightPercent} onChange={event => {
+                const testWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
+                const questionsWeightPercent = assessQuestions ? Math.min(policy.questionsWeightPercent, 100 - testWeightPercent) : 0;
+                onChange({ ...policy, testWeightPercent, questionsWeightPercent, codeWeightPercent: 100 - testWeightPercent - questionsWeightPercent });
+              }} /></label>
               <label className="field"><span>{copy.codePoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} readOnly={!assessQuestions} value={policy.codeWeightPercent} onChange={event => {
-                const codeWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
-                onChange({ ...policy, codeWeightPercent, questionsWeightPercent: 100 - codeWeightPercent });
+                const codeWeightPercent = Math.min(remaining, Math.max(0, Number(event.target.value)));
+                onChange({ ...policy, codeWeightPercent, questionsWeightPercent: remaining - codeWeightPercent });
               }} /></label>
               <label className="field"><span>{copy.questionPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled || !assessQuestions} value={policy.questionsWeightPercent} onChange={event => {
-                const questionsWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
-                onChange({ ...policy, questionsWeightPercent, codeWeightPercent: 100 - questionsWeightPercent });
+                const questionsWeightPercent = Math.min(remaining, Math.max(0, Number(event.target.value)));
+                onChange({ ...policy, questionsWeightPercent, codeWeightPercent: remaining - questionsWeightPercent });
               }} /></label>
             </div>
-            <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent}</p>
+            <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent + policy.testWeightPercent}</p>
           </>}
         </AuthoringSection>}
+        {activeTab === "tests" && <HomeworkFunctionTests locale={locale} suites={policy.functionTests ?? []} onChange={functionTests => onChange({ ...policy, functionTests })} required={required} language={language} prompt={prompt} request={request} disabled={disabled} />}
         {activeTab === "code" && rubricEditor("code")}
         {activeTab === "questions" && <>
           <AuthoringSection title={copy.warningTitle} icon="alert" help={copy.warningHelp}>
@@ -92,7 +102,7 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
           </AuthoringSection>
           {rubricEditor("questions")}
         </>}
-        {!valid && <p role="alert" className="error">{copy.invalid}</p>}
+        {!valid && <p role="alert" className="error">{policy.enabled && policy.testWeightPercent > 0 && !policy.functionTests?.length ? copy.needsTests : copy.invalid}</p>}
       </section>
     </div>
     {typeof document !== "undefined" && createPortal(<>

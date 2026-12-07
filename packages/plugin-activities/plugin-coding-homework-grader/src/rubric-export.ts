@@ -6,6 +6,7 @@ export function homeworkRubricExportBlocks(feedback: HomeworkRubricFeedback, lab
   const blocks = feedbackExportBlocks({ summary: feedback.summary, strengths: feedback.strengths, improvements: feedback.improvements }, labels);
   const rows: string[][] = [];
   const score = (value: number | null, weight: number) => value === null ? labels.unavailable : `${Number((value * weight / 100).toFixed(2))} / ${weight}`;
+  if (feedback.testWeightPercent > 0) rows.push([labels.tests, `${feedback.testWeightPercent}%`, score(feedback.testScore ?? null, feedback.testWeightPercent)]);
   if (feedback.codeWeightPercent > 0) {
     rows.push([labels.file, `${feedback.codeWeightPercent}%`, score(feedback.codeScore, feedback.codeWeightPercent)]);
     blocks.push(...feedbackExportBlocks(feedback.code, labels));

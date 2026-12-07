@@ -420,6 +420,7 @@ function safeFileName(fileName: string) {
 }
 
 function isLikelySourceForLanguage(filePath: string, languageKey: string) {
+  if (languageKey === "python") return /\.py$/i.test(filePath);
   if (languageKey === "c") {
     return /\.(c|h)$/i.test(filePath);
   }

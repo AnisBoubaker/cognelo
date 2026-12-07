@@ -1,7 +1,7 @@
 import type { CurrentUser } from "@cognelo/contracts";
 import { NonRetryableBackgroundJobError, generateAiAgentText } from "@cognelo/core";
 import { createHomeworkReferenceSearch } from "./prepared-reference-search";
-import { selectLearnerFunctions, cSourceFingerprint, unchangedProvidedFunctionNames } from "./provided-code";
+import { selectLearnerFunctions, homeworkSourceFingerprint, unchangedProvidedFunctionNames } from "./provided-code";
 import { parseChallengeQuestionResponse } from "./question-response";
 import { homeworkQuestionSystemPrompt, type HomeworkQuestionLanguage } from "./question-generation-policy";
 import { makeStudentQuestionContext, type StudentQuestionContext } from "./question-context";
@@ -24,7 +24,7 @@ export async function generatePreparedHomeworkQuestions(input: {
   const parsed = await parseCodingHomeworkSourceFiles(sources);
   const comparison = selectLearnerFunctions(parsed.functions, providedCode);
   const candidates = comparison.eligible.slice(0, Math.max(1, Math.min(50, Number(settings.candidateLimit ?? 5))));
-  const fallbackSources = sources.filter(file => !providedCode.files.includes(cSourceFingerprint(file.content)));
+  const fallbackSources = sources.filter(file => !providedCode.files.includes(homeworkSourceFingerprint(file.content, file.languageKey)));
   if (!candidates.length && (parsed.functions.length > 0 || providedCode.functions.length > 0 || !fallbackSources.length)) {
     throw new NonRetryableBackgroundJobError("No new or modified function could be identified for challenge questions. Unchanged teacher-provided code is excluded; review the student's implementation before requesting a new submission.", "HOMEWORK_NO_ELIGIBLE_CODE");
   }

@@ -83,6 +83,7 @@ export type ActivityAttemptAvailabilityInput = ActivityAttemptSource & {
 };
 
 export type RecordActivityAttemptGradingResultInput = {
+  expectedVersions?: { attemptUpdatedAt: string; gradeUpdatedAt: string | null };
   attemptId: string;
   rawScore: number;
   rawMaxScore: number;
@@ -470,6 +471,9 @@ export async function recordActivityAttemptGradingResult(user: CurrentUser, inpu
   const record = async (tx: Prisma.TransactionClient) => {
     await tx.$queryRaw`SELECT id FROM "ActivityAttempt" WHERE id=${attempt.id} FOR UPDATE`;
     await assertNoRequiredGradingReview(attempt.id, tx);
+    if (input.expectedVersions) {
+      await tx.$queryRaw`SELECT id FROM "Grade" WHERE "gradebookItemId"=${attempt.gradebookItemId} AND "participantId"=${attempt.participantId} FOR UPDATE`;
+    }
     const previousGrade = await tx.grade.findUnique({
       where: {
         gradebookItemId_participantId: {
@@ -479,6 +483,13 @@ export async function recordActivityAttemptGradingResult(user: CurrentUser, inpu
       },
       include: { selectedAttempt: { select: { assessmentMode: true } } }
     });
+    if (input.expectedVersions) {
+      const current = await tx.activityAttempt.findUniqueOrThrow({ where: { id: attempt.id }, select: { updatedAt: true } });
+      if (current.updatedAt.toISOString() !== input.expectedVersions.attemptUpdatedAt ||
+          (previousGrade?.updatedAt.toISOString() ?? null) !== input.expectedVersions.gradeUpdatedAt) {
+        throw new AppError(409, "GRADING_CONFLICT", "The submission or grade changed during grading. Refresh and retry.");
+      }
+    }
     const previousEvents = await tx.gradeEvent.findMany({
       where: {
         gradebookItemId: attempt.gradebookItemId,

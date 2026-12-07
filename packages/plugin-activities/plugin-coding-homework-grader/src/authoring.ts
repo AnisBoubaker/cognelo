@@ -180,6 +180,7 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
         await updateCourseActivitySubmissionStage(scope, "questions", { enabled: false }, transaction);
       }
       for (const key of [...workflowSettingKeys, "gradingRubricGuidance", "gradingBatchInstructions"]) { delete assignment.settings[key]; if (protectedSettings[key] !== undefined) assignment.settings[key] = protectedSettings[key]; }
+      await validateTestTargets(transaction, owner, assignment, requirements);
       validateHomeworkGradingSettings(assignment.settings);
       if (protectedSettings.submissionsEnabled) {
         const currentRequirements = await transaction.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId: owner.ownerId } });
@@ -223,6 +224,7 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
     const previousBank = await transaction.pluginBankCodingHomeworkAssignment.findUnique({ where: { bankActivityId: owner.ownerId }, select: { settings: true } });
     if (assignment.settings.grading === undefined && normalizeObject(previousBank?.settings).grading !== undefined) assignment.settings.grading = normalizeObject(previousBank?.settings).grading;
     for (const key of ["gradingRubricGuidance", "gradingBatchInstructions"]) if (normalizeObject(previousBank?.settings)[key] !== undefined) assignment.settings[key] = normalizeObject(previousBank?.settings)[key];
+    await validateTestTargets(transaction, owner, assignment, requirements);
     validateHomeworkGradingSettings(assignment.settings);
     await transaction.pluginBankCodingHomeworkAssignment.upsert({
       where: { bankActivityId: owner.ownerId },
@@ -253,6 +255,18 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
   }, { timeout: 30_000 });
 
   return getCodingHomeworkAuthoring(owner);
+}
+
+async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerContext, assignment: z.infer<typeof assignmentInputSchema>, requirements: CodingHomeworkSubmissionRequirements) {
+  const policy = homeworkGradingPolicy(assignment.settings);
+  if (!policy.enabled || !policy.testWeightPercent) return;
+  const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
+  const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
+  for (const suite of policy.functionTests ?? []) {
+    const required = requirements.requiredFunctions.some(fn => fn.required !== false && fn.name === suite.name && (!fn.filePath || fn.filePath === suite.filePath));
+    const matches = functions.filter(fn => fn.sourcePath === suite.filePath && fn.functionName === suite.name && fn.languageKey === assignment.languageKey);
+    if (!required || matches.length !== 1) throw new AppError(400, "HOMEWORK_TEST_TARGET", `Select ${suite.filePath}: ${suite.name} as a required reference function or remove its tests.`);
+  }
 }
 
 function validateHomeworkGradingSettings(settings: Record<string, unknown>) {

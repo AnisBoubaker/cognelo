@@ -1,3 +1,4 @@
+import { homeworkSourceLanguage } from "./source-language";
 import { assertActivitySubmissionStageEnabled } from "@cognelo/core";
 import { homeworkFileStageSettings, homeworkAnsweringAssignment } from "./stage-scheduling";
 import { completeFileOnlyHomework } from "./file-only-submission";
@@ -77,7 +78,7 @@ export async function handInHomework(scope: HomeworkStudentScope, input: unknown
         const storedName = `${submissionId}/files/${randomUUID()}-source`;
         await writeFile(path.join(homeworkStorageRoot(), "submissions", storedName), entry.content, { flag: "wx", mode: 0o640 });
         await tx.$executeRaw`INSERT INTO "PluginCodingHomeworkSubmissionFile" (id,"submissionId",path,"languageKey","sizeBytes",sha256,"storedName")
-          VALUES (${randomUUID()},${submissionId},${entry.path},${/\.(c|h)$/i.test(entry.path) ? "c" : null},${BigInt(entry.content.length)},${createHash("sha256").update(entry.content).digest("hex")},${storedName})`;
+          VALUES (${randomUUID()},${submissionId},${entry.path},${homeworkSourceLanguage(entry.path)},${BigInt(entry.content.length)},${createHash("sha256").update(entry.content).digest("hex")},${storedName})`;
       }
       if (!questionsEnabled) await completeFileOnlyHomework(sql, scope.courseId, { id: submissionId, activityId: scope.activityId, groupId: scope.groupId, userId: scope.user.id, metadata });
       else if (generateNow) await enqueueBackgroundJob({ queue: codingHomeworkProcessingQueue, handlerKey: codingHomeworkSubmissionProcessingHandlerKey,

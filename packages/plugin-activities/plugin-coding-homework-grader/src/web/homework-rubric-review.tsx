@@ -38,6 +38,8 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       </section>;
     })}</div>}
     <HomeworkRubricBreakdown feedback={feedback} locale={locale} />
+    {Boolean(feedback.privateTestCases?.length) && <details><summary>{copy.tests}</summary><ul>{feedback.privateTestCases?.map((test, i) =>
+      <li key={i}><span aria-hidden="true">{test.passed ? "✓" : "✗"}</span> <code>{test.name}</code> · {test.title} · {test.passed ? copy.passed : copy.failed}</li>)}</ul></details>}
     <label className="field"><span>{copy.summary}</span><textarea rows={4} maxLength={3000} value={feedback.summary} readOnly={readOnly} onChange={event => change({ ...feedback, summary: event.target.value })} /></label>
     {(["strengths", "improvements"] as const).map(field => <label className="field" key={field}><span>{copy[field]}</span><textarea rows={4} maxLength={10000} value={feedback[field].join("\n\n")} readOnly={readOnly} onChange={event => change({ ...feedback, [field]: [event.target.value] })} /></label>)}
   </div>;
@@ -61,6 +63,7 @@ export function HomeworkRubricFields({ rubric, title, locale, readOnly, onChange
 export function HomeworkRubricBreakdown({ feedback, locale, maxScore = 100 }: { feedback: HomeworkRubricFeedback; locale: string; maxScore?: number }) {
   const copy = homeworkRubricCopy(locale), format = (value: number | null, weight = 100) => value === null ? copy.pending : Number((value * weight / 100 * maxScore / 100).toFixed(2));
   return <div className="inline-panel grading-breakdown-grid">
+    {feedback.testWeightPercent > 0 && <div><p>{copy.tests}: {format(feedback.testScore ?? null, feedback.testWeightPercent)} / {feedback.testWeightPercent * maxScore / 100}</p>{feedback.testResults?.map(fn => <p key={fn.filePath + ":" + fn.name}><code>{fn.name}</code> · {fn.passed}/{fn.total}</p>)}</div>}
     {feedback.codeWeightPercent > 0 && <p>{copy.codeScore}: {format(feedback.codeScore, feedback.codeWeightPercent)} / {feedback.codeWeightPercent * maxScore / 100}</p>}
     {feedback.questionsWeightPercent > 0 && <p>{copy.questionScore}: {format(feedback.questionsScore, feedback.questionsWeightPercent)} / {feedback.questionsWeightPercent * maxScore / 100}</p>}
     <p>{copy.calculated}: {format(feedback.combinedScore)} / {maxScore}</p>

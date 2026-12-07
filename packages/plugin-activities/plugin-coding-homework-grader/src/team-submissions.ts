@@ -1,3 +1,4 @@
+import { homeworkSourceLanguage } from "./source-language";
 import { homeworkFileStageSettings } from "./stage-scheduling";
 import { homeworkQuestionsEnabled } from "./question-policy";
 import { readHomeworkSubmissionTiming } from "./submission-policy";
@@ -78,7 +79,7 @@ export async function handInTeamHomework(scope: HomeworkStudentScope, input: unk
         const storedName = `${sourceId}/files/${randomUUID()}-source`;
         await writeFile(path.join(homeworkStorageRoot(), "submissions", storedName), entry.content, { mode: 0o640, flag: "wx" });
         await sql.execute`INSERT INTO "PluginCodingHomeworkSubmissionFile" (id,"submissionId",path,"languageKey","sizeBytes",sha256,"storedName") VALUES
-          (${randomUUID()},${sourceId},${entry.path},${/\.(c|h)$/i.test(entry.path) ? "c" : null},${BigInt(entry.content.length)},${createHash("sha256").update(entry.content).digest("hex")},${storedName})`;
+          (${randomUUID()},${sourceId},${entry.path},${homeworkSourceLanguage(entry.path)},${BigInt(entry.content.length)},${createHash("sha256").update(entry.content).digest("hex")},${storedName})`;
       }
       await sql.execute`UPDATE "PluginCodingHomeworkWorkspace" SET "currentSubmissionId"=${sourceId},"updatedAt"=NOW() WHERE id=${access.workspace.id}`;
       const workspace = { ...access.workspace, currentSubmissionId: sourceId };

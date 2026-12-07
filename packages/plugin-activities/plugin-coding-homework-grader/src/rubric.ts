@@ -1,3 +1,4 @@
+import { functionSuiteSchema, type HomeworkFunctionResult } from "./function-tests";
 import { z } from "zod";
 
 export const HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH = 50_000;
@@ -21,12 +22,16 @@ export const homeworkGradingSchema = z.object({
   assessQuestions: z.boolean().default(true),
   codeWeightPercent: z.number().int().min(0).max(100).default(70),
   questionsWeightPercent: z.number().int().min(0).max(100).default(30),
-  testWeightPercent: z.literal(0).default(0),
+  testWeightPercent: z.number().int().min(0).max(100).default(0),
+  functionTests: z.array(functionSuiteSchema).max(32).optional(),
   code: rubricSchema.default({ criteria: [], instructions: "" }),
   questions: rubricSchema.default({ criteria: [], instructions: "" }),
   questionWarning: homeworkQuestionWarningSchema.default({ enabled: false, thresholdPercent: 50, mode: "mean" })
 }).strict().superRefine((policy, context) => {
-  if (policy.codeWeightPercent + policy.questionsWeightPercent !== 100) context.addIssue({ code: "custom", message: "Grading weights must total 100.", path: ["codeWeightPercent"] });
+  const suites = policy.functionTests ?? [];
+  if (policy.enabled && policy.testWeightPercent > 0 && !suites.length) context.addIssue({ code: "custom", message: "Add tests for at least one required function.", path: ["functionTests"] });
+  if (new Set(suites.map(suite => JSON.stringify([suite.filePath, suite.name]))).size !== suites.length || suites.reduce((sum, suite) => sum + suite.cases.length, 0) > 48) context.addIssue({ code: "custom", message: "Use one suite per function and at most 48 cases.", path: ["functionTests"] });
+  if (policy.codeWeightPercent + policy.questionsWeightPercent + policy.testWeightPercent !== 100) context.addIssue({ code: "custom", message: "Grading weights must total 100.", path: ["codeWeightPercent"] });
   if (!policy.assessQuestions && policy.questionsWeightPercent !== 0) context.addIssue({ code: "custom", message: "Question-answer points must be zero when challenge assessment is disabled.", path: ["questionsWeightPercent"] });
   for (const kind of ["code", "questions"] as const) {
     const criteria = policy[kind].criteria;
@@ -44,7 +49,9 @@ export type HomeworkRubricFeedback = {
   kind: "homework_rubric"; gradingEnabled: boolean;
   reviewEnabled: boolean;
   privateCodePolicyHash?: string;
-  codeWeightPercent: number; questionsWeightPercent: number; testWeightPercent: 0;
+  codeWeightPercent: number; questionsWeightPercent: number; testWeightPercent: number;
+  privateTestCases?: Array<{ filePath: string; name: string; title: string; passed: boolean }>;
+  testScore?: number | null; testResults?: HomeworkFunctionResult[];
   code: HomeworkRubricScore; questions: Array<HomeworkRubricScore & { id: string }>;
   privateSharedCodeRevision: string | null;
   summary: string; strengths: string[]; improvements: string[];
@@ -67,13 +74,13 @@ export function calculateHomeworkFeedback(feedback: HomeworkRubricFeedback): Hom
   const codeScore = rubricScore(feedback.code);
   const scores = feedback.questions.map(rubricScore);
   const questionsScore = scores.length && scores.every(score => score !== null) ? round(scores.reduce<number>((sum, score) => sum + score!, 0) / scores.length) : null;
-  const complete = (feedback.codeWeightPercent === 0 || codeScore !== null) && (feedback.questionsWeightPercent === 0 || questionsScore !== null);
-  return { ...feedback, codeScore, questionsScore, combinedScore: complete ? round((codeScore ?? 0) * feedback.codeWeightPercent / 100 + (questionsScore ?? 0) * feedback.questionsWeightPercent / 100) : null };
+  const complete = (!feedback.testWeightPercent || typeof feedback.testScore === "number") && (feedback.codeWeightPercent === 0 || codeScore !== null) && (feedback.questionsWeightPercent === 0 || questionsScore !== null);
+  return { ...feedback, codeScore, questionsScore, combinedScore: complete ? homeworkPartialScore({ ...feedback, codeScore, questionsScore }) : null };
 }
 export function homeworkFeedbackDraft(policy: HomeworkGradingPolicy, questionIds: string[], sharedCode?: HomeworkRubricScore, privateSharedCodeRevision: string | null = null): HomeworkRubricFeedback {
   const blank = (kind: "code" | "questions"): HomeworkRubricScore => ({ summary: "", criteria: policy[kind].criteria.map(item => ({ ...item, scorePercent: null, feedback: "" })) });
   return calculateHomeworkFeedback({ kind: "homework_rubric", gradingEnabled: policy.enabled, reviewEnabled: policy.enabled, codeWeightPercent: policy.codeWeightPercent,
-    questionsWeightPercent: policy.questionsWeightPercent, testWeightPercent: 0, code: sharedCode ?? blank("code"),
+    questionsWeightPercent: policy.questionsWeightPercent, testWeightPercent: policy.testWeightPercent, testScore: null, code: sharedCode ?? blank("code"),
     questions: questionIds.map(id => ({ ...blank("questions"), id })), privateSharedCodeRevision, summary: "", strengths: [], improvements: [], codeScore: null, questionsScore: null, combinedScore: null });
 }
 const scoredCriterionSchema = z.object({ id: z.string(), scorePercent: z.number().min(0).max(100).nullable(), feedback: z.string().max(HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH) });
@@ -92,7 +99,7 @@ export function reviseHomeworkFeedback(current: HomeworkRubricFeedback, value: u
     code: revise(current.code, revision.code), questions: current.questions.map(item => ({ ...revise(item, revision.questions.find(next => next.id === item.id)!), id: item.id })) });
 }
 export function homeworkPartialScore(feedback: HomeworkRubricFeedback) {
-  return round((feedback.codeScore ?? 0) * feedback.codeWeightPercent / 100 + (feedback.questionsScore ?? 0) * feedback.questionsWeightPercent / 100);
+  return round((feedback.codeScore ?? 0) * feedback.codeWeightPercent / 100 + (feedback.questionsScore ?? 0) * feedback.questionsWeightPercent / 100 + (feedback.testScore ?? 0) * (feedback.testWeightPercent ?? 0) / 100);
 }
 export function isHomeworkFeedback(value: unknown): value is HomeworkRubricFeedback {
   const feedback = objectRecord(value);

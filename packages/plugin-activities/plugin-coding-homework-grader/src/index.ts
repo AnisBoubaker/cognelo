@@ -35,6 +35,7 @@ export const codingHomeworkGraderPlugin: ActivityPlugin = {
       studentView: { mode: "read_only" },
       grading: {
         supportsAttempts: true,
+        supportsRegrading: true,
         supportsAnswerExport: true,
         supportsManualGrading: true,
         supportsAiFeedback: true,

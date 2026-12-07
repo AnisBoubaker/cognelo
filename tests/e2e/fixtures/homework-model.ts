@@ -24,6 +24,12 @@ export async function homeworkModelFixture(data: Pick<ActivitySuiteData, "course
         response.writeHead(200, { "Content-Type": "application/json" }); response.end(JSON.stringify({ output_text: text, content: [{ text }], message: { content: text } })); return;
       }
       const payload = JSON.parse(prompt);
+      if (payload.function === "target" && Array.isArray(payload.project)) {
+        const code = payload.language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
+        response.writeHead(200, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ output_text: JSON.stringify({ cases: [{ title: "Depends on reference helper", code, stdin: "", expectedOutput: "10" }] }) }));
+        return;
+      }
       if (payload.solution && payload.requirements) {
         const text = JSON.stringify({ criteria: [{ id: "generated", title: "Reasoning", description: "Credit demonstrated understanding", weightPercent: 100 }] });
         response.writeHead(200, { "Content-Type": "application/json" }); response.end(JSON.stringify({ output_text: text, content: [{ text }], message: { content: text } })); return;

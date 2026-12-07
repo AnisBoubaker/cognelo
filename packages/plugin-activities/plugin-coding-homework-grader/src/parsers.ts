@@ -1,3 +1,4 @@
+import { pythonHomeworkParser } from "./python-parser";
 import { normalizeCSignature } from "./c-signatures";
 import type {
   CodingHomeworkLanguageKey,
@@ -72,7 +73,7 @@ export const codingHomeworkCParserAdapter: CodingHomeworkParserAdapter = {
   }
 };
 
-export function createCodingHomeworkParserRegistry(adapters: readonly CodingHomeworkParserAdapter[] = [codingHomeworkCParserAdapter]) {
+export function createCodingHomeworkParserRegistry(adapters: readonly CodingHomeworkParserAdapter[] = [codingHomeworkCParserAdapter, pythonHomeworkParser]) {
   const byLanguage = new Map<CodingHomeworkLanguageKey, CodingHomeworkParserAdapter>();
   for (const adapter of adapters) {
     if (byLanguage.has(adapter.languageKey)) {
@@ -193,6 +194,7 @@ function parseCFile(file: CodingHomeworkSourceFile): CodingHomeworkParseResult {
       const sourceEnd = closeIndex + 1;
       const functionCode = file.content.slice(sourceStart, sourceEnd).trim();
       functions.push({
+        startOffset: sourceStart, endOffset: sourceEnd,
         signature: normalizeCSignature(signature.returnType, signature.parameters),
         astText: serializeCFunctionAst(signature, file.content.slice(index + 1, closeIndex)),
         endLine: sourceLine(closeIndex),

@@ -107,6 +107,8 @@ export type CodingHomeworkParserDiagnostic = {
 export type CodingHomeworkParsedFunction = {
   signature?: { returnType: string; parameterTypes: string[] };
   astText: string;
+  startOffset?: number;
+  endOffset?: number;
   endLine?: number;
   functionCode: string;
   functionName: string;

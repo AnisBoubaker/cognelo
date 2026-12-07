@@ -1,4 +1,5 @@
 "use client";
+import { homeworkSourceLanguage } from "../source-language";
 import { useEffect, useId, useRef, useState } from "react";
 import { CodeRenderer, SideNavigation, sideNavigationItemId, isActivityContentClosedError, useNotifications } from "@cognelo/activity-ui";
 import type { CodingHomeworkLocale } from "./messages";
@@ -48,7 +49,7 @@ export function HomeworkFileViewer({ files, request, readFile, locale, submitted
       {loading && <p role="status" className="muted">{copy.loading}</p>}
       {visible?.error && <div className="stack"><p role="alert" className="error">{visible.error}</p><button type="button" className="secondary" onClick={() => setRetry(value => value + 1)}>{copy.retry}</button></div>}
       {visible?.text !== undefined && <div className="homework-submitted-file-content">
-        {visible.previewUnavailable ? <p className="muted">{previewUnavailableLabel ?? copy.emptyFile}</p> : visible.text ? <CodeRenderer code={visible.text} language={/\.(c|h)$/i.test(selected.path) ? "c" : "text"} showLineNumbers /> : <p className="muted">{copy.emptyFile}</p>}
+        {visible.previewUnavailable ? <p className="muted">{previewUnavailableLabel ?? copy.emptyFile}</p> : visible.text ? <CodeRenderer code={visible.text} language={homeworkSourceLanguage(selected.path) ?? "text"} showLineNumbers /> : <p className="muted">{copy.emptyFile}</p>}
       </div>}
     </section>
   </div>;

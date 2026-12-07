@@ -154,6 +154,8 @@ export type ActivityAttemptDeletedHook = (input: {
 }) => Promise<void>;
 
 export type PluginGradingResult = {
+  /** Refuse publication if a teacher or submission changed while this result was computed. */
+  expectedVersions?: { attemptUpdatedAt: string; gradeUpdatedAt: string | null };
   rawScore: number;
   rawMaxScore: number;
   isPass?: boolean | null;

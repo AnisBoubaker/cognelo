@@ -566,6 +566,8 @@ First plugin integration target:
 
 ### Phase 8: Manual Grading And Regrading
 
+Programming Homework supports teacher-triggered function test grading using the current private suites and frozen submitted source. A rerun with zero test points defers to manual review. See [Homework function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
+
 - Completed: add plugin-provided grading handler resolution for automatic regrading.
 - Completed: add a teacher override workflow that updates the current grade and writes an `overridden` grade event with previous/next snapshots and reason metadata.
 - Completed: add automatic regrading API for plugins that support `gradeAttempt`; the first Parsons implementation evaluates the stored submission state against the current course activity config and records a `regraded` grade event through the core grade service.

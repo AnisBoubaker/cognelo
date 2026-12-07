@@ -211,7 +211,7 @@ function LegacyCodingHomeworkActivityView({
   const [description, setDescription] = useState(activity.description);
   const [assignment, setAssignment] = useState<CodingHomeworkAssignmentRecord>(() => defaultAuthoring(activity).assignment);
   const questionsEnabled = homeworkQuestionsEnabled(assignment.settings);
-  const gradingPolicy = (assignment.settings.grading ?? defaultHomeworkGrading(questionsEnabled)) as HomeworkGradingPolicy;
+  const gradingPolicy = { ...defaultHomeworkGrading(questionsEnabled), ...objectRecord(assignment.settings.grading) } as HomeworkGradingPolicy;
   const gradingValid = homeworkGradingSchema.safeParse(gradingPolicy).success && (!gradingPolicy.enabled || questionsEnabled || gradingPolicy.questionsWeightPercent === 0);
   const [assignmentPdf, setAssignmentPdf] = useState<CodingHomeworkAttachmentRecord | null>(null);
   const [requirementDraft, setRequirementDraft] = useState<RequirementDraft>(() => requirementsToDraft(defaultRequirements));
@@ -758,7 +758,7 @@ function LegacyCodingHomeworkActivityView({
         onSave={() => saveHomework()}
         saveDisabled={!gradingValid || !authoringClient || !onSave || Boolean(workflowRequest && !workflow.draft)}
       />;
-  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} locale={locale} questionsEnabled={questionsEnabled}
+  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} required={draftToRequirements(requirementDraft, assignment.languageKey).requiredFunctions} language={assignment.languageKey} locale={locale} questionsEnabled={questionsEnabled}
     disabled={saving} title={title} prompt={assignment.promptMarkdown} request={solutionRequest ?? workflowRequest}
     guidance={objectRecord(assignment.settings.gradingRubricGuidance)}
     onChange={grading => setAssignment(current => ({ ...current, settings: { ...current.settings, grading } }))}
@@ -801,10 +801,11 @@ function LegacyCodingHomeworkActivityView({
                 onChange={(event) => {
                   const languageKey = event.target.value;
                   setAssignment((current) => ({ ...current, languageKey }));
-                  setRequirementDraft((current) => ({ ...current }));
+                  setRequirementDraft(current => ({ ...current, allowedExtensionsText: current.allowedExtensionsText === ".c, .h" || current.allowedExtensionsText === ".py" ? (languageKey === "python" ? ".py" : ".c, .h") : current.allowedExtensionsText }));
                 }}
               >
                 <option value="c">C</option>
+                <option value="python">Python</option>
               </select>
             </div>
           </AuthoringSection>
@@ -884,7 +885,7 @@ function LegacyCodingHomeworkActivityView({
           </section>
           <section className="stack" hidden={authoringTab !== "questions"}><AuthoringSection title={editor.questions} headingLevel={2} icon="generate" tone="violet" help={questionPolicyLocked ? editor.locked : questionsEnabled ? editor.modeChange : editor.disabledHelp}>
             <ToggleSwitch locale={locale} label={editor.enabled} checked={questionsEnabled} disabled={loading || saving || questionPolicyLocked} onChange={questionGenerationEnabled => { setAssignment(current => ({ ...current, settings: { ...current.settings, questionGenerationEnabled,
-              ...(!questionGenerationEnabled && current.settings.grading ? { grading: { ...objectRecord(current.settings.grading), codeWeightPercent: 100, questionsWeightPercent: 0, questionWarning: { ...objectRecord(objectRecord(current.settings.grading).questionWarning), enabled: false } } } : {}) } })); }} />
+              ...(!questionGenerationEnabled && current.settings.grading ? { grading: { ...objectRecord(current.settings.grading), codeWeightPercent: 100 - gradingPolicy.testWeightPercent, questionsWeightPercent: 0, questionWarning: { ...objectRecord(objectRecord(current.settings.grading).questionWarning), enabled: false } } } : {}) } })); }} />
 
             <div className="stack" hidden={!questionsEnabled}>
               <div className="settings-grid">

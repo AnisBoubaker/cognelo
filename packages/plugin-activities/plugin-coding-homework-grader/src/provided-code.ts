@@ -1,3 +1,4 @@
+import { homeworkSourceLanguage } from "./source-language";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { AppError } from "@cognelo/core";
@@ -13,16 +14,19 @@ const baselineSchema = z.object({ version: z.literal(1), sourceVersion: hash,
 export type ProvidedCodeBaseline = z.infer<typeof baselineSchema>;
 const cache = new Map<string, Promise<ProvidedCodeBaseline>>();
 export function cSourceFingerprint(code: string) { return createHash("sha256").update(JSON.stringify(tokenizeCSourceIdentity(code))).digest("hex"); }
+export function homeworkSourceFingerprint(code: string, language?: string | null) {
+  return language === "python" ? createHash("sha256").update("python\0" + code.replace(/\r\n/g, "\n").trimEnd()).digest("hex") : cSourceFingerprint(code);
+}
 export function readProvidedCodeBaseline(value: unknown): ProvidedCodeBaseline | null {
   if (value === undefined || value === null) return null;
   const parsed = baselineSchema.safeParse(value);
   if (!parsed.success) throw new AppError(409, "HOMEWORK_PROVIDED_BASELINE_INVALID", "The saved provided-code comparison is invalid. Ask your teacher to review this submission.");
   return parsed.data;
 }
-export function selectLearnerFunctions<T extends { functionName: string; functionCode: string }>(functions: T[], baseline: ProvidedCodeBaseline) {
+export function selectLearnerFunctions<T extends { functionName: string; functionCode: string; languageKey?: string; file?: { languageKey: string | null } }>(functions: T[], baseline: ProvidedCodeBaseline) {
   const fingerprints = new Set(baseline.functions.map(fn => fn.hash));
   const eligible: T[] = [], excluded: T[] = [];
-  for (const fn of functions) (fingerprints.has(cSourceFingerprint(fn.functionCode)) ? excluded : eligible).push(fn);
+  for (const fn of functions) (fingerprints.has(homeworkSourceFingerprint(fn.functionCode, fn.languageKey ?? fn.file?.languageKey)) ? excluded : eligible).push(fn);
   return { eligible, excluded };
 }
 function functionMention(question: string, name: string) {
@@ -47,11 +51,11 @@ export function unchangedProvidedFunctionNames(baseline: ProvidedCodeBaseline, e
 }
 export async function baselineFromSources(sources: CodingHomeworkSourceFile[], sourceVersion: string): Promise<ProvidedCodeBaseline> {
   const parsed = await parseCodingHomeworkSourceFiles(sources);
-  if (parsed.diagnostics.some(issue => ["SOURCE_ANALYSIS_LIMIT", "FUNCTION_ANALYSIS_LIMIT"].includes(issue.code))) throw new AppError(413, "HOMEWORK_PROVIDED_SOURCE_LIMIT", "Provided C source exceeds the supported comparison limits. Reduce the provided source before opening submissions.");
-  return { version: 1, sourceVersion, files: [...new Set(sources.map(file => cSourceFingerprint(file.content)))],
-    functions: [...new Map(parsed.functions.map(fn => { const hash = cSourceFingerprint(fn.functionCode); return [hash, { name: fn.functionName, hash }] as const; })).values()] };
+  if (parsed.diagnostics.some(issue => ["SOURCE_ANALYSIS_LIMIT", "FUNCTION_ANALYSIS_LIMIT"].includes(issue.code))) throw new AppError(413, "HOMEWORK_PROVIDED_SOURCE_LIMIT", "Provided source exceeds the supported comparison limits. Reduce the provided source before opening submissions.");
+  return { version: 1, sourceVersion, files: [...new Set(sources.map(file => homeworkSourceFingerprint(file.content, file.languageKey)))],
+    functions: [...new Map(parsed.functions.map(fn => { const hash = homeworkSourceFingerprint(fn.functionCode, fn.languageKey); return [hash, { name: fn.functionName, hash }] as const; })).values()] };
 }
-function sourcePath(path: string) { return /\.(c|h)$/i.test(path) && !path.split(/[\\/]/).some(part => part === "__MACOSX" || part.startsWith("._")); }
+function sourcePath(path: string) { return !!homeworkSourceLanguage(path) && !path.split(/[\\/]/).some(part => part === "__MACOSX" || part.startsWith("._")); }
 function decodeSource(bytes: Buffer, path: string) {
   const encoding = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le" : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8";
   let text: string;
@@ -72,8 +76,8 @@ export async function snapshotProvidedCode(activityId: string, database: Pick<Pr
     let totalCharacters = 0, totalBytes = 0n;
     const add = (path: string, bytes: Buffer) => {
       const content = decodeSource(bytes, path); totalCharacters += content.length;
-      if (totalCharacters > 2_000_000 || sources.length >= 1000) throw new AppError(413, "HOMEWORK_PROVIDED_SOURCE_LIMIT", "Provided C source exceeds the supported comparison limits.");
-      sources.push({ path, content, languageKey: "c" });
+      if (totalCharacters > 2_000_000 || sources.length >= 1000) throw new AppError(413, "HOMEWORK_PROVIDED_SOURCE_LIMIT", "Provided source exceeds the supported comparison limits.");
+      sources.push({ path, content, languageKey: homeworkSourceLanguage(path)! });
     };
     for (const attachment of attachments) {
       const zip = /\.zip$/i.test(attachment.originalName) || ["application/zip", "application/x-zip-compressed"].includes(attachment.mimeType ?? "");
