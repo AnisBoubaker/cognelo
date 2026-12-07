@@ -46,7 +46,7 @@ for (const language of ["c", "python"] as const) {
       await page.getByRole("tab", { name: "Grading", exact: true }).click();
       await page.getByRole("tab", { name: "Tests", exact: true }).click();
       const picker = page.getByRole("combobox", { name: "Required function", exact: true });
-      await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
+      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
       await expect(picker.getByRole("option", { name: /starter/ })).toHaveCount(0);
       await page.getByRole("searchbox", { name: "Find a function" }).fill("target");
       await expect(picker.getByRole("option")).toHaveCount(1);
@@ -72,7 +72,7 @@ for (const language of ["c", "python"] as const) {
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(newCase).toHaveCount(0);
       await expect(addButton).toBeFocused();
-      await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
+      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
 
       await addButton.click();
       await newCase.getByLabel("Test name").fill("Manual test");
@@ -96,7 +96,7 @@ for (const language of ["c", "python"] as const) {
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
       await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
       await manual.getByRole("button", { name: "Remove test" }).click();
-      await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
+      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
 
       const generate = page.getByRole("button", { name: "Generate tests with AI" });
       const settings = page.getByRole("dialog", { name: "Generate tests with AI" });
@@ -143,8 +143,9 @@ for (const language of ["c", "python"] as const) {
       await editor.getByRole("button", { name: "Close", exact: true }).click();
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(editor).toHaveCount(0);
-      await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
+      await expect(picker.getByRole("option", { name: "target · 2 tests · Weight 1", exact: true })).toHaveCount(1);
       await page.getByLabel("Function weight").fill("3");
+      await expect(picker.locator("option:checked")).toHaveText("target · 2 tests · Weight 3");
       const row = (title: string) => page.locator(".hw-test-list li").filter({ has: page.getByRole("button", { name: new RegExp("^" + title) }) });
       await expect(row("Negative input").locator(".hw-test-status")).toHaveText("Passed");
       if (language === "python") {
@@ -180,7 +181,7 @@ for (const language of ["c", "python"] as const) {
       await expect(page.locator(".hw-test-diagnostic pre").first()).toHaveText("10");
       await expected.fill(language === "c" ? "0" : "^1[0-9]\\s*$");
       await editor.getByRole("button", { name: "Apply changes" }).click();
-      await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
+      await expect(picker.getByRole("option", { name: "target · 2 tests · Weight 3", exact: true })).toHaveCount(1);
       await expect(page.getByRole("button", { name: /^Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
       await expect(page.locator(".hw-test-list").getByText("Passed", { exact: true })).toHaveCount(2, { timeout: 30000 });

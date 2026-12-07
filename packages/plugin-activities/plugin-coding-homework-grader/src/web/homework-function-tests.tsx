@@ -14,6 +14,7 @@ const labels = {
     targetLabel: "Required function",
     empty: "Select required functions from the teacher solution to add tests.",
     weight: "Function weight",
+    optionWeight: "Weight",
     add: "Add test",
     generate: "Generate tests with AI",
     validate: "Check with teacher solution",
@@ -33,6 +34,7 @@ const labels = {
     targetLabel: "Fonction obligatoire",
     empty: "Sélectionnez des fonctions obligatoires dans la solution enseignante pour ajouter des tests.",
     weight: "Poids de la fonction",
+    optionWeight: "Poids",
     add: "Ajouter un test",
     generate: "Générer des tests avec l’IA",
     validate: "Vérifier avec la solution enseignante",
@@ -52,6 +54,7 @@ const labels = {
     targetLabel: "必需函数",
     empty: "请先在教师解答中选择必需函数。",
     weight: "函数权重",
+    optionWeight: "权重",
     add: "添加测试",
     generate: "用 AI 生成测试",
     validate: "检查教师解答",
@@ -71,6 +74,7 @@ const labels = {
     targetLabel: "الدالة المطلوبة",
     empty: "اختر الدوال المطلوبة من حل المدرّس لإضافة الاختبارات.",
     weight: "وزن الدالة",
+    optionWeight: "الوزن",
     add: "إضافة اختبار",
     generate: "توليد اختبارات بالذكاء الاصطناعي",
     validate: "التحقق بحل المدرّس",
@@ -141,7 +145,9 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const target = matches.find(t => key(t) === selected) ?? matches[0];
   const paths = [...new Set(matches.map(item => item.filePath))];
   const countLabel = (n: number) => n + " " + (n === 1 ? t.test : t.tests);
-  const suite = target && (suites.find(s => key(s) === key(target)) ?? { ...target, weight: 1, cases: [] });
+  const suitesByFunction = new Map(suites.map(suite => [key(suite), suite]));
+  const suiteFor = (item: Target): HomeworkFunctionSuite => suitesByFunction.get(key(item)) ?? { ...item, weight: 1, cases: [] };
+  const suite = target && suiteFor(target);
   function lastCheck(test?: HomeworkFunctionCase) {
     const check = test?.referenceCheck;
     return check && check.revision === catalog?.revision ? check : undefined;
@@ -249,7 +255,10 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         {targets.length > 8 && <label className="field"><span>{t.search}</span><input type="search" value={filter} onChange={e => { setFilter(e.target.value); setEditor(null); }} /></label>}
         <label className="field"><span>{targetLabel}</span><select aria-label={targetLabel} value={target ? key(target) : ""} onChange={e => { setSelected(e.target.value); setEditor(null); }}>
           {!matches.length && <option value="">{t.noMatches}</option>}
-          {paths.map(path => <optgroup key={path} label={path}>{matches.filter(item => item.filePath === path).map(item => <option key={key(item)} value={key(item)}>{item.name} · {countLabel(suites.find(s => key(s) === key(item))?.cases.length ?? 0)}</option>)}</optgroup>)}
+          {paths.map(path => <optgroup key={path} label={path}>{matches.filter(item => item.filePath === path).map(item => {
+            const option = suiteFor(item);
+            return <option key={key(item)} value={key(item)}>{item.name} · {countLabel(option.cases.length)} · {labels[locale].optionWeight} {option.weight}</option>;
+          })}</optgroup>)}
         </select></label>
         {suite && suite.cases.length > 0 && <label className="field hw-test-weight"><span>{weight}</span><input type="number" min={1} max={100} disabled={disabled} value={suite.weight} onChange={e => write({ ...suite, weight: Number(e.target.value) })} /></label>}
       </div>
