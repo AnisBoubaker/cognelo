@@ -82,6 +82,20 @@ test("programming authoring sections retain drafts and controls across desktop a
     await expect(page.getByLabel("Criterion title", { exact: true })).toHaveCount(4);
     await page.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(page.getByLabel("Criterion title", { exact: true })).toHaveCount(3);
+    await page.evaluate(() => localStorage.setItem("cognelo-locale", "fr"));
+    await page.reload();
+    await page.getByRole("tab", { name: "Évaluation", exact: true }).click();
+    await page.getByRole("tab", { name: "Général", exact: true }).click();
+    const compositionTitle = page.getByRole("heading", { name: "Composition de la note", exact: true });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1050 });
+      const titleSize = await compositionTitle.evaluate(element => ({
+        height: element.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight)
+      }));
+      expect(titleSize.height).toBeLessThanOrEqual(titleSize.lineHeight + 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    }
   } finally {
     await api.dispose();
     await removeActivitySuite(data);

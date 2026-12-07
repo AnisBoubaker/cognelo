@@ -7608,6 +7608,9 @@ button.coding-authoring-blank-remove [data-action-icon] {
   border-radius: 9px 9px 0 0;
   background: var(--authoring-tint);
 }
+.coding-authoring-card-heading {
+  flex: 1 1 auto;
+}
 .coding-authoring-card-heading h3 {
   font-size: 1rem;
   line-height: 1.35;

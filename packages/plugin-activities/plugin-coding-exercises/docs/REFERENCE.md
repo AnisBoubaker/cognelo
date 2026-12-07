@@ -162,7 +162,7 @@ The programming-exercise editor uses bordered sections with tinted headers, sema
 - **Grading → General** groups test/rubric switches and percentages under Grade composition, with a live contribution recap. Learner test runs groups the allowance and CPU budget. Automatic feedback has its own section.
 - **Grading → Rubric** keeps generation and Add criterion in the section header. Each criterion groups its title and weight above its description. The section shows the current total criterion weight.
 
-Sections stack on narrow screens. The same mounted editors, generation handlers, validation and shared public/private Save/Cancel boundary serve course and bank exercises. Switching tabs never persists or discards a draft by itself.
+Sections stack on narrow screens. Heading containers expand into available header space before wrapping. The same mounted editors, generation handlers, validation and shared public/private Save/Cancel boundary serve course and bank exercises. Switching tabs never persists or discards a draft by itself.
 
 ### Managing test cases
 
