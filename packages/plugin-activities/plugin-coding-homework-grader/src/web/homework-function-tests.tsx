@@ -1,5 +1,6 @@
 "use client";
 import { createPortal } from "react-dom";
+import { HomeworkFunctionPicker } from "./homework-function-picker";
 import { HomeworkTestDialog } from "./homework-test-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionIcon, AuthoringSection, CodeEditor, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
@@ -15,6 +16,8 @@ const labels = {
     empty: "Select required functions from the teacher solution to add tests.",
     weight: "Function weight",
     optionWeight: "Weight",
+    functionName: "Function",
+    testCount: "Tests",
     add: "Add test",
     generate: "Generate tests with AI",
     validate: "Check with teacher solution",
@@ -35,6 +38,8 @@ const labels = {
     empty: "Sélectionnez des fonctions obligatoires dans la solution enseignante pour ajouter des tests.",
     weight: "Poids de la fonction",
     optionWeight: "Poids",
+    functionName: "Fonction",
+    testCount: "Tests",
     add: "Ajouter un test",
     generate: "Générer des tests avec l’IA",
     validate: "Vérifier avec la solution enseignante",
@@ -55,6 +60,8 @@ const labels = {
     empty: "请先在教师解答中选择必需函数。",
     weight: "函数权重",
     optionWeight: "权重",
+    functionName: "函数",
+    testCount: "测试",
     add: "添加测试",
     generate: "用 AI 生成测试",
     validate: "检查教师解答",
@@ -75,6 +82,8 @@ const labels = {
     empty: "اختر الدوال المطلوبة من حل المدرّس لإضافة الاختبارات.",
     weight: "وزن الدالة",
     optionWeight: "الوزن",
+    functionName: "الدالة",
+    testCount: "الاختبارات",
     add: "إضافة اختبار",
     generate: "توليد اختبارات بالذكاء الاصطناعي",
     validate: "التحقق بحل المدرّس",
@@ -127,7 +136,6 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const { error: notifyError, warning: notifyWarning } = useNotifications();
   const [catalog, setCatalog] = useState<(TeacherSolutionSelection & { revision: string }) | null>(null);
   const t = testCopy[locale], dialog = dialogCopy[locale], id = useId();
-  const [filter, setFilter] = useState("");
   const [editor, setEditor] = useState<CaseEditor | null>(null);
   const [generation, setGeneration] = useState<{ min: string; max: string; directives: string } | null>(null);
   const [selected, setSelected] = useState(""), [busy, setBusy] = useState("");
@@ -141,13 +149,14 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const available = (catalog?.functions ?? []).filter(fn => !isProvided(exclusions, fn.sourcePath, fn.functionName) && required.some(r => r.required !== false && r.name === fn.functionName && (!r.filePath || r.filePath === fn.sourcePath)))
     .map(fn => ({ filePath: fn.sourcePath, name: fn.functionName }));
   const targets = [...available, ...suites.filter(s => !isProvided(exclusions, s.filePath, s.name) && !available.some(t => key(t) === key(s)))];
-  const matches = targets.filter(item => key(item).toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
-  const target = matches.find(t => key(t) === selected) ?? matches[0];
-  const paths = [...new Set(matches.map(item => item.filePath))];
   const countLabel = (n: number) => n + " " + (n === 1 ? t.test : t.tests);
   const suitesByFunction = new Map(suites.map(suite => [key(suite), suite]));
-  const suiteFor = (item: Target): HomeworkFunctionSuite => suitesByFunction.get(key(item)) ?? { ...item, weight: 1, cases: [] };
-  const suite = target && suiteFor(target);
+  const choices = targets.map(item => {
+    const suite = suitesByFunction.get(key(item));
+    return { ...item, id: key(item), count: suite?.cases.length ?? 0, weight: suite?.weight ?? 1 };
+  });
+  const target = choices.find(item => item.id === selected) ?? choices[0];
+  const suite = target && (suitesByFunction.get(target.id) ?? { filePath: target.filePath, name: target.name, weight: target.weight, cases: [] });
   function lastCheck(test?: HomeworkFunctionCase) {
     const check = test?.referenceCheck;
     return check && check.revision === catalog?.revision ? check : undefined;
@@ -252,14 +261,9 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   return <AuthoringSection title={title} icon="review" tone="violet">
     {!targets.length ? <p>{empty}</p> : <>
       <div className="hw-test-picker">
-        {targets.length > 8 && <label className="field"><span>{t.search}</span><input type="search" value={filter} onChange={e => { setFilter(e.target.value); setEditor(null); }} /></label>}
-        <label className="field"><span>{targetLabel}</span><select aria-label={targetLabel} value={target ? key(target) : ""} onChange={e => { setSelected(e.target.value); setEditor(null); }}>
-          {!matches.length && <option value="">{t.noMatches}</option>}
-          {paths.map(path => <optgroup key={path} label={path}>{matches.filter(item => item.filePath === path).map(item => {
-            const option = suiteFor(item);
-            return <option key={key(item)} value={key(item)}>{item.name} · {countLabel(option.cases.length)} · {labels[locale].optionWeight} {option.weight}</option>;
-          })}</optgroup>)}
-        </select></label>
+        <HomeworkFunctionPicker choices={choices} current={target} onSelect={setSelected}
+          copy={{ label: targetLabel, search: t.search, empty: t.noMatches, name: labels[locale].functionName,
+            tests: labels[locale].testCount, weight: labels[locale].optionWeight }} />
         {suite && suite.cases.length > 0 && <label className="field hw-test-weight"><span>{weight}</span><input type="number" min={1} max={100} disabled={disabled} value={suite.weight} onChange={e => write({ ...suite, weight: Number(e.target.value) })} /></label>}
       </div>
       {target && suite && <>

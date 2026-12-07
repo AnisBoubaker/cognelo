@@ -21,16 +21,17 @@ for (const language of ["c", "python"] as const) {
       const apiBase = course + "/activities/" + id + "/coding-homework-grader";
       const path = language === "c" ? "src/exercise.c" : "src/exercise.py";
       const helper = language === "c" ? "src/helper.c" : "src/helper.py";
-      const extras = Array.from({ length: 8 }, (_, i) => "exercise_" + i);
+      const extraPath = language === "c" ? "src/labyrinth.c" : "src/labyrinth.py";
+      const extras = ["lab_afficher_grille", "lab_calculer_deplacements_possibles", "lab_choisir_deplacement", "lab_est_cases_adjacentes", "lab_est_une_sortie", "lab_resoudre_profondeur", "pile_empiler", "pile_depiler"];
       const extraSource = extras.map(name => language === "c" ? `int ${name}(void){return 0;}` : `def ${name}(): return 0`).join("\n");
-      const ref = (language === "c" ? "int step(void); int starter(void){return 9;} int dep(int x){return x+step();} int target(int x){return dep(x)*2;}" : "from .helper import step\ndef starter(): return 9\ndef dep(x):\n    return x + step()\n\ndef target(x):\n    return dep(x) * 2\n") + "\n" + extraSource;
+      const ref = (language === "c" ? "int step(void); int starter(void){return 9;} int dep(int x){return x+step();} int target(int x){return dep(x)*2;}" : "from .helper import step\ndef starter(): return 9\ndef dep(x):\n    return x + step()\n\ndef target(x):\n    return dep(x) * 2\n");
       const submitted = ref.replace(/x\s*\+\s*step\(\)/, "0");
-      const archive = (text: string, dependency: number) => Buffer.from(zipSync({ [path]: strToU8(text),
+      const archive = (text: string, dependency: number) => Buffer.from(zipSync({ [path]: strToU8(text), [extraPath]: strToU8(extraSource),
         [helper]: strToU8(language === "c" ? `int step(void){return ${dependency};}` : `def step(): return ${dependency}`) })).toString("base64");
       const code = language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
       await responseJson(await api.put(apiBase + "/teacher-solution", { data: { fileName: "solution.zip", base64: archive(ref, 1) } }));
       const current = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(apiBase + "/authoring"));
-      const requirements = { languageKey: language, allowedExtensions: [language === "c" ? ".c" : ".py"], requiredFunctions: [{ name: "target", filePath: path }, { name: "dep", filePath: path }, { name: "starter", filePath: path }, ...extras.map(name => ({ name, filePath: path }))] };
+      const requirements = { languageKey: language, allowedExtensions: [language === "c" ? ".c" : ".py"], requiredFunctions: [{ name: "target", filePath: path }, { name: "dep", filePath: path }, { name: "starter", filePath: path }, ...extras.map(name => ({ name, filePath: extraPath }))] };
       const grading = { ...defaultHomeworkGrading(false), enabled: true, assessQuestions: false, codeWeightPercent: 10, testWeightPercent: 90,
         functionTests: [{ name: "starter", filePath: path, weight: 20, cases: [{ title: "Dormant provided test", code: "invalid case", stdin: "", expectedOutput: "unused" }] }, { name: "dep", filePath: path, weight: 1, cases: [{ title: "Dependency", code: code.replace("target", "dep"), stdin: "", expectedOutput: "5" }] }] };
       await responseJson(await api.put(apiBase + "/authoring", { data: { assignment: { ...current.assignment, languageKey: language, settings: { questionGenerationEnabled: false, grading } }, requirements } }));
@@ -45,13 +46,31 @@ for (const language of ["c", "python"] as const) {
       await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).requirements.requirements.providedFiles).toEqual([helper]);
       await page.getByRole("tab", { name: "Grading", exact: true }).click();
       await page.getByRole("tab", { name: "Tests", exact: true }).click();
-      const picker = page.getByRole("combobox", { name: "Required function", exact: true });
-      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
-      await expect(picker.getByRole("option", { name: /starter/ })).toHaveCount(0);
-      await page.getByRole("searchbox", { name: "Find a function" }).fill("target");
-      await expect(picker.getByRole("option")).toHaveCount(1);
-      await page.getByRole("searchbox", { name: "Find a function" }).fill("");
-      await picker.selectOption(path + ":target");
+      const picker = page.getByRole("button", { name: /^Required function / });
+      const chooser = page.getByRole("dialog", { name: "Required function", exact: true });
+      const option = (count: number, weight: number) => chooser.getByRole("option", { name: `target, Tests ${count}, Weight ${weight}`, exact: true });
+      async function inspectTarget(count: number, weight: number) {
+        await picker.click();
+        await expect(option(count, weight)).toHaveAttribute("aria-selected", "true");
+        await page.keyboard.press("Escape");
+        await expect(picker).toBeFocused();
+      }
+      await picker.click();
+      await expect(option(0, 1)).toBeVisible();
+      await expect(chooser.getByRole("option", { name: /starter/ })).toHaveCount(0);
+      await chooser.screenshot({ path: test.info().outputPath("function-picker.png") });
+      const filter = chooser.getByRole("searchbox", { name: "Find a function" });
+      await filter.fill("nonexistent function");
+      await expect(chooser.getByRole("status")).toHaveText("No matching functions");
+      await filter.fill("labyrinth");
+      await expect(chooser.getByRole("option")).toHaveCount(extras.length);
+      await filter.fill("target");
+      await expect(chooser.getByRole("option")).toHaveCount(1);
+      await filter.press("ArrowDown");
+      await expect(option(0, 1)).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(chooser).toBeHidden();
+      await expect(picker).toContainText("target");
       const addButton = page.getByRole("button", { name: "Add test", exact: true });
       await addButton.click();
       const newCase = page.getByRole("dialog", { name: "Add test" });
@@ -72,7 +91,7 @@ for (const language of ["c", "python"] as const) {
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(newCase).toHaveCount(0);
       await expect(addButton).toBeFocused();
-      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
+      await inspectTarget(0, 1);
 
       await addButton.click();
       await newCase.getByLabel("Test name").fill("Manual test");
@@ -96,7 +115,7 @@ for (const language of ["c", "python"] as const) {
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
       await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
       await manual.getByRole("button", { name: "Remove test" }).click();
-      await expect(picker.getByRole("option", { name: "target · 0 tests · Weight 1", exact: true })).toHaveCount(1);
+      await inspectTarget(0, 1);
 
       const generate = page.getByRole("button", { name: "Generate tests with AI" });
       const settings = page.getByRole("dialog", { name: "Generate tests with AI" });
@@ -143,9 +162,9 @@ for (const language of ["c", "python"] as const) {
       await editor.getByRole("button", { name: "Close", exact: true }).click();
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(editor).toHaveCount(0);
-      await expect(picker.getByRole("option", { name: "target · 2 tests · Weight 1", exact: true })).toHaveCount(1);
+      await inspectTarget(2, 1);
       await page.getByLabel("Function weight").fill("3");
-      await expect(picker.locator("option:checked")).toHaveText("target · 2 tests · Weight 3");
+      await inspectTarget(2, 3);
       const row = (title: string) => page.locator(".hw-test-list li").filter({ has: page.getByRole("button", { name: new RegExp("^" + title) }) });
       await expect(row("Negative input").locator(".hw-test-status")).toHaveText("Passed");
       if (language === "python") {
@@ -155,7 +174,8 @@ for (const language of ["c", "python"] as const) {
         await page.reload();
         await page.getByRole("tab", { name: "Grading", exact: true }).click();
         await page.getByRole("tab", { name: "Tests", exact: true }).click();
-        await picker.selectOption(path + ":target");
+        await picker.click();
+        await option(2, 3).click();
         await expect(row("Depends on reference helper").locator(".hw-test-status")).toHaveText("Failed");
       }
       const singleRequest = page.waitForRequest(req => req.url().endsWith("/validate-function-tests") && req.method() === "POST");
@@ -181,13 +201,19 @@ for (const language of ["c", "python"] as const) {
       await expect(page.locator(".hw-test-diagnostic pre").first()).toHaveText("10");
       await expected.fill(language === "c" ? "0" : "^1[0-9]\\s*$");
       await editor.getByRole("button", { name: "Apply changes" }).click();
-      await expect(picker.getByRole("option", { name: "target · 2 tests · Weight 3", exact: true })).toHaveCount(1);
+      await inspectTarget(2, 3);
       await expect(page.getByRole("button", { name: /^Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
       await expect(page.locator(".hw-test-list").getByText("Passed", { exact: true })).toHaveCount(2, { timeout: 30000 });
       await page.screenshot({ path: test.info().outputPath("function-tests.png"), fullPage: true });
       if (language === "python") {
         await page.setViewportSize({ width: 390, height: 844 });
+        await picker.click();
+        await expect(chooser).toBeInViewport({ ratio: 1 });
+        expect(await chooser.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await chooser.screenshot({ path: test.info().outputPath("function-picker-mobile.png") });
+        await filter.press("Enter");
+        await expect(picker).toContainText("target");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
         await page.getByRole("button", { name: /^Depends on reference helper/ }).click();
         expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
