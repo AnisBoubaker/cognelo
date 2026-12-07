@@ -104,10 +104,10 @@ const labels = {
   }
 };
 const testCopy = {
-  en: { actual: "Actual output", noOutput: "No output", exact: "Exact output", contains_lines: "Contains lines", regex: "Regular expression", mode: "Output matching", ordered: "Match lines in order", regexHelp: "Use an RE2 pattern. Use ^ and $ to match the whole output.", literalHelp: "Enter one literal per line. Extra output is allowed.", pattern: "Output pattern", unchecked: "Not checked", tests: "tests", test: "test", search: "Find a function", none: "No tests yet", noMatches: "No matching functions", status: "Reference check", list: "Test cases", review: "Review failed test" },
-  fr: { actual: "Sortie obtenue", noOutput: "Aucune sortie", exact: "Sortie exacte", contains_lines: "Contient les lignes", regex: "Expression régulière", mode: "Comparaison de la sortie", ordered: "Respecter l’ordre des lignes", regexHelp: "Utilisez un motif RE2. Utilisez ^ et $ pour vérifier toute la sortie.", literalHelp: "Saisissez un texte par ligne. Les sorties supplémentaires sont acceptées.", pattern: "Motif de sortie", unchecked: "Non vérifié", tests: "tests", test: "test", search: "Rechercher une fonction", none: "Aucun test", noMatches: "Aucune fonction correspondante", status: "Vérification", list: "Cas de test", review: "Examiner le test échoué" },
-  zh: { actual: "实际输出", noOutput: "无输出", exact: "精确输出", contains_lines: "包含指定行", regex: "正则表达式", mode: "输出匹配", ordered: "按顺序匹配", regexHelp: "使用 RE2 模式，用 ^ 和 $ 匹配整个输出。", literalHelp: "每行输入一段文字，允许额外输出。", pattern: "输出模式", unchecked: "未检查", tests: "项测试", test: "项测试", search: "查找函数", none: "暂无测试", noMatches: "没有匹配的函数", status: "参考检查", list: "测试用例", review: "查看失败用例" },
-  ar: { actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
+  en: { up: "Move test up", down: "Move test down", actual: "Actual output", noOutput: "No output", exact: "Exact output", contains_lines: "Contains lines", regex: "Regular expression", mode: "Output matching", ordered: "Match lines in order", regexHelp: "Use an RE2 pattern. Use ^ and $ to match the whole output.", literalHelp: "Enter one literal per line. Extra output is allowed.", pattern: "Output pattern", unchecked: "Not checked", tests: "tests", test: "test", search: "Find a function", none: "No tests yet", noMatches: "No matching functions", status: "Reference check", list: "Test cases", review: "Review failed test" },
+  fr: { up: "Monter le test", down: "Descendre le test", actual: "Sortie obtenue", noOutput: "Aucune sortie", exact: "Sortie exacte", contains_lines: "Contient les lignes", regex: "Expression régulière", mode: "Comparaison de la sortie", ordered: "Respecter l’ordre des lignes", regexHelp: "Utilisez un motif RE2. Utilisez ^ et $ pour vérifier toute la sortie.", literalHelp: "Saisissez un texte par ligne. Les sorties supplémentaires sont acceptées.", pattern: "Motif de sortie", unchecked: "Non vérifié", tests: "tests", test: "test", search: "Rechercher une fonction", none: "Aucun test", noMatches: "Aucune fonction correspondante", status: "Vérification", list: "Cas de test", review: "Examiner le test échoué" },
+  zh: { up: "上移测试", down: "下移测试", actual: "实际输出", noOutput: "无输出", exact: "精确输出", contains_lines: "包含指定行", regex: "正则表达式", mode: "输出匹配", ordered: "按顺序匹配", regexHelp: "使用 RE2 模式，用 ^ 和 $ 匹配整个输出。", literalHelp: "每行输入一段文字，允许额外输出。", pattern: "输出模式", unchecked: "未检查", tests: "项测试", test: "项测试", search: "查找函数", none: "暂无测试", noMatches: "没有匹配的函数", status: "参考检查", list: "测试用例", review: "查看失败用例" },
+  ar: { up: "نقل الاختبار لأعلى", down: "نقل الاختبار لأسفل", actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
 };
 const dialogCopy = {
   en: { discardTitle: "Discard test changes?", discardMessage: "Your edits to this test have not been applied.", keepEditing: "Keep editing", discardChanges: "Discard changes", unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
@@ -187,6 +187,18 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
     else if (suites.some(item => key(item) === key(next))) onChange(suites.map(item => key(item) === key(next) ? next : item));
     else onChange([...suites, next]);
   };
+  function moveTest(index: number, direction: "up" | "down") {
+    if (!suite || disabled || busy) return;
+    const destination = index + (direction === "up" ? -1 : 1);
+    if (destination < 0 || destination >= suite.cases.length) return;
+    const cases = [...suite.cases];
+    [cases[index], cases[destination]] = [cases[destination], cases[index]];
+    write({ ...suite, cases });
+
+    // Keep keyboard focus on the moved case, including when it reaches either end.
+    const nextArrow = destination === 0 ? "down" : destination === cases.length - 1 ? "up" : direction;
+    requestAnimationFrame(() => document.getElementById(`${id}-${nextArrow}-${destination}`)?.focus());
+  }
   function cancelRun() {
     active.current?.abort();
     active.current = null;
@@ -345,7 +357,13 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         <section className="hw-test-panel">
           <header className="hw-test-head"><div><small>{target.filePath}</small><h4 id={id + "-overview"} tabIndex={-1}>{target.name} <span>{countLabel(suite.cases.length)}</span></h4></div>{failed >= 0 && <button type="button" onClick={() => open(failed)}>{t.review}</button>}</header>
           {suite.cases.length > 0 && <div className="hw-test-columns" aria-hidden="true"><span>{testName}</span><span>{t.mode}</span><span>{t.status}</span><span /></div>}
-          {suite.cases.length ? <ul className="hw-test-list" aria-label={t.list}>{suite.cases.map((item, i) => <li key={i}><button className="hw-test-edit" type="button" onClick={() => open(i)}>
+          {suite.cases.length ? <ul className="hw-test-list" aria-label={t.list}>{suite.cases.map((item, i) => <li key={i}>
+            <div className="hw-test-moves">{(["up", "down"] as const).map(direction =>
+              <button key={direction} type="button" id={`${id}-${direction}-${i}`} title={t[direction]} aria-label={t[direction] + " · " + item.title}
+                disabled={disabled || Boolean(busy) || (direction === "up" ? i === 0 : i === suite.cases.length - 1)}
+                onClick={() => moveTest(i, direction)}><ActionIcon name={direction} size={14} /></button>
+            )}</div>
+            <button className="hw-test-edit" type="button" onClick={() => open(i)}>
             <strong>{item.title || testName + " " + (i + 1)}</strong><small>{t[item.outputMatchMode ?? "exact"]}</small>{status(item)}<ActionIcon name="edit" size={15} />
           </button><button type="button" className="hw-test-run" aria-label={dialog.run + " · " + item.title} title={dialog.run}
             disabled={disabled || !request} onClick={() => void run({ kind: "row", index: i })}><ActionIcon name="run" /><span>{dialog.run}</span></button></li>)}</ul> : <p className="hw-test-empty">{t.none}</p>}

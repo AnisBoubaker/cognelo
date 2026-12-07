@@ -168,16 +168,23 @@ for (const language of ["c", "python"] as const) {
       await page.getByLabel("Function weight").fill("3");
       await inspectTarget(2, 3);
       const row = (title: string) => page.locator(".hw-test-list li").filter({ has: page.getByRole("button", { name: new RegExp("^" + title) }) });
+      const titles = page.locator(".hw-test-list .hw-test-edit strong");
+      await expect(row("Depends on reference helper").getByRole("button", { name: /^Move test up/ })).toBeDisabled();
+      await expect(row("Negative input").getByRole("button", { name: /^Move test down/ })).toBeDisabled();
+      if (language === "c") await row("Depends on reference helper").getByRole("button", { name: /^Move test down/ }).click();
+      else await row("Negative input").getByRole("button", { name: /^Move test up/ }).press("Enter");
+      await expect(titles).toHaveText(["Negative input", "Depends on reference helper"]);
       await expect(row("Negative input").locator(".hw-test-status")).toHaveText("Passed");
       if (language === "python") {
         // Retain a tried-and-failed AI correction across an ordinary save and reload.
         await page.getByRole("button", { name: "Save", exact: true }).click();
-        await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.find((s: { name: string }) => s.name === "target")?.cases[0].referenceCheck.passed).toBe(false);
+        await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.find((s: { name: string }) => s.name === "target")?.cases.find((item: { title: string }) => item.title === "Depends on reference helper")?.referenceCheck.passed).toBe(false);
         await page.reload();
         await page.getByRole("tab", { name: "Grading", exact: true }).click();
         await page.getByRole("tab", { name: "Tests", exact: true }).click();
         await picker.click();
         await option(2, 3).click();
+        await expect(titles).toHaveText(["Negative input", "Depends on reference helper"]);
         await expect(row("Depends on reference helper").locator(".hw-test-status")).toHaveText("Failed");
       }
       const singleRequest = page.waitForRequest(req => req.url().endsWith("/validate-function-tests") && req.method() === "POST");
