@@ -35,7 +35,9 @@ export async function homeworkModelFixture(data: Pick<ActivitySuiteData, "course
       }
       if (payload.function === "target" && Array.isArray(payload.project)) {
         const code = payload.language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
-        const wrapped = (snippet: string) => payload.language === "c" ? `void test(void) {\n    ${snippet}\n}` : `def test():\n    ${snippet}`;
+        const wrapped = (snippet: string) => payload.language === "c"
+          ? `void check_double_after_increment(void) {\n    ${snippet}\n}`
+          : `def verify_integer_result():\n    ${snippet}`;
         response.writeHead(200, { "Content-Type": "application/json" });
         if (payload.failedCase) {
           const repairedCode = payload.failedCase.title === "Negative input" ? payload.failedCase.code : wrapped(payload.language === "c" ? code : "print(still_missing(4))");
