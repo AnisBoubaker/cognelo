@@ -34,6 +34,13 @@ describe("assignment-grounded homework checks", () => {
     expect(repair).toHaveBeenCalledWith(test, null, expect.objectContaining({ reason: "Inspect ordering" }));
     expect(result.cases[0].conformance?.status).toBe("supported");
   });
+  it("trusts manual and unmarked cases while retaining existing reviewed decisions", () => {
+    const reviewed = { ...test, conformance: { status: "needs_review" as const, reason: "Unsupported order", evidence: [], revision: contract.revision, fingerprint: homeworkCaseFingerprint(target, test) } };
+    expect(currentCaseReview(target, { ...reviewed, origin: "manual" }, contract.revision)).toBeUndefined();
+    expect(currentCaseReview(target, test, contract.revision)).toBeUndefined();
+    expect(currentCaseReview(target, reviewed, contract.revision)?.status).toBe("needs_review");
+    expect(currentCaseReview(target, { ...test, origin: "ai" }, contract.revision)?.status).toBe("needs_review");
+  });
   it("opens a review again if the assignment or an approved test changes", () => {
     const approved = { ...test, conformance: { status: "teacher_approved" as const, reason: "", evidence: [], revision: contract.revision, fingerprint: homeworkCaseFingerprint(target, test) } };
     expect(currentCaseReview(target, approved, contract.revision)?.status).toBe("teacher_approved");

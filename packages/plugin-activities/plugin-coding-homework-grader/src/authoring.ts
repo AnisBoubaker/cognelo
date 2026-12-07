@@ -279,6 +279,10 @@ async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerCon
   let staleChecks = false;
   for (const suite of policy.functionTests ?? []) {
     for (const test of suite.cases) {
+      if (test.origin === "manual" && test.conformance) {
+        delete test.conformance;
+        staleChecks = true;
+      }
       if (test.referenceCheck && test.referenceCheck.fingerprint !== homeworkCaseFingerprint(suite, test)) {
         delete test.referenceCheck;
         staleChecks = true;

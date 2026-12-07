@@ -79,6 +79,7 @@ for (const language of ["c", "python"] as const) {
       await page.keyboard.press("Enter");
       await expect(chooser).toBeHidden();
       await expect(picker).toContainText("target");
+      const beforeManual = model.requests.length;
       const addButton = page.getByRole("button", { name: "Add test", exact: true });
       await addButton.click();
       const newCase = page.getByRole("dialog", { name: "Add test" });
@@ -103,7 +104,8 @@ for (const language of ["c", "python"] as const) {
 
       await addButton.click();
       await newCase.getByLabel("Test name").fill("Manual test");
-      const comment = language === "c" ? "// Check the target" : "# Check the target";
+      await expect(newCase.locator(".hw-test-conformance")).toHaveCount(0);
+      const comment = (language === "c" ? "// " : "# ") + "manual-case-only marker";
       await newCase.getByRole("textbox", { name: "Test code", exact: true }).fill(comment + "\n" + code);
       const highlighted = newCase.locator(".code-editor-overlay");
       await expect(highlighted.locator(".code-renderer-line-number")).toHaveText(["1", "2"]);
@@ -119,9 +121,17 @@ for (const language of ["c", "python"] as const) {
       await expect(newCase.locator(".hw-test-status")).toHaveText("Passed", { timeout: 30000 });
       await newCase.getByRole("button", { name: "Add test", exact: true }).click();
       await inspectTarget(1, 1);
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect.poll(async () => {
+        const stored = (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests;
+        const manual = stored.find((suite: { name: string }) => suite.name === "target")?.cases[0];
+        return manual && [manual.origin, manual.referenceCheck?.passed, Boolean(manual.conformance)];
+      }).toEqual(["manual", true, false]);
       await page.getByRole("button", { name: /^Manual test/ }).click();
       const manual = page.getByRole("dialog", { name: "Edit test case" });
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
+      await expect(manual.locator(".hw-test-conformance")).toHaveCount(0);
+      expect(model.requests).toHaveLength(beforeManual);
       await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
       await manual.getByRole("button", { name: "Remove test" }).click();
       await inspectTarget(0, null);
@@ -158,6 +168,8 @@ for (const language of ["c", "python"] as const) {
       await expect(resultBadge).toBeInViewport({ ratio: 1 });
       expect(await resultBadge.boundingBox()).toEqual(beforeScroll);
       await page.setViewportSize(viewport);
+      expect(model.requests.slice(beforeManual).every(call => !call.userPrompt?.includes("manual-case-only marker"))).toBe(true);
+      const afterGeneration = model.requests.length;
       const repairs = model.requests.filter(item => item.systemPrompt?.includes("Repair the single failed"));
       const extraction = JSON.parse(model.requests.find(call => call.systemPrompt?.startsWith("Extract the student-facing contract"))!.userPrompt!);
       expect(extraction.sources).toEqual(expect.arrayContaining([
@@ -165,6 +177,7 @@ for (const language of ["c", "python"] as const) {
         expect.objectContaining({ source: "Starter: " + publicHeader, text: expect.stringContaining("Accept all integers") })
       ]));
       expect(extraction).not.toHaveProperty("project");
+      expect(model.requests[beforeManual].systemPrompt).toContain("must conform to the teacher’s assignment");
       expect(repairs).toHaveLength(2);
       expect(model.requests.filter(call => call.systemPrompt?.startsWith("Independently audit"))).toHaveLength(4);
       expect(repairs.some(call => JSON.parse(call.userPrompt!).assignmentReview.status === "needs_review" && JSON.parse(call.userPrompt!).diagnostic === null)).toBe(true);
@@ -246,7 +259,10 @@ for (const language of ["c", "python"] as const) {
         await editor.getByRole("button", { name: "Close", exact: true }).click();
       }
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.length).toBe(3);
+      await expect.poll(async () => {
+        const saved = (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests;
+        return saved.find((suite: { name: string }) => suite.name === "target")?.cases.map((c: { origin: string }) => c.origin);
+      }).toEqual(["ai", "ai"]);
       // Saving real cases must succeed even while a contributing rubric is still empty.
       const draftSettings = (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading;
       expect(draftSettings).toMatchObject({ codeWeightPercent: 10, testWeightPercent: 90, code: { criteria: [] } });
@@ -268,6 +284,7 @@ for (const language of ["c", "python"] as const) {
       await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Tests only" } }));
       const grade = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
       expect(grade.rawScore).toBe(75);
+      expect(model.requests).toHaveLength(afterGeneration);
       if (language === "c") {
         // The fixture returns one case with empty directions, fewer than the requested minimum.
         const before = calls().length;
@@ -275,10 +292,12 @@ for (const language of ["c", "python"] as const) {
         expect(invalidCount.status()).toBe(422);
         expect(calls()).toHaveLength(before + 2);
       }
-      const existingReview = await responseJson<{ cases: Array<{ conformance: { status: string; evidence: Array<{ source: string }> } }> }>(
-        await model.api.post(apiBase + "/review-function-tests", { data: { filePath: path, name: "target", prompt: "", cases: [
-          { title: "Legacy saved case", code, stdin: "", expectedOutput: "10" }] } }));
-      expect(existingReview.cases[0].conformance).toMatchObject({ status: "supported", evidence: [{ source: "PDF p. 1" }] });
+      const beforeRetiredRoute = model.requests.length;
+      const retiredRoute = await model.api.post(apiBase + "/review-function-tests", { data: {
+        filePath: path, name: "target", prompt: "", cases: [{ title: "Manual case", origin: "manual", code, stdin: "", expectedOutput: "10" }]
+      } });
+      expect(retiredRoute.status()).toBe(404);
+      expect(model.requests).toHaveLength(beforeRetiredRoute);
       const review = await responseJson<{ review: { feedback: { testResults: { name: string; passed: number }[] } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`));
       expect(review.review.feedback.testResults).toEqual(expect.arrayContaining([expect.objectContaining({ name: "dep", passed: 0 }), expect.objectContaining({ name: "target", passed: 1, total: 1 })]));
       expect(review.review.feedback.testResults.map(item => item.name)).not.toContain("starter");

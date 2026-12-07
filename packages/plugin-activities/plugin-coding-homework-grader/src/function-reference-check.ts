@@ -59,7 +59,7 @@ export async function checkGeneratedCases(cases: HomeworkFunctionCase[],
         } catch { signal.throwIfAborted(); verificationInterrupted = true; }
       }
     }
-    checked.push({ ...test, referenceCheck, ...(conformance ? { conformance } : {}) });
+    checked.push({ ...test, origin: "ai", referenceCheck, ...(conformance ? { conformance } : {}) });
   }
   signal.throwIfAborted();
   return { cases: checked, verificationInterrupted };

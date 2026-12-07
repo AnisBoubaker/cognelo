@@ -11,7 +11,6 @@ describe("coding homework grader plugin manifest", () => {
     expect(codingHomeworkGraderPlugin.activities[0]?.submissionStages?.find(stage => stage.id === "files")?.supportsSafeExamBrowser).toBe(false);
     expect(codingHomeworkGraderServerPlugin.routes?.map((route) => route.path)).toEqual([
       "coding-homework-grader/generate-function-tests",
-      "coding-homework-grader/review-function-tests",
       "coding-homework-grader/approve-function-test",
       "coding-homework-grader/validate-function-tests",
       "coding-homework-grader/rubric-guidance",

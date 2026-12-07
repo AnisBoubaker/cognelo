@@ -321,4 +321,4 @@ The Grading editor supports all eight selections of tests, project rubric and ch
 
 Per-case runs are available in the Homework suite list and case modal. AI batches retain checked and unrepaired cases with private reference diagnostics. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
 
-Homework generation now extracts cited student-facing function requirements, validates harnesses by execution and independent assignment review, and can review existing suites. Flagged cases are excluded; confirmed isolation-only failures use core required review. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
+Homework generation now extracts cited student-facing function requirements, validates harnesses by execution and independent assignment review. AI conformance review is scoped to generation. Teacher-authored cases use Judge0 only. Flagged cases are excluded; confirmed isolation-only failures use core required review. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).

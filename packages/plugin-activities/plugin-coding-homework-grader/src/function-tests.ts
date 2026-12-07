@@ -42,7 +42,7 @@ export const homeworkConformance = z.object({
   revision: digest, fingerprint: digest
 }).strict();
 export type HomeworkConformance = z.infer<typeof homeworkConformance>;
-export const authoredFunctionCaseSchema = functionCaseSchema.safeExtend({ referenceCheck: referenceCheckSchema.optional(), conformance: homeworkConformance.optional() });
+export const authoredFunctionCaseSchema = functionCaseSchema.safeExtend({ origin: z.enum(["manual", "ai"]).optional(), referenceCheck: referenceCheckSchema.optional(), conformance: homeworkConformance.optional() });
 export const functionSuiteSchema = z.object({
   filePath: z.string().min(1).max(500),
   name: z.string().regex(/^[\p{L}_][\p{L}\p{N}_]*$/u).max(160),
@@ -51,4 +51,8 @@ export const functionSuiteSchema = z.object({
 }).strict();
 export type HomeworkFunctionSuite = z.infer<typeof functionSuiteSchema>;
 export type HomeworkFunctionCase = z.infer<typeof authoredFunctionCaseSchema>;
+/** Older records have no origin. Preserve recorded reviews, and trust unmarked cases. */
+export function usesGenerationReview(test: HomeworkFunctionCase) {
+  return test.origin === "ai" || (test.origin === undefined && test.conformance !== undefined);
+}
 export type HomeworkFunctionResult = { filePath: string; name: string; weight: number; passed: number; total: number };
