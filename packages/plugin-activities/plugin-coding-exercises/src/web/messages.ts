@@ -82,6 +82,7 @@ type MessageKey =
   | "keepCurrentRubric"
   | "replaceCurrentRubric"
   | "generateTests"
+  | "testGenerationUnavailable"
   | "generatingTests"
   | "generatedTests"
   | "generatedTestsPartial"
@@ -139,6 +140,8 @@ type MessageKey =
   | "aiFeedbackStrengths"
   | "aiFeedbackImprovements"
   | "aiFeedbackGenerationFailed"
+  | "numberedHiddenTest" | "numberedSampleTest" | "testDisabled" | "notChecked" | "backToTests" | "lastCheck" | "testCodeAndId" | "codePresent"
+  | "removeTest" | "hiddenGradingTests" | "sampleTestPurpose" | "hiddenTestPurpose" | "emptyHiddenTests" | "emptySampleTests" | "reviewFailedTest" | "failedTestCount"
   | "visibleSampleTests"
   | "addSampleTest"
   | "remove"
@@ -343,6 +346,7 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     keepCurrentRubric: "Keep current rubric",
     replaceCurrentRubric: "Replace rubric",
     generateTests: "Generate test cases automatically",
+    testGenerationUnavailable: "Enable and select a question-authoring AI connection in Settings → AI agents to generate test cases.",
     generatingTests: "Generating test cases...",
     generatedTests: "Test cases generated.",
     variationQualityFailed: "The AI could not create a sufficiently different, consistent exercise after three attempts. Try again with a suggested change to the problem or reasoning.",
@@ -403,6 +407,22 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     aiFeedbackStrengths: "Strengths",
     aiFeedbackImprovements: "Improvements",
     aiFeedbackGenerationFailed: "The submission was recorded, but feedback could not be generated.",
+    numberedHiddenTest: "Hidden test {number}",
+    numberedSampleTest: "Sample test {number}",
+    testDisabled: "Disabled",
+    notChecked: "Unchecked",
+    backToTests: "Back to test cases",
+    lastCheck: "Last validation",
+    testCodeAndId: "Test code and stable ID",
+    codePresent: "Code included",
+    removeTest: "Remove test",
+    hiddenGradingTests: "Hidden grading tests",
+    sampleTestPurpose: "Examples for student practice",
+    hiddenTestPurpose: "Private cases used to grade submissions",
+    emptyHiddenTests: "No hidden tests yet.",
+    emptySampleTests: "No sample tests yet.",
+    reviewFailedTest: "Review failed test",
+    failedTestCount: "Failed tests: {count}",
     visibleSampleTests: "Visible sample tests",
     addSampleTest: "Add sample test",
     remove: "Remove",
@@ -604,6 +624,7 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     keepCurrentRubric: "Conserver la grille actuelle",
     replaceCurrentRubric: "Remplacer la grille",
     generateTests: "Generer les cas de test automatiquement",
+    testGenerationUnavailable: "Activez et sélectionnez une connexion IA pour la création de questions dans Configuration → Agents IA pour générer les cas de test.",
     generatingTests: "Generation des cas de test...",
     generatedTests: "Cas de test generes.",
     variationQualityFailed: "L’IA n’a pas pu créer un exercice suffisamment différent et cohérent après trois tentatives. Réessayez en suggérant un changement au problème ou au raisonnement.",
@@ -664,6 +685,22 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     aiFeedbackStrengths: "Points forts",
     aiFeedbackImprovements: "Améliorations",
     aiFeedbackGenerationFailed: "La soumission a été enregistrée, mais la rétroaction n’a pas pu être générée.",
+    numberedHiddenTest: "Test caché {number}",
+    numberedSampleTest: "Test d’exemple {number}",
+    testDisabled: "Désactivé",
+    notChecked: "Non vérifié",
+    backToTests: "Retour aux cas de test",
+    lastCheck: "Dernière validation",
+    testCodeAndId: "Code de test et identifiant stable",
+    codePresent: "Code présent",
+    removeTest: "Retirer le test",
+    hiddenGradingTests: "Tests cachés d’évaluation",
+    sampleTestPurpose: "Exemples pour les essais des étudiants",
+    hiddenTestPurpose: "Cas privés utilisés pour noter les remises",
+    emptyHiddenTests: "Aucun test caché.",
+    emptySampleTests: "Aucun test d’exemple.",
+    reviewFailedTest: "Examiner le test en échec",
+    failedTestCount: "Tests en échec : {count}",
     visibleSampleTests: "Tests d'exemple visibles",
     addSampleTest: "Ajouter un test d'exemple",
     remove: "Supprimer",
@@ -865,6 +902,7 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     keepCurrentRubric: "保留当前量规",
     replaceCurrentRubric: "替换量规",
     generateTests: "自动生成测试用例",
+    testGenerationUnavailable: "请在设置 → AI 代理中启用并选择出题 AI 连接，以生成测试用例。",
     generatingTests: "正在生成测试用例...",
     generatedTests: "测试用例已生成。",
     variationQualityFailed: "经过三次尝试，AI 仍未能创建具有实质差异且内容一致的练习。请建议对问题或解题思路进行修改后重试。",
@@ -925,6 +963,22 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     aiFeedbackStrengths: "优点",
     aiFeedbackImprovements: "改进建议",
     aiFeedbackGenerationFailed: "提交已记录，但无法生成反馈。",
+    numberedHiddenTest: "隐藏测试 {number}",
+    numberedSampleTest: "示例测试 {number}",
+    testDisabled: "已禁用",
+    notChecked: "未验证",
+    backToTests: "返回测试用例",
+    lastCheck: "上次验证",
+    testCodeAndId: "测试代码和固定标识符",
+    codePresent: "已有代码",
+    removeTest: "移除测试",
+    hiddenGradingTests: "隐藏评分测试",
+    sampleTestPurpose: "供学生练习的示例",
+    hiddenTestPurpose: "用于为提交评分的私有用例",
+    emptyHiddenTests: "尚无隐藏测试。",
+    emptySampleTests: "尚无示例测试。",
+    reviewFailedTest: "查看失败的测试",
+    failedTestCount: "失败的测试：{count}",
     visibleSampleTests: "可见示例测试",
     addSampleTest: "添加示例测试",
     remove: "删除",

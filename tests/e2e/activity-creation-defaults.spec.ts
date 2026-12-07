@@ -59,7 +59,8 @@ for (const type of types) {
       expect(privateData.referenceSolution).toBeNull();
       await page.getByRole("tab", { name: "Grading", exact: true }).click();
       await page.getByRole("tab", { name: "Test cases", exact: true }).click();
-      await expect(page.getByRole("button", { name: /^sample-\d+$/ })).toHaveCount(0);
+      await expect(page.getByText("No sample tests yet.", { exact: true })).toBeVisible();
+      await expect(page.getByText("No hidden tests yet.", { exact: true })).toBeVisible();
     }
   });
 }

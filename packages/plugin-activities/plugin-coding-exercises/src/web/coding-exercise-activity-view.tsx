@@ -9,6 +9,7 @@ import { assembleCodingBlankSource, codingBlankAnswer, codingBlankIds, codingBla
 import { CodeBlanksAuthoring } from "./code-blanks-authoring";
 import { CodeBlanksEditor } from "./code-blanks-editor";
 import { HelpLabel, SideNavigation, MonacoModelGroup, MonacoModelScope, useDialogs } from "@cognelo/activity-ui";
+import { CodingTestManager, type TestSelection, type HiddenTest, type ReferenceValidationTestResult } from "./coding-test-manager";
 import { CodingExerciseGradingGeneral } from "./coding-exercise-grading-general";
 
 import { DialogCloseButton, DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
@@ -58,19 +59,6 @@ type ActivityLike = {
     id?: string;
     metadata?: Record<string, unknown>;
   };
-};
-
-type HiddenTest = {
-  id: string;
-  name: string;
-  stdin: string;
-  expectedOutput: string;
-  testCode: string;
-  outputMatchMode: CodingExerciseOutputMatchMode;
-  containsLinesOrderMatters: boolean;
-  isEnabled: boolean;
-  weight: number;
-  orderIndex?: number;
 };
 
 type SampleTest = CodingExerciseConfig["sampleTests"][number];
@@ -124,21 +112,6 @@ type CodingExerciseAiFeedback = {
   deterministicScore?: number;
   aiScore?: number;
   combinedScore?: number;
-};
-
-type ReferenceValidationTestResult = {
-  id: string;
-  name: string;
-  passed: boolean;
-  weight: number;
-  statusId?: number | null;
-  statusLabel?: string | null;
-  stdout?: string | null;
-  stderr?: string | null;
-  compileOutput?: string | null;
-  message?: string | null;
-  timeSeconds?: string | null;
-  memoryKb?: number | null;
 };
 
 type ReferenceValidationGroup = {
@@ -375,8 +348,8 @@ export function CodingExerciseActivityView({
   const [authoringReload, setAuthoringReload] = useState(0);
   const [authoringLoadFailed, setAuthoringLoadFailed] = useState(false);
   const [referenceValidationSummary, setReferenceValidationSummary] = useState<Record<string, unknown> | null>(null);
-  const [expandedSampleTestIds, setExpandedSampleTestIds] = useState<string[]>([]);
-  const [expandedHiddenTestIds, setExpandedHiddenTestIds] = useState<string[]>([]);
+  const [editingTest, setEditingTest] = useState<TestSelection | null>(null);
+  const savedValidationSummary = useRef<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
   const [generatingPrompt, setGeneratingPrompt] = useState(false);
   const [generatingSolution, setGeneratingSolution] = useState(false);
@@ -476,21 +449,6 @@ export function CodingExerciseActivityView({
   const loadLanguagesErrorMessage = t("loadLanguagesError");
 
   useEffect(() => {
-    if (typeof document === "undefined" || document.getElementById("coding-exercise-spinner-style")) {
-      return;
-    }
-
-    const style = document.createElement("style");
-    style.id = "coding-exercise-spinner-style";
-    style.textContent = "@keyframes coding-exercise-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }";
-    document.head.appendChild(style);
-
-    return () => {
-      style.remove();
-    };
-  }, []);
-
-  useEffect(() => {
     const isNewActivity = previousActivityIdRef.current !== activity.id;
     const nextConfig = getCodingExerciseActivityConfig(JSON.parse(activityConfigKey) as Record<string, unknown>);
     const sampleTests = normalizeCodingExerciseSampleTests(nextConfig.sampleTests);
@@ -534,8 +492,8 @@ export function CodingExerciseActivityView({
       setReferenceSolution("");
       setPrivateConfig(parseCodingExercisePrivateConfig({}));
       setReferenceValidationSummary(null);
-      setExpandedSampleTestIds([]);
-      setExpandedHiddenTestIds([]);
+      setEditingTest(null);
+      savedValidationSummary.current = null;
       setRecentRuns([]);
       setPreviousAttempts([]);
       aiGenerationDraftRef.current = null;
@@ -662,7 +620,8 @@ export function CodingExerciseActivityView({
             privateConfig: parseCodingExercisePrivateConfig(result.referenceSolution?.privateConfig ?? {})
           })
         );
-        setReferenceValidationSummary(result.referenceSolution?.validationSummary ?? null);
+        savedValidationSummary.current = result.referenceSolution?.validationSummary ?? null;
+        setReferenceValidationSummary(savedValidationSummary.current);
         setError("");
         setAuthoringLoaded(true);
       })
@@ -722,71 +681,6 @@ export function CodingExerciseActivityView({
     if (result.practiceRuns) setPracticeRuns(result.practiceRuns);
   }
 
-  function updateSampleTest(index: number, field: keyof CodingExerciseConfig["sampleTests"][number], value: string | boolean) {
-    setConfig((current) => {
-      const next = [...normalizeCodingExerciseSampleTests(current.sampleTests)];
-      const item = next[index];
-      if (!item) {
-        return current;
-      }
-      next[index] = { ...item, [field]: value };
-      return { ...current, sampleTests: next };
-    });
-  }
-
-  function addSampleTest() {
-    const nextId = `sample-${normalizeCodingExerciseSampleTests(config.sampleTests).length + 1}`;
-    setConfig((current) => ({
-      ...current,
-      sampleTests: [
-        ...normalizeCodingExerciseSampleTests(current.sampleTests),
-        {
-          id: nextId,
-          input: "",
-          output: "",
-          testCode: "",
-          title: "",
-          outputMatchMode: "exact",
-          containsLinesOrderMatters: false
-        }
-      ]
-    }));
-    setExpandedSampleTestIds((current) => [...current, nextId]);
-  }
-
-  function removeSampleTest(index: number) {
-    setConfig((current) => ({
-      ...current,
-      sampleTests: normalizeCodingExerciseSampleTests(current.sampleTests).filter((_, currentIndex) => currentIndex !== index)
-    }));
-  }
-
-  function updateHiddenTest(index: number, field: keyof HiddenTest, value: string | boolean | number) {
-    setHiddenTests((current) =>
-      current.map((test, currentIndex) => (currentIndex === index ? { ...test, [field]: value } : test))
-    );
-  }
-
-  function addHiddenTest() {
-    const nextId = `hidden-test-${hiddenTests.length + 1}`;
-    setHiddenTests((current) => [
-      ...current,
-      {
-        id: nextId,
-        name: `Hidden test ${current.length + 1}`,
-        stdin: "",
-        expectedOutput: "",
-        testCode: "",
-        outputMatchMode: "exact",
-        containsLinesOrderMatters: false,
-        isEnabled: true,
-        weight: 1,
-        orderIndex: current.length
-      }
-    ]);
-    setExpandedHiddenTestIds((current) => [...current, nextId]);
-  }
-
   function applySampleTest(testId: string) {
     if (testId === personalizedTestId) {
       setSelectedSampleTestId(testId);
@@ -822,10 +716,6 @@ export function CodingExerciseActivityView({
     const { min, max } = getStudentWorkspaceEditorLimits(workspace);
     const nextWidth = event.clientX - bounds.left;
     setWorkspaceEditorWidth(Math.min(max, Math.max(min, nextWidth)));
-  }
-
-  function removeHiddenTest(index: number) {
-    setHiddenTests((current) => current.filter((_, currentIndex) => currentIndex !== index));
   }
 
   function toggleTemplateVisibleLine(lineIndex: number) {
@@ -913,18 +803,6 @@ export function CodingExerciseActivityView({
     setSelectedFileId(codingFiles(config)[0].id);
   }
 
-  function toggleSampleTest(testId: string) {
-    setExpandedSampleTestIds((current) =>
-      current.includes(testId) ? current.filter((value) => value !== testId) : [...current, testId]
-    );
-  }
-
-  function toggleHiddenTest(testId: string) {
-    setExpandedHiddenTestIds((current) =>
-      current.includes(testId) ? current.filter((value) => value !== testId) : [...current, testId]
-    );
-  }
-
   const currentSnapshot = useMemo(
     () =>
       buildCodingExerciseSnapshot({
@@ -940,6 +818,8 @@ export function CodingExerciseActivityView({
   const hasUnsavedChanges = canManage && !codingExerciseSnapshotsEqual(currentSnapshot, savedSnapshot);
 
   const discardChanges = useCallback(() => {
+    setEditingTest(null);
+    setReferenceValidationSummary(savedValidationSummary.current);
     setTitle(savedSnapshot.title);
     setDescription(savedSnapshot.description);
     setConfig(savedSnapshot.config);
@@ -1050,7 +930,8 @@ export function CodingExerciseActivityView({
             privateConfig: parseCodingExercisePrivateConfig(result.referenceSolution?.privateConfig ?? {})
           })
         );
-        setReferenceValidationSummary(result.referenceSolution?.validationSummary ?? null);
+        savedValidationSummary.current = result.referenceSolution?.validationSummary ?? null;
+        setReferenceValidationSummary(savedValidationSummary.current);
       } else {
         setConfig(persistedActivityConfig);
         setSavedSnapshot({ ...currentSnapshot, config: persistedActivityConfig });
@@ -1297,12 +1178,7 @@ export function CodingExerciseActivityView({
       setConfig((current) => ({ ...current, sampleTests: generated.sampleTests }));
       setHiddenTests(generated.hiddenTests);
       setReferenceValidationSummary(generated.validationSummary);
-      setExpandedSampleTestIds((current) => [
-        ...(input.mode === "add" ? current : []), ...generated.addedSampleTests.map((test) => test.id)
-      ]);
-      setExpandedHiddenTestIds((current) => [
-        ...(input.mode === "add" ? current : []), ...generated.addedHiddenTests.map((test) => test.id)
-      ]);
+      setEditingTest(null);
       knowledgeGeneration.applySelections(result.knowledgeConceptSelections);
       if (result.status === "warning" && result.warningMessage) {
         notifications.warning(result.warningMessage);
@@ -2083,249 +1959,33 @@ export function CodingExerciseActivityView({
                 id="coding-exercise-tests-panel"
               >
 
-          {aiGenerationClient ? (
-            <button
-              className="secondary"
-              type="button"
-              disabled={!config.language || generatingTests || config.prompt.trim().length < 10 || !projectReferenceSource.trim()}
-              onClick={requestTestsGeneration}
-            >
-              <ActionIcon name="generate" />
-              {generatingTests ? t("generatingTests") : t("generateTests")}
-            </button>
-          ) : null}
-
-          <section className="stack" style={{ borderTop: "1px solid rgba(13, 27, 71, 0.08)", paddingTop: 20 }}>
-            <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-              <h3>{t("visibleSampleTests")}</h3>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={!config.language || normalizeCodingExerciseSampleTests(config.sampleTests).length >= codingExerciseMaxGeneratedTestCount}
-                onClick={addSampleTest}
-              >
-                <ActionIcon name="add" />
-                {t("addSampleTest")}
-              </button>
-            </div>
-            {normalizeCodingExerciseSampleTests(config.sampleTests).map((test, index) => (
-              <section key={test.id} className="stack" style={{ border: "1px solid rgba(13, 27, 71, 0.08)", borderRadius: 12, padding: 16 }}>
-                <button
-                  type="button"
-                  onClick={() => toggleSampleTest(test.id)}
-                  style={collapsibleHeaderStyle}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span>{expandedSampleTestIds.includes(test.id) ? "▾" : "▸"}</span>
-                    <span>{getSampleTestSummary(test)}</span>
-                  </span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <ValidationBadge result={sampleValidationTests.get(test.id)} locale={pluginLocale} loading={saving} />
-                  </span>
-                </button>
-                {expandedSampleTestIds.includes(test.id) ? (
-                  <>
-                    <div className="row" style={{ justifyContent: "flex-end" }}>
-                      <button type="button" className="button secondary" onClick={() => removeSampleTest(index)}>
-                        <ActionIcon name="remove" />
-                        {t("remove")}
+                <CodingTestManager
+                  locale={pluginLocale}
+                  language={config.language}
+                  samples={visibleSampleTests}
+                  hidden={hiddenTests}
+                  onSamplesChange={sampleTests => setConfig(current => ({ ...current, sampleTests }))}
+                  onHiddenChange={setHiddenTests}
+                  selection={editingTest}
+                  onSelect={setEditingTest}
+                  sampleResults={sampleValidationTests}
+                  hiddenResults={hiddenValidationTests}
+                  generateAction={
+                    <HelpLabel label={t("generateTests")} locale={pluginLocale} help={
+                      !aiGenerationClient ? t("testGenerationUnavailable")
+                        : !config.language ? t("languageRequired")
+                          : config.prompt.trim().length < 10 ? t("generateTestsPromptRequired")
+                            : !projectReferenceSource.trim() ? t("generateTestsReferenceRequired")
+                              : t("generateTestsDialogMessage")
+                    }>
+                      <button type="button" className="secondary"
+                        disabled={!aiGenerationClient || !config.language || generatingTests || config.prompt.trim().length < 10 || !projectReferenceSource.trim()}
+                        onClick={requestTestsGeneration}>
+                        <ActionIcon name="generate" />{generatingTests ? t("generatingTests") : t("generateTests")}
                       </button>
-                    </div>
-                    <div className="field">
-                      <label>{t("testTitle")}</label>
-                      <input value={test.title} onChange={(event) => updateSampleTest(index, "title", event.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>{t("input")}</label>
-                      <textarea rows={3} value={test.input} onChange={(event) => updateSampleTest(index, "input", event.target.value)} />
-                    </div>
-                    <div className="field">
-                      <HelpLabel help={<>{test.outputMatchMode === "contains_lines"
-                          ? t("outputMatchContainsLinesHelp")
-                          : test.outputMatchMode === "regex"
-                            ? t("outputMatchRegexHelp")
-                            : t("outputMatchExactHelp")}</>}><label htmlFor={`sample-output-match-mode-${index}`}>{t("outputMatchMode")}</label></HelpLabel>
-                      <select
-                        id={`sample-output-match-mode-${index}`}
-                        value={test.outputMatchMode}
-                        onChange={(event) => updateSampleTest(index, "outputMatchMode", event.target.value)}
-                      >
-                        <option value="exact">{t("outputMatchExact")}</option>
-                        <option value="contains_lines">{t("outputMatchContainsLines")}</option>
-                        <option value="regex">{t("outputMatchRegex")}</option>
-                      </select>
-
-                    </div>
-                    {test.outputMatchMode === "contains_lines" ? (
-                      <label className="row" style={{ alignItems: "center", gap: 8 }}>
-                        <input
-                          type="checkbox"
-                          checked={test.containsLinesOrderMatters}
-                          style={{ height: 16, margin: 0, width: 16 }}
-                          onChange={(event) => updateSampleTest(index, "containsLinesOrderMatters", event.target.checked)}
-                        />
-                        <span>{t("containsLinesRequireOrder")}</span>
-                      </label>
-                    ) : null}
-                    <div className="field">
-                      <label>{t("expectedOutput")}</label>
-                      <textarea rows={3} value={test.output} onChange={(event) => updateSampleTest(index, "output", event.target.value)} />
-                    </div>
-                    <div className="stack">
-                      <HelpLabel help={<>{t("testHarnessCodeHelp")}</>}><label className="editor-section-label">{t("testHarnessCode")}</label></HelpLabel>
-
-                      <CodeEditor
-                        value={test.testCode}
-                        onChange={(value) => updateSampleTest(index, "testCode", value)}
-                        language={config.language}
-                        minHeight={160}
-                      />
-                    </div>
-                    {renderHiddenTestValidation(test.id, sampleValidationTests.get(test.id), pluginLocale)}
-                  </>
-                ) : null}
-              </section>
-            ))}
-          </section>
-
-          <section className="stack" style={{ borderTop: "1px solid rgba(13, 27, 71, 0.08)", paddingTop: 20 }}>
-            <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-              <HelpLabel help={<>{t("hiddenTestsHelp")}</>}><h3>{t("hiddenTests")}</h3></HelpLabel>
-              <button type="button" className="button secondary" disabled={!config.language} onClick={addHiddenTest}>
-                <ActionIcon name="add" />
-                {t("addHiddenTest")}
-              </button>
-            </div>
-
-            {hiddenTests.map((test, index) => (
-              <section key={test.id} className="stack" style={{ border: "1px solid rgba(13, 27, 71, 0.08)", borderRadius: 12, padding: 16 }}>
-                <button
-                  type="button"
-                  onClick={() => toggleHiddenTest(test.id)}
-                  style={collapsibleHeaderStyle}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span>{expandedHiddenTestIds.includes(test.id) ? "▾" : "▸"}</span>
-                    <span>{test.name}</span>
-                  </span>
-                  <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <ValidationBadge
-                      result={test.isEnabled ? hiddenValidationTests.get(test.id) : undefined}
-                      locale={pluginLocale}
-                      loading={saving && test.isEnabled}
-                    />
-                  </span>
-                </button>
-                {expandedHiddenTestIds.includes(test.id) ? (
-                  <>
-                    <div className="row" style={{ justifyContent: "flex-end" }}>
-                      <button type="button" className="button secondary" onClick={() => removeHiddenTest(index)}>
-                        <ActionIcon name="remove" />
-                        {t("remove")}
-                      </button>
-                    </div>
-                    <div className="field">
-                      <label>{t("name")}</label>
-                      <input value={test.name} onChange={(event) => updateHiddenTest(index, "name", event.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>{t("stableId")}</label>
-                      <input value={test.id} onChange={(event) => updateHiddenTest(index, "id", event.target.value)} />
-                    </div>
-                    <div className="field">
-                      <label>{t("input")}</label>
-                      <textarea rows={3} value={test.stdin} onChange={(event) => updateHiddenTest(index, "stdin", event.target.value)} />
-                    </div>
-                    <div className="field">
-                      <HelpLabel help={<>{test.outputMatchMode === "contains_lines"
-                          ? t("outputMatchContainsLinesHelp")
-                          : test.outputMatchMode === "regex"
-                            ? t("outputMatchRegexHelp")
-                            : t("outputMatchExactHelp")}</>}><label htmlFor={`hidden-output-match-mode-${index}`}>{t("outputMatchMode")}</label></HelpLabel>
-                      <select
-                        id={`hidden-output-match-mode-${index}`}
-                        value={test.outputMatchMode}
-                        onChange={(event) => updateHiddenTest(index, "outputMatchMode", event.target.value)}
-                      >
-                        <option value="exact">{t("outputMatchExact")}</option>
-                        <option value="contains_lines">{t("outputMatchContainsLines")}</option>
-                        <option value="regex">{t("outputMatchRegex")}</option>
-                      </select>
-
-                    </div>
-                    {test.outputMatchMode === "contains_lines" ? (
-                      <label className="row" style={{ alignItems: "center", gap: 8 }}>
-                        <input
-                          type="checkbox"
-                          checked={test.containsLinesOrderMatters}
-                          style={{ height: 16, margin: 0, width: 16 }}
-                          onChange={(event) => updateHiddenTest(index, "containsLinesOrderMatters", event.target.checked)}
-                        />
-                        <span>{t("containsLinesRequireOrder")}</span>
-                      </label>
-                    ) : null}
-                    <div className="field">
-                      <label>{t("expectedOutput")}</label>
-                      <textarea
-                        rows={3}
-                        value={test.expectedOutput}
-                        onChange={(event) => updateHiddenTest(index, "expectedOutput", event.target.value)}
-                      />
-                    </div>
-                    <div className="stack">
-                      <HelpLabel help={<>{t("testHarnessCodeHelp")}</>}><label className="editor-section-label">{t("testHarnessCode")}</label></HelpLabel>
-
-                      <CodeEditor
-                        value={test.testCode}
-                        onChange={(value) => updateHiddenTest(index, "testCode", value)}
-                        language={config.language}
-                        minHeight={160}
-                      />
-                    </div>
-                    <div
-                      style={{
-                        display: "grid",
-                        gap: 12,
-                        gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-                        alignItems: "start"
-                      }}
-                    >
-                      <div className="field">
-                        <label htmlFor={`hidden-test-enabled-${index}`}>{t("enabled")}</label>
-                        <div
-                          style={{
-                            alignItems: "center",
-                            display: "flex",
-                            minHeight: 42
-                          }}
-                        >
-                          <input
-                            id={`hidden-test-enabled-${index}`}
-                            type="checkbox"
-                            checked={test.isEnabled}
-                            onChange={(event) => updateHiddenTest(index, "isEnabled", event.target.checked)}
-                          />
-                        </div>
-                      </div>
-                      <div className="field">
-                        <label htmlFor={`hidden-test-weight-${index}`}>{t("weight")}</label>
-                        <input
-                          id={`hidden-test-weight-${index}`}
-                          type="number"
-                          min={1}
-                          max={100}
-                          value={test.weight}
-                          onChange={(event) => updateHiddenTest(index, "weight", Number(event.target.value || "1"))}
-                          style={{ maxWidth: 120 }}
-                        />
-                      </div>
-                    </div>
-                    {renderHiddenTestValidation(test.id, hiddenValidationTests.get(test.id), pluginLocale)}
-                  </>
-                ) : null}
-              </section>
-            ))}
-          </section>
+                    </HelpLabel>
+                  }
+                />
               </div>
               </div>
             </div>
@@ -3054,119 +2714,6 @@ function renderTemplateVisibilityRail(
         );
       })}
     </div>
-  );
-}
-
-function ValidationBadge({
-  result,
-  locale,
-  loading = false
-}: {
-  result?: ReferenceValidationTestResult;
-  locale: CodingExercisesLocale;
-  loading?: boolean;
-}) {
-  if (loading) {
-    return (
-      <span
-        aria-label={formatCodingExercisesMessage(locale, "saving")}
-        style={{
-          animation: "coding-exercise-spin 0.8s linear infinite",
-          border: "2px solid rgba(13, 27, 71, 0.15)",
-          borderRadius: "50%",
-          borderTopColor: "#0d1b47",
-          boxSizing: "border-box",
-          display: "inline-block",
-          height: 16,
-          width: 16
-        }}
-      />
-    );
-  }
-
-  if (!result) {
-    return null;
-  }
-
-  return (
-    <span
-      aria-label={result.passed ? formatCodingExercisesMessage(locale, "passed") : formatCodingExercisesMessage(locale, "failed")}
-      style={{
-        color: result.passed ? "#157347" : "#b42318",
-        fontSize: 18,
-        fontWeight: 700,
-        lineHeight: 1
-      }}
-    >
-      {result.passed ? "✓" : "✕"}
-    </span>
-  );
-}
-
-const collapsibleHeaderStyle: CSSProperties = {
-  alignItems: "center",
-  background: "transparent",
-  border: "none",
-  color: "inherit",
-  cursor: "pointer",
-  display: "flex",
-  justifyContent: "space-between",
-  padding: 0,
-  textAlign: "left",
-  width: "100%"
-};
-
-function renderHiddenTestValidation(testId: string, testResult: ReferenceValidationTestResult | undefined, locale: CodingExercisesLocale) {
-  if (!testResult || testResult.passed) {
-    return null;
-  }
-
-  const detailBlocks = [
-    { label: formatCodingExercisesMessage(locale, "compilerOutput"), value: testResult.compileOutput },
-    { label: formatCodingExercisesMessage(locale, "runtimeError"), value: testResult.stderr },
-    { label: formatCodingExercisesMessage(locale, "judgeMessage"), value: testResult.message },
-    { label: formatCodingExercisesMessage(locale, "programOutput"), value: testResult.stdout }
-  ].filter((item) => item.value && item.value.trim().length > 0);
-
-  return (
-    <section
-      key={`${testId}-validation`}
-      className="stack"
-      style={{
-        background: "rgba(186, 26, 26, 0.05)",
-        border: "1px solid rgba(186, 26, 26, 0.18)",
-        borderRadius: 10,
-        padding: 12
-      }}
-    >
-      <strong style={{ color: "#8f1d1d" }}>
-        {formatCodingExercisesMessage(locale, "validationFailed")}
-        {testResult.statusLabel ? `: ${testResult.statusLabel}` : ""}
-      </strong>
-      {detailBlocks.length ? (
-        detailBlocks.map((item) => (
-          <div key={item.label} className="stack" style={{ gap: 6 }}>
-            <span style={{ fontSize: 13, fontWeight: 600 }}>{item.label}</span>
-            <pre
-              style={{
-                background: "rgba(13, 27, 71, 0.04)",
-                borderRadius: 8,
-                margin: 0,
-                overflowX: "auto",
-                padding: 10,
-                whiteSpace: "pre-wrap"
-              }}
-            >
-              {item.value}
-            </pre>
-          </div>
-        ))
-      ) : (
-        <p className="muted" style={{ margin: 0 }}>
-          {formatCodingExercisesMessage(locale, "referenceSolutionFailedHiddenTest")}
-        </p>
-      )}
-    </section>
   );
 }
 

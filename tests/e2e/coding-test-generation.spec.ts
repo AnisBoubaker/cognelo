@@ -66,6 +66,20 @@ for (const mode of ["add", "replace"] as const) {
         const privateData = await responseJson<{ tests: typeof originalHidden[] }>(await api.get(`${path}/coding-exercises/hidden-tests`));
         return { sampleTests: publicData.activity.config.sampleTests, hiddenTests: privateData.tests };
       };
+      const generateTests = page.getByRole("button", { name: "Generate test cases automatically", exact: true });
+      await page.getByRole("button", { name: /Original visible/ }).click();
+      await page.locator(".coding-test-editor").getByLabel("Title", { exact: true }).fill("Unsaved visible title");
+      await expect(generateTests).toBeVisible();
+      await generateTests.click();
+      await counts.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(page.locator(".coding-test-editor").getByLabel("Title", { exact: true })).toHaveValue("Unsaved visible title");
+      await page.locator(".coding-test-editor").getByLabel("Title", { exact: true }).fill("Original visible");
+      await page.getByRole("button", { name: "Back to test cases" }).click();
+      await page.getByRole("button", { name: /Original hidden/ }).click();
+      await expect(generateTests).toBeVisible();
+      await generateTests.click();
+      await counts.getByRole("button", { name: "Cancel", exact: true }).click();
+      await page.getByRole("button", { name: "Back to test cases" }).click();
       for (const kind of ["hidden", "visible"] as const) {
         const before = await readSuite();
         await page.getByRole("button", { name: "Generate test cases automatically", exact: true }).click();
@@ -117,6 +131,19 @@ for (const mode of ["add", "replace"] as const) {
       await expect(page.getByRole("button", { name: /Generated visible/ })).toBeVisible();
       if (mode === "add") await expect(page.getByRole("button", { name: /Generated hidden/ })).toBeVisible();
       else await expect(page.getByRole("button", { name: /Generated hidden/ })).toBeHidden();
+      if (mode === "add") {
+        await page.route("**/api/ai-agents", route => route.fulfill({ json: {
+          connections: [{ id: "generation-check", isEnabled: false }],
+          preferences: { questionAuthoringAiAgentConnectionId: "generation-check" }
+        } }));
+        await page.reload();
+        await page.getByRole("tab", { name: "Grading", exact: true }).click();
+        await page.getByRole("tab", { name: "Test cases", exact: true }).click();
+        await expect(generateTests).toBeVisible();
+        await expect(generateTests).toBeDisabled();
+        await page.getByRole("button", { name: "Help: Generate test cases automatically", exact: true }).click();
+        await expect(page.getByRole("tooltip")).toContainText("Enable and select a question-authoring AI connection");
+      }
     } finally {
       await api.dispose();
     }
