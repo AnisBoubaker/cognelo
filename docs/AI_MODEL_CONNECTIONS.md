@@ -18,6 +18,12 @@ The account and course screens use separate connection and model selectors. Omit
 
 Course embedding preferences have an independent Save/Cancel boundary and manager-only route, persisted in `CourseMaterialEmbeddingSettings`. An absent explicit choice retains the course staff default. Changes invalidate future preparation while enabled activities and existing hand-ins keep their pinned references. See [shared activity references](ACTIVITY_MATERIAL_REFERENCES.md).
 
+## Imported credentials
+
+AI credentials are encrypted with the instance's `EMAIL_CREDENTIALS_ENCRYPTION_KEY`. Copying a database into an instance with a different key preserves the encrypted value but makes it unreadable. Enabling the connection or seeing `hasApiKey: true` confirms neither decryptability nor provider access. A failed decryption raises `CREDENTIAL_UNAVAILABLE` before contacting the provider and appears as `SYS-006` in the browser.
+
+Keep the destination instance key stable: it also protects mail and runner credentials. Restore the affected AI credential by entering it again through Settings, or, when both instance keys are available to the operator, decrypt its `ai-v1` envelope with the source key and re-encrypt it with the destination key using the AI credential helpers. Preserve the connection identity and model preferences. After recovery, verify decryption and provider access with a fixed connectivity prompt that contains no saved activity content. See [service credential security](SECURITY_BOUNDARIES.md#service-credentials-and-model-connections).
+
 ## AI actions in Test activity editors
 
 Core Test code automatically supplies earlier saved questions, relevant private reference solutions and explanatory materials to AI actions in contained activity editors, including page numbers and same-page relationships. The existing account/model selection still applies. See [Test AI authoring context](TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context).
