@@ -5,7 +5,8 @@ import { DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
 
 import { ActionIcon, useApplicationTime } from "@cognelo/activity-ui";
 
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { type ReactNode, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TimedActivityAutoSubmit } from "@cognelo/activity-sdk";
 import { CodeEditor, CodeRenderer, EditActionBar, KnowledgeGenerationModeField, MarkdownRenderer, ProgressDialog, codeLanguageOptions, getEditActionBarCopy, normalizeCodeLanguage, useActivityKnowledgeGeneration, useNotifications, useUnsavedChangesGuard, type ActivityKnowledgeGenerationRequest, type GeneratedKnowledgeSelection } from "@cognelo/activity-ui";
 import {
@@ -92,6 +93,7 @@ type ParsonsActivityViewProps = {
   activity: ActivityLike;
   course: CourseLike | null;
   canManage: boolean;
+  authoringPreviewPortalTarget?: HTMLElement | null;
   onSave: (input: { title: string; description: string; config: Record<string, unknown> }) => Promise<ActivityLike>;
   attemptsClient?: ParsonsAttemptsClient;
   studentViewMode?: "attempt" | "previous";
@@ -136,6 +138,7 @@ export function ParsonsActivityView({
   activity,
   course,
   canManage,
+  authoringPreviewPortalTarget,
   onSave,
   attemptsClient,
   studentViewMode = "attempt",
@@ -743,6 +746,7 @@ export function ParsonsActivityView({
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+      if (canManage && authoringPreviewPortalTarget?.hidden) return;
       const target = event.target as HTMLElement | null;
       if (
         target instanceof HTMLInputElement ||
@@ -770,7 +774,14 @@ export function ParsonsActivityView({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [blocks, selectedBlockId, stripIndentation]);
+  }, [authoringPreviewPortalTarget, blocks, canManage, selectedBlockId, stripIndentation]);
+
+  function renderPreview(content: ReactNode) {
+    if (canManage && authoringPreviewPortalTarget !== undefined) {
+      return authoringPreviewPortalTarget ? createPortal(content, authoringPreviewPortalTarget) : null;
+    }
+    return content;
+  }
 
   return (
     <>
@@ -1038,7 +1049,7 @@ export function ParsonsActivityView({
         </section>
       ) : null}
 
-      {canManage || studentViewMode === "attempt" ? (
+      {canManage || studentViewMode === "attempt" ? renderPreview(
       <section className="section stack">
           <div>
             <p className="eyebrow">{t("parsons.studentEyebrow")}</p>

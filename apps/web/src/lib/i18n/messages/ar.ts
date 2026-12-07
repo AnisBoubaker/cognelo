@@ -853,6 +853,7 @@ export const arMessages = {
       settingsTab: "الإعدادات",
       simulationTab: "المحاكاة",
       referenceMaterialsTab: "المواد المرجعية",
+      previewTab: "معاينة",
       solutionTab: "الحل",
       tabsLabel: "محرر النشاط", activityTab: "النشاط", conceptsTab: "المفاهيم", gradingTab: "التقييم", title: "مفاهيم المعرفة",
       description: "اختر مفاهيم المادة التي يساعد هذا النشاط المتعلمين على ممارستها أو إظهارها.", search: "البحث في المفاهيم",

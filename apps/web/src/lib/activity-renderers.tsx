@@ -41,7 +41,7 @@ import {
 import { WebDesignCodingExerciseActivityView } from "@cognelo/plugin-web-design-coding-exercises";
 import { TestActivityView, type TestStudentItemRendererContext } from "@/components/test-activity-view";
 import { TestManualGradingPanel } from "@/components/test-manual-grading-panel";
-import { useActivityEditorGradingPortalTarget, useActivityEditorSolutionPortalTarget } from "@/components/activity-editor-tabs";
+import { useActivityEditorGradingPortalTarget, useActivityEditorSolutionPortalTarget, useActivityEditorPreviewPortalTarget } from "@/components/activity-editor-tabs";
 import { createStandaloneActivityDraftHost } from "@/lib/activity-response-draft-host";
 import { createStudentPreviewStateHost } from "@/lib/student-preview-state-host";
 import { isTestItemAnswered } from "@/lib/test-item-answer-status";
@@ -190,6 +190,7 @@ function useStandaloneResponseDraftHost(input: {
 }
 
 function ParsonsActivityRenderer(props: ActivityRendererProps<typeof ParsonsActivityView>) {
+  const authoringPreviewPortalTarget = useActivityEditorPreviewPortalTarget();
   const {
     activityRouteCourseId,
     groupId,
@@ -279,6 +280,7 @@ function ParsonsActivityRenderer(props: ActivityRendererProps<typeof ParsonsActi
   return (
     <ParsonsActivityView
       {...activityProps}
+      authoringPreviewPortalTarget={authoringPreviewPortalTarget}
       aiGenerationClient={aiGenerationClient}
       attemptsClient={attemptsClient}
       onSubmitted={onSubmitted}
@@ -1251,9 +1253,11 @@ function asStudentAnswers(value: unknown): Record<string, string[]> {
 }
 
 function ParsonsBankActivityRenderer(context: BankActivityRendererContext) {
+  const authoringPreviewPortalTarget = useActivityEditorPreviewPortalTarget();
   const parsonsClient = createParsonsClient(apiRequest);
   return (
     <ParsonsActivityView
+      authoringPreviewPortalTarget={authoringPreviewPortalTarget}
       activity={context.activity}
       canManage
       course={{ id: context.activityBankId, title: context.bankTitle }}

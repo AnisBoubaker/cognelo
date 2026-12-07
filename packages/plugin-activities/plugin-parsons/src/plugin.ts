@@ -80,6 +80,7 @@ export const parsonsPlugin: ActivityPlugin = {
       supportsSolution: true,
       studentView: { mode: "interactive", execution: "plugin" },
       authoring: {
+        previewTab: true,
         supportsVariations: true
       },
       grading: {

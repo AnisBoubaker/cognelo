@@ -120,6 +120,7 @@ export default function ActivityPage() {
             materialReferences={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.usesMaterialEmbeddings ? { courseId, activityId } : undefined}
             showSimulationTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.simulationTab === true}
             showGradingTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.gradingTab === true}
+            showPreviewTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.previewTab === true}
             showSolutionTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.solutionTab === true}
           >
           <ActivityRenderer
@@ -161,6 +162,7 @@ export default function ActivityPage() {
             materialReferences={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.usesMaterialEmbeddings ? { courseId, activityId } : undefined}
             showSimulationTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.simulationTab === true}
             showGradingTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.gradingTab === true}
+            showPreviewTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.previewTab === true}
             showSolutionTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.solutionTab === true}
           >
             <AuthoringSection title={t("parsons.unsupportedTitle")} icon="help" headingLevel={2}>

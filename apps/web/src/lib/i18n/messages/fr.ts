@@ -1117,6 +1117,7 @@ export const frMessages = {
       settingsTab: "Paramètres",
       simulationTab: "Simulation",
       referenceMaterialsTab: "Documents de référence",
+      previewTab: "Aperçu",
       solutionTab: "Solution",
       tabsLabel: "Éditeur d’activité", activityTab: "Activité", conceptsTab: "Concepts", gradingTab: "Évaluation", title: "Concepts de connaissances",
       description: "Sélectionnez les concepts de la matière que cette activité permet de pratiquer ou de démontrer.", search: "Rechercher des concepts",

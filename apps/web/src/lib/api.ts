@@ -705,6 +705,7 @@ export type ActivityDefinition = {
     supportsCompositeExecution?: boolean;
   };
   authoring?: {
+    previewTab?: boolean;
     solutionTab?: boolean;
     simulationTab?: boolean;
     gradingTab?: boolean;

@@ -122,7 +122,7 @@ Summative submissions do not show correctness feedback during the activity. When
 
 ## UX Notes
 
-The teacher editor uses [shared authoring sections](../../../../docs/ACTIVITY_AUTHORING_UI.md) around its existing controls and draft workflow.
+The teacher editor uses [shared authoring sections](../../../../docs/ACTIVITY_AUTHORING_UI.md) around its existing controls and draft workflow. Course and bank authoring show **Activity / Concepts / Preview**. Preview contains the interactive reconstruction workspace with movement, indentation, Check answer and Reset blocks. It reflects the current unsaved authoring draft and retains its local arrangement when switching tabs. Hidden preview panels do not handle global movement shortcuts. Teacher preview interactions create no learner attempt or grade.
 
 The group-annotation gutter appears when the first group is created, leaving the solution's editing width available while there are no groups.
 

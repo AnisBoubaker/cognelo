@@ -20,6 +20,7 @@ type ActivityEditorTabsProps = {
   onConceptDraftChange?: (selections: ActivityKnowledgeConceptSelection[]) => void;
   t: (key: string, values?: Record<string, string | number>) => string;
   locale: string;
+  showPreviewTab?: boolean;
   showGradingTab?: boolean;
   showSolutionTab?: boolean;
   showReferenceMaterialsTab?: boolean;
@@ -27,6 +28,9 @@ type ActivityEditorTabsProps = {
   showSimulationTab?: boolean;
   materialReferences?: { courseId: string; activityId: string };
 };
+
+const ActivityEditorPreviewPortalContext = createContext<HTMLElement | null | undefined>(undefined);
+export function useActivityEditorPreviewPortalTarget() { return useContext(ActivityEditorPreviewPortalContext); }
 
 const ActivityEditorSimulationPortalContext = createContext<HTMLElement | null | undefined>(undefined);
 export function useActivityEditorSimulationPortalTarget() { return useContext(ActivityEditorSimulationPortalContext); }
@@ -91,14 +95,16 @@ function ConceptCheckbox({ checked, partial, label, onChange }: { checked: boole
   return <input ref={ref} type="checkbox" checked={checked} aria-label={label} onChange={(event) => onChange(event.target.checked)} />;
 }
 
-export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites, selectedConcepts, onSaveConcepts, onConceptDraftChange, onSuggestConcepts, canSuggestConcepts = false, t, locale, showGradingTab = false, showSolutionTab = false, showReferenceMaterialsTab = false, showSettingsTab = false, showSimulationTab = false, materialReferences }: ActivityEditorTabsProps) {
+export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites, selectedConcepts, onSaveConcepts, onConceptDraftChange, onSuggestConcepts, canSuggestConcepts = false, t, locale, showPreviewTab = false, showGradingTab = false, showSolutionTab = false, showReferenceMaterialsTab = false, showSettingsTab = false, showSimulationTab = false, materialReferences }: ActivityEditorTabsProps) {
   const notifications = useNotifications();
   const dialogs = useDialogs();
   const [selecting, setSelecting] = useState(false);
   const selectionController = useRef<AbortController | null>(null);
   useEffect(() => () => { selectionController.current?.abort(); selectionController.current = null; }, []);
   const unsavedActions = useUnsavedChangesActions();
-  const [activeTab, setActiveTab] = useState<"activity" | "solution" | "concepts" | "grading" | "references" | "settings" | "simulation">("activity");
+  const [activeTab, setActiveTab] = useState<"activity" | "solution" | "concepts" | "preview" | "grading" | "references" | "settings" | "simulation">("activity");
+  const [previewPortalTarget, setPreviewPortalTarget] = useState<HTMLDivElement | null>(null);
+  const previewPortalRef = useCallback((node: HTMLDivElement | null) => setPreviewPortalTarget(current => current === node ? current : node), []);
   const [solutionPortalTarget, setSolutionPortalTarget] = useState<HTMLDivElement | null>(null);
   const solutionPortalRef = useCallback((node: HTMLDivElement | null) => setSolutionPortalTarget(current => current === node ? current : node), []);
   const [simulationPortalTarget, setSimulationPortalTarget] = useState<HTMLDivElement | null>(null);
@@ -300,6 +306,7 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
 
   return (
     <ActivityReferenceAuthoringProvider value={materialReferences ? referenceState : null}>
+    <ActivityEditorPreviewPortalContext.Provider value={showPreviewTab ? previewPortalTarget : undefined}>
     <ActivityEditorSimulationPortalContext.Provider value={showSimulationTab ? simulationPortalTarget : undefined}>
     <ActivityEditorSettingsPortalContext.Provider value={showSettingsTab ? settingsPortalTarget : undefined}>
     <ActivityEditorReferenceMaterialsPortalContext.Provider value={showReferenceMaterialsTab && !materialReferences ? referenceMaterialsPortalTarget : undefined}>
@@ -319,6 +326,7 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
           <button type="button" role="tab" aria-selected={activeTab === "concepts"} onClick={() => setActiveTab("concepts")}>
             {t("activityConcepts.conceptsTab")}{savedSelections.length ? ` (${savedSelections.length})` : ""}
           </button>
+          {showPreviewTab ? <button id="activity-editor-preview-tab" type="button" role="tab" aria-selected={activeTab === "preview"} aria-controls="activity-editor-preview-panel" onClick={() => setActiveTab("preview")}>{t("activityConcepts.previewTab")}</button> : null}
           {showReferenceMaterialsTab ? (
             <button id="activity-editor-references-tab" type="button" role="tab" aria-selected={activeTab === "references"} aria-controls="activity-editor-references-panel" onClick={() => setActiveTab("references")}>
               {t("activityConcepts.referenceMaterialsTab")}
@@ -409,6 +417,7 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
           </section>
         )}
       </div>
+      {showPreviewTab ? <div id="activity-editor-preview-panel" role="tabpanel" aria-labelledby="activity-editor-preview-tab" hidden={activeTab !== "preview"} ref={previewPortalRef} /> : null}
       {showReferenceMaterialsTab ? <div id="activity-editor-references-panel" role="tabpanel" aria-labelledby="activity-editor-references-tab" hidden={activeTab !== "references"} ref={referenceMaterialsPortalRef}>{materialReferences && <ActivityMaterialReferences active={activeTab === "references"} key={materialReferences.activityId} {...materialReferences} locale={locale} onStateChange={setReferenceState} />}</div> : null}
       {showSimulationTab ? <div id="activity-editor-simulation-panel" role="tabpanel" aria-labelledby="activity-editor-simulation-tab" hidden={activeTab !== "simulation"} ref={simulationPortalRef} /> : null}
       {showSettingsTab ? <div id="activity-editor-settings-panel" role="tabpanel" aria-labelledby="activity-editor-settings-tab" hidden={activeTab !== "settings"} ref={settingsPortalRef} /> : null}
@@ -422,6 +431,7 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
     </ActivityEditorReferenceMaterialsPortalContext.Provider>
     </ActivityEditorSettingsPortalContext.Provider>
     </ActivityEditorSimulationPortalContext.Provider>
+    </ActivityEditorPreviewPortalContext.Provider>
     </ActivityReferenceAuthoringProvider>
   );
 }

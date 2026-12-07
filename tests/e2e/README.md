@@ -1,5 +1,7 @@
 # Browser user flows
 
+`parsons-authoring-preview.spec.ts` checks course/bank Preview placement after Concepts, local moves/check/reset, hidden-panel keyboard isolation, unsaved/saved prompt retention, French mobile navigation and absence of preview writes.
+
 `activity-authoring-sections.spec.ts` checks shared sections across MCQ, Parsons, Web Design, Programming Homework, Test and generic activity shells, including Save/Cancel/reload and desktop/mobile navigation.
 
 `automatic-activity-targets.spec.ts` checks concepts/skills selected from saved descriptions and private solutions in course and bank editors, legacy titles and stable IDs, review before persistence, Save/Cancel, overwrite confirmation, cancelled late responses and rejected unauthorized/forged requests. It uses an isolated local model fixture and disposable owner preferences.

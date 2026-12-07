@@ -14,11 +14,15 @@ The section body groups related fields and editors. Responsive grids stack when 
 
 - Programming Exercises group exercise details, prompt, source files, grade composition, practice limits, automatic feedback and weighted rubric criteria. Visible practice tests and private grading tests retain their focused overview/editor workflow.
 - MCQ groups activity details, optional AI generation, settings and automatic feedback. Its portable source and live student preview sit in separate sections alongside each other on wide screens and stack on narrower screens.
-- Parsons groups activity details, prompt, private solution and line-group/precedence authoring. Selection rails and group operations remain attached to the original solution editor.
+- Parsons groups activity details, prompt, private solution and line-group/precedence authoring. Selection rails and group operations remain attached to the original solution editor. Its interactive Preview tab follows Concepts and keeps its local reconstruction state across navigation.
 - Web Design retains Setup, Solution files, Student starting files and Playwright tests. Source editing and reference preview have separate sections; sample and hidden tests have distinct headers with their Add actions.
 - Programming Homework retains its top and left navigation. Assignment details, instructions, PDF, provided files, private solution, requirements, question generation, submission limits, simulation and rubric grading use shared sections. Reference materials remains a core-owned surface.
 - Course and reusable bank Tests group assessment details and question/page composition into separate sections. Generic unsupported activity shells use the shared information-section presentation.
 - Concepts uses the same heading, selection and skill/misconception treatments across activity types.
+
+## Mounted authoring previews
+
+Definitions may opt into `authoring.previewTab`. The host places Preview immediately after Concepts and provides `useActivityEditorPreviewPortalTarget` to the web composition layer. The owning plugin renders its existing preview into that mounted target and retains its state with the authoring draft. Hidden preview panels suspend their keyboard shortcuts.
 
 ## Draft and operation ownership
 

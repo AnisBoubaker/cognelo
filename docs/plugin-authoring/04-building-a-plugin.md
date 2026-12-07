@@ -65,7 +65,7 @@ This is what makes the activity type visible to the platform.
 
 ## Step 3: Add A Renderer
 
-Group teacher editing controls with `AuthoringSection` from `@cognelo/activity-ui` for [shared section headers and grouped controls](../ACTIVITY_AUTHORING_UI.md). Keep the draft, validation, generation actions and save boundary in the owning editor.
+Group teacher editing controls with `AuthoringSection` from `@cognelo/activity-ui` for [shared section headers and grouped controls](../ACTIVITY_AUTHORING_UI.md). Keep the draft, validation, generation actions and save boundary in the owning editor. Definitions can declare `authoring.previewTab` for a mounted Preview tab after Concepts. The web composition layer supplies the host preview target to the plugin renderer.
 
 Create a React component in your plugin package, for example:
 

@@ -93,6 +93,8 @@ export type ActivityAiFeedbackContract = {
 };
 
 export type ActivityAuthoringContract = {
+  /** Mounted teacher preview rendered after Concepts in the host editor. */
+  previewTab?: boolean;
   solutionTab?: boolean;
   gradingTab?: boolean;
   simulationTab?: boolean;

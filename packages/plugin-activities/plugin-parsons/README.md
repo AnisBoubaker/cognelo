@@ -2,7 +2,7 @@
 
 `@cognelo/plugin-parsons` provides the `parsons-problem` activity type. Teachers define a prompt, reference solution, line groups, indentation behavior, and precedence rules. Learners reconstruct the program with keyboard- and pointer-accessible controls.
 
-Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts.
+Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts. In course and activity-bank editors, **Preview** follows **Concepts** and holds the interactive reconstruction workspace.
 
 New activities start with empty instructions and reference code, without an example program. See [authoring defaults](docs/REFERENCE.md#ux-notes).
 
