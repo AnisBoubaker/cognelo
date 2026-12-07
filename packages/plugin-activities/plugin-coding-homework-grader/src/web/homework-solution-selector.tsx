@@ -1,4 +1,5 @@
 "use client";
+import { isProvided } from "../provided-targets";
 import { AuthoringSection } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 
@@ -25,6 +26,28 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
   const visibleFunctions = solution?.functions.filter(fn => fn.sourcePath === activePath) ?? [];
   const selected = new Set(requirements.requiredFunctions.map(fn => `${fn.filePath}:${fn.name}`));
   const disabled = busy || !solution || solution.locked;
+  const roleCopy = {
+    en: { file: "Provided file", provided: "Provided", required: "Required", help: "Provided code is excluded from grading and challenge questions. Mark the entire file or individual functions." },
+    fr: { file: "Fichier fourni", provided: "Fournie", required: "Obligatoire", help: "Le code fourni est exclu de la notation et des questions de compréhension. Marquez le fichier entier ou des fonctions individuelles." },
+    zh: { file: "已提供的文件", provided: "已提供", required: "必需", help: "已提供的代码不参与评分或理解题。可标记整个文件或单个函数。" },
+    ar: { file: "ملف مقدّم", provided: "مقدّمة", required: "مطلوبة", help: "يُستبعد الكود المقدّم من التقييم وأسئلة الفهم. حدّد الملف بأكمله أو دوال منفردة." }
+  }[locale];
+  const signatureLabel = (fn: TeacherSolutionSelection["functions"][number]) => fn.signature
+    ? `${fn.signature.returnType} ${fn.functionName}(${fn.signature.parameterTypes.join(", ") || "void"})` : fn.functionName;
+  const providedFile = activePath !== undefined && isProvided(requirements, activePath);
+  function changeProvided(filePath: string, name: string | undefined, enabled: boolean) {
+    const providedFiles = (requirements.providedFiles ?? []).filter(path => name !== undefined || path !== filePath);
+    const providedFunctions = (requirements.providedFunctions ?? []).filter(fn => fn.filePath !== filePath || fn.name !== name);
+    if (enabled && name) providedFunctions.push({ filePath, name });
+    if (enabled && !name) providedFiles.push(filePath);
+    const rules = { providedFiles, providedFunctions };
+    const requiredFunctions = requirements.requiredFunctions.filter(fn => {
+      if (fn.filePath) return !isProvided(rules, fn.filePath, fn.name);
+      const matches = solution?.functions.filter(item => item.functionName === fn.name) ?? [];
+      return !matches.length || matches.some(item => !isProvided(rules, item.sourcePath, fn.name));
+    });
+    onChange({ ...requirements, ...rules, requiredFunctions });
+  }
   function apply(next: Solution) {
     if (current.current && current.current.revision !== next.revision) onChanged.current(current.current, next);
     current.current = next; setSolution(next);
@@ -39,7 +62,7 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
   function select(keys: string[]) {
     const known = new Set(solution?.functions.map(fn => fn.key));
     const unrelated = requirements.requiredFunctions.filter(fn => !known.has(`${fn.filePath}:${fn.name}`));
-    onChange({ ...requirements, requiredFunctions: [...unrelated, ...(solution?.functions.filter(fn => keys.includes(fn.key)).map(fn => ({ name: fn.functionName, filePath: fn.sourcePath, required: true, ...fn.signature })) ?? [])] });
+    onChange({ ...requirements, requiredFunctions: [...unrelated, ...(solution?.functions.filter(fn => keys.includes(fn.key) && !isProvided(requirements, fn.sourcePath, fn.functionName)).map(fn => ({ name: fn.functionName, filePath: fn.sourcePath, required: true, ...fn.signature })) ?? [])] });
   }
   async function run(action: (signal: AbortSignal) => Promise<void>) {
     if (controller.current) return;
@@ -72,20 +95,26 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
       <button type="button" className="secondary" disabled={disabled || !solution?.files.length} onClick={() => void remove({ kind: "all" })}><ActionIcon name="remove" /> {copy.clearSolution}</button>
       {error && <button type="button" className="secondary" disabled={busy} onClick={() => void run(async signal => apply(await request<Solution>("teacher-solution", { signal })))}><ActionIcon name="refresh" /> {copy.refresh}</button>}
     </div>
+    {solution?.locked && <p className="muted">{copy.solutionLocked}</p>}
     {error && <p className="error" role="alert">{error}</p>}
     {solution?.files.length ? <>
       <div className="homework-solution-browser">
         <div className="stack"><h4>{copy.requiredFiles}</h4>
-          <SideNavigation ariaLabel={copy.requiredFiles} items={solution.files.map(file => ({ id: file.path, label: file.path, isActive: activePath === file.path,
+          <SideNavigation ariaLabel={copy.requiredFiles} items={solution.files.map(file => ({ id: file.path, label: file.path + (isProvided(requirements, file.path) ? " · " + roleCopy.file : ""), isActive: activePath === file.path,
             selection: { label: file.path, checked: requirements.requiredFiles.some(item => item.path === file.path), disabled,
               onChange: checked => onChange({ ...requirements, requiredFiles: checked ? [...requirements.requiredFiles.filter(item => item.path !== file.path), { path: file.path }] : requirements.requiredFiles.filter(item => item.path !== file.path) }) },
             action: { label: `${copy.removeFile}: ${file.path}`, disabled, onClick: () => void remove({ kind: "file", path: file.path }) }
           }))} tabs={{ idPrefix: navigationId, panelId: `${navigationId}-signatures`, onSelect: setSelectedPath }} />
         </div>
         <div className="stack homework-solution-signatures" role="tabpanel" id={`${navigationId}-signatures`} aria-labelledby={activePath ? sideNavigationItemId(navigationId, activePath) : undefined}>
+          {activePath && <div className="hw-file-role"><strong dir="auto">{activePath}</strong><label><input type="checkbox" checked={providedFile} disabled={disabled} onChange={event => changeProvided(activePath, undefined, event.target.checked)} />{roleCopy.file}</label></div>}
+          <p className="muted">{roleCopy.help}</p>
           <HelpLabel help={copy.solutionNoFunctions}><h4>{copy.requiredFunctions}</h4></HelpLabel>
           {visibleFunctions.length ? <ul className="homework-solution-list">{visibleFunctions.map(fn => <li className="homework-solution-row" key={fn.key}>
-            <label className="homework-choice"><input type="checkbox" disabled={disabled} checked={selected.has(fn.key)} onChange={event => select(event.target.checked ? [...selected, fn.key] : [...selected].filter(key => key !== fn.key))} /><span className="homework-choice-text"><code>{fn.signature ? `${fn.signature.returnType} ${fn.functionName}(${fn.signature.parameterTypes.join(", ") || "void"})` : fn.functionName}</code><span className="sr-only">{fn.sourcePath}</span></span></label>
+            <div className="hw-function-identity"><code>{signatureLabel(fn)}</code>
+              <div className="hw-role-options"><label><input type="checkbox" aria-label={signatureLabel(fn) + " " + fn.sourcePath} disabled={disabled || isProvided(requirements, fn.sourcePath, fn.functionName)} checked={selected.has(fn.key) && !isProvided(requirements, fn.sourcePath, fn.functionName)} onChange={event => select(event.target.checked ? [...selected, fn.key] : [...selected].filter(key => key !== fn.key))} />{roleCopy.required}</label>
+                <label><input type="checkbox" aria-label={roleCopy.provided + " · " + fn.key} disabled={disabled || providedFile} checked={isProvided(requirements, fn.sourcePath, fn.functionName)} onChange={event => changeProvided(fn.sourcePath, fn.functionName, event.target.checked)} />{roleCopy.provided}</label></div>
+            </div>
             <button type="button" className="secondary icon-button" disabled={disabled} aria-label={`${copy.removeFunction}: ${fn.key}`} title={`${copy.removeFunction}: ${fn.key}`} onClick={() => void remove({ kind: "function", key: fn.key })}><ActionIcon name="remove" /></button>
           </li>)}</ul> : <p className="muted">{copy.solutionNoDefinitions}</p>}
         </div>

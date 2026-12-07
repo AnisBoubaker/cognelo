@@ -43,7 +43,7 @@ export type CodingHomeworkAuthoringPathRequirement = {
   path: string;
 };
 
-export type CodingHomeworkAuthoringSubmissionRequirements = {
+export type CodingHomeworkAuthoringSubmissionRequirements = import("../provided-targets").ProvidedTargets & {
   allowedExtensions: string[];
   ignoredPaths: string[];
   languageKey: string;

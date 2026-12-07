@@ -1,3 +1,5 @@
+import { savedProvidedTargets } from "./saved-provided-targets";
+import { providedFields, providedTargetsSchema, isProvided } from "./provided-targets";
 import { homeworkSourceLanguage } from "./source-language";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -9,7 +11,7 @@ import { readCodingHomeworkZip } from "./zip";
 import { readProvidedAttachmentChunks } from "./attachment-storage";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
-const baselineSchema = z.object({ version: z.literal(1), sourceVersion: hash,
+const baselineSchema = z.object({ ...providedFields, version: z.literal(1), sourceVersion: hash,
   files: z.array(hash).max(1000), functions: z.array(z.object({ name: z.string().min(1).max(160), hash })).max(2000) });
 export type ProvidedCodeBaseline = z.infer<typeof baselineSchema>;
 const cache = new Map<string, Promise<ProvidedCodeBaseline>>();
@@ -23,10 +25,15 @@ export function readProvidedCodeBaseline(value: unknown): ProvidedCodeBaseline |
   if (!parsed.success) throw new AppError(409, "HOMEWORK_PROVIDED_BASELINE_INVALID", "The saved provided-code comparison is invalid. Ask your teacher to review this submission.");
   return parsed.data;
 }
-export function selectLearnerFunctions<T extends { functionName: string; functionCode: string; languageKey?: string; file?: { languageKey: string | null } }>(functions: T[], baseline: ProvidedCodeBaseline) {
+/** Keep the provided-attachment hashes frozen. Explicit ownership follows the current teacher selection on each new generation. */
+export async function currentQuestionBaseline(saved: ProvidedCodeBaseline, activityId: string) {
+  const { providedFiles, providedFunctions } = await savedProvidedTargets(activityId);
+  return { ...saved, providedFiles, providedFunctions };
+}
+export function selectLearnerFunctions<T extends { functionName: string; functionCode: string; languageKey?: string; sourcePath?: string; file?: { languageKey: string | null; path?: string } }>(functions: T[], baseline: ProvidedCodeBaseline) {
   const fingerprints = new Set(baseline.functions.map(fn => fn.hash));
   const eligible: T[] = [], excluded: T[] = [];
-  for (const fn of functions) (fingerprints.has(homeworkSourceFingerprint(fn.functionCode, fn.languageKey ?? fn.file?.languageKey)) ? excluded : eligible).push(fn);
+  for (const fn of functions) (isProvided(baseline, fn.sourcePath ?? fn.file?.path ?? "", fn.functionName) || fingerprints.has(homeworkSourceFingerprint(fn.functionCode, fn.languageKey ?? fn.file?.languageKey)) ? excluded : eligible).push(fn);
   return { eligible, excluded };
 }
 function functionMention(question: string, name: string) {
@@ -45,9 +52,9 @@ export function excludesProvidedFunction(question: string, names: string[], targ
     return providedPosition >= 0 && (targetPosition < 0 || providedPosition < targetPosition);
   });
 }
-export function unchangedProvidedFunctionNames(baseline: ProvidedCodeBaseline, eligible: Array<{ functionName: string }>) {
+export function unchangedProvidedFunctionNames(baseline: ProvidedCodeBaseline, eligible: Array<{ functionName: string }>, excluded: Array<{ functionName: string }> = []) {
   const eligibleNames = new Set(eligible.map(fn => fn.functionName));
-  return [...new Set(baseline.functions.map(fn => fn.name))].filter(name => !eligibleNames.has(name));
+  return [...new Set([...baseline.functions.map(fn => fn.name), ...(baseline.providedFunctions ?? []).map(fn => fn.name), ...excluded.map(fn => fn.functionName)])].filter(name => !eligibleNames.has(name));
 }
 export async function baselineFromSources(sources: CodingHomeworkSourceFile[], sourceVersion: string): Promise<ProvidedCodeBaseline> {
   const parsed = await parseCodingHomeworkSourceFiles(sources);
@@ -66,10 +73,12 @@ function decodeSource(bytes: Buffer, path: string) {
 }
 
 /** Only explicitly provided activity attachments participate, never the private teacher solution or course references. */
-export async function snapshotProvidedCode(activityId: string, database: Pick<Prisma.TransactionClient, "pluginCodingHomeworkAttachment"> = prisma): Promise<ProvidedCodeBaseline> {
+export async function snapshotProvidedCode(activityId: string, database: Pick<Prisma.TransactionClient, "pluginCodingHomeworkAttachment" | "pluginCodingHomeworkSubmissionRequirementSet"> = prisma): Promise<ProvidedCodeBaseline> {
   const attachments = await database.pluginCodingHomeworkAttachment.findMany({ where: { ownerKind: "course_activity", ownerId: activityId, kind: "provided_file" }, orderBy: { id: "asc" }, take: 1001 });
   if (attachments.length > 1000) throw new AppError(413, "HOMEWORK_PROVIDED_SOURCE_LIMIT", "Too many provided files to compare safely.");
-  const sourceVersion = createHash("sha256").update(JSON.stringify([activityId, attachments.map(file => [file.id, file.sha256, file.originalName, file.mimeType])])).digest("hex");
+  const row = await database.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId }, select: { requirements: true } });
+  const rules = providedTargetsSchema.parse(row?.requirements ?? {});
+  const sourceVersion = createHash("sha256").update(JSON.stringify([activityId, rules, attachments.map(file => [file.id, file.sha256, file.originalName, file.mimeType])])).digest("hex");
   const existing = cache.get(sourceVersion); if (existing) return existing;
   const pending = (async () => {
     const sources: CodingHomeworkSourceFile[] = [];
@@ -91,7 +100,7 @@ export async function snapshotProvidedCode(activityId: string, database: Pick<Pr
       if (archive.diagnostics.some(issue => issue.severity === "error")) throw new AppError(409, "HOMEWORK_PROVIDED_SOURCE_INVALID", `Provided archive ${attachment.originalName} cannot be read safely.`, { diagnostics: archive.diagnostics });
       for (const entry of archive.entries) if (!entry.isDirectory && entry.content && sourcePath(entry.path)) add(entry.path, entry.content);
     }
-    return baselineFromSources(sources, sourceVersion);
+    return { ...await baselineFromSources(sources, sourceVersion), ...rules };
   })().catch(error => { cache.delete(sourceVersion); throw error; });
   cache.set(sourceVersion, pending);
   if (cache.size > 32) cache.delete(cache.keys().next().value!);

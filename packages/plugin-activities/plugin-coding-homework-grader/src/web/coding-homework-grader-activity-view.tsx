@@ -119,7 +119,7 @@ type CodingHomeworkGraderActivityViewProps = {
   onAssessmentStarted?: () => void;
 };
 
-type RequirementDraft = {
+type RequirementDraft = import("../provided-targets").ProvidedTargets & {
   allowedExtensionsText: string;
   ignoredPathsText: string;
   maxArchiveMb: number;
@@ -197,6 +197,7 @@ function LegacyCodingHomeworkActivityView({
   const copy: CodingHomeworkCopy = codingHomeworkMessages[locale] ?? codingHomeworkMessages.en;
   const actionCopy = getEditActionBarCopy(locale);
   const notifications = useNotifications();
+  const [solutionRevision, setSolutionRevision] = useState(0);
   const [managementRevision, setManagementRevision] = useState(0);
   const teamCopy = homeworkWorkflowCopy(locale), editor = homeworkEditorCopy(locale);
   const [authoringTab, setAuthoringTab] = useState<"activity" | "solution" | "requirements" | "questions" | "submission" | "simulation">("activity");
@@ -402,6 +403,7 @@ function LegacyCodingHomeworkActivityView({
   }, [discardWorkflow]);
 
   function reconcileSolution(previous: TeacherSolutionSelection, next: TeacherSolutionSelection) {
+    setSolutionRevision(revision => revision + 1);
     const reconcileDraft = (draft: RequirementDraft, languageKey: string) => requirementsToDraft(
       reconcileTeacherSolutionRequirements(draftToRequirements(draft, languageKey), previous, next)
     );
@@ -758,7 +760,7 @@ function LegacyCodingHomeworkActivityView({
         onSave={() => saveHomework()}
         saveDisabled={!gradingValid || !authoringClient || !onSave || Boolean(workflowRequest && !workflow.draft)}
       />;
-  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} required={draftToRequirements(requirementDraft, assignment.languageKey).requiredFunctions} language={assignment.languageKey} locale={locale} questionsEnabled={questionsEnabled}
+  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} solutionRevision={solutionRevision} exclusions={requirementDraft} required={draftToRequirements(requirementDraft, assignment.languageKey).requiredFunctions} language={assignment.languageKey} locale={locale} questionsEnabled={questionsEnabled}
     disabled={saving} title={title} prompt={assignment.promptMarkdown} request={solutionRequest ?? workflowRequest}
     guidance={objectRecord(assignment.settings.gradingRubricGuidance)}
     onChange={grading => setAssignment(current => ({ ...current, settings: { ...current.settings, grading } }))}
@@ -1284,6 +1286,7 @@ function uploadIdempotencyKey(activityId: string, file: File) {
 
 function requirementsToDraft(requirements: CodingHomeworkAuthoringSubmissionRequirements): RequirementDraft {
   return {
+    providedFunctions: requirements.providedFunctions, providedFiles: requirements.providedFiles,
     signatureRequirements: requirements.requiredFunctions,
     allowedExtensionsText: requirements.allowedExtensions.join(", "),
     ignoredPathsText: requirements.ignoredPaths.join("\n"),
@@ -1297,6 +1300,7 @@ function requirementsToDraft(requirements: CodingHomeworkAuthoringSubmissionRequ
 
 function draftToRequirements(draft: RequirementDraft, languageKey: string): CodingHomeworkAuthoringSubmissionRequirements {
   return {
+    providedFunctions: draft.providedFunctions, providedFiles: draft.providedFiles,
     allowedExtensions: splitCommaList(draft.allowedExtensionsText),
     ignoredPaths: splitLineList(draft.ignoredPathsText),
     languageKey,

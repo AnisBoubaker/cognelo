@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createStoredZip } from "../../../../tests/e2e/fixtures/zip";
 const mocks = vi.hoisted(() => ({ files: vi.fn(), read: vi.fn() }));
-vi.mock("./db-client", () => ({ prisma: { pluginCodingHomeworkAttachment: { findMany: mocks.files } } }));
+vi.mock("./db-client", () => ({ prisma: { pluginCodingHomeworkSubmissionRequirementSet: { findUnique: vi.fn() }, pluginCodingHomeworkAttachment: { findMany: mocks.files } } }));
 vi.mock("./attachment-storage", () => ({ readProvidedAttachmentChunks: mocks.read }));
 import { readCodingHomeworkZip } from "./zip";
 import { baselineFromSources, cSourceFingerprint, excludesProvidedFunction, readProvidedCodeBaseline, selectLearnerFunctions, snapshotProvidedCode, unchangedProvidedFunctionNames } from "./provided-code";

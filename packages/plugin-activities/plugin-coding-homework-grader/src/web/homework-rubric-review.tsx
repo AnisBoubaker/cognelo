@@ -1,4 +1,5 @@
 "use client";
+import { providedTargetsSchema } from "../provided-targets";
 import { useState } from "react";
 import { MarkdownRenderer } from "@cognelo/activity-ui";
 import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, isHomeworkFeedback, objectRecord, type HomeworkRubricFeedback, type HomeworkRubricScore } from "../rubric";
@@ -17,6 +18,9 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const feedback = calculateHomeworkFeedback(value);
   const files = (Array.isArray(submission.files) ? submission.files : []) as Array<{ path: string; sizeBytes: number }>;
   const questions = (Array.isArray(submission.questions) ? submission.questions : []) as Array<{ id: string; questionText: string; studentAnswer: string; context: StudentQuestionContext | null }>;
+  const provided = providedTargetsSchema.parse(submission.provided ?? {});
+  const excluded = [...provided.providedFiles ?? [], ...provided.providedFunctions?.map(fn => fn.filePath + " · " + fn.name) ?? []];
+  const providedLabel = { en: "Provided code excluded from grading", fr: "Code fourni exclu de la notation", zh: "不参与评分的已提供代码", ar: "كود مقدّم مستبعد من التقييم" }[locale];
   const change = (next: HomeworkRubricFeedback) => onFeedbackChange(calculateHomeworkFeedback(next));
   return <div className="stack">
     {submission.teamSubmission === true && <p className="inline-panel muted">{copy.team}</p>}
@@ -24,6 +28,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       <button role="tab" aria-selected={tab === "code"} type="button" onClick={() => setTab("code")}>{copy.files} / {copy.code}</button>
       <button role="tab" aria-selected={tab === "questions"} type="button" onClick={() => setTab("questions")}>{copy.questionTab}</button>
     </div>
+    {tab === "code" && excluded.length > 0 && <details><summary>{providedLabel} ({excluded.length})</summary><ul>{excluded.map(item => <li key={item}><code>{item}</code></li>)}</ul></details>}
     {tab === "code" ? <div className="homework-rubric-review-grid">
       <section className="stack" style={{ minWidth: 0 }}>{readFile ? <HomeworkFileViewer key={String(submission.submissionId)} files={files} readFile={readFile} submitted locale={locale} /> : null}</section>
       <HomeworkRubricFields rubric={feedback.code} title={copy.code} locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} />

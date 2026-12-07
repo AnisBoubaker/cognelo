@@ -1,9 +1,10 @@
+import { matchesHomeworkOutput } from "./output-matcher";
 import { AppError, readExecutionServiceJson, resolveExecutionRunner, runJudge0Job } from "@cognelo/core";
 import { zipSync, strToU8 } from "fflate";
 import { dirname } from "node:path/posix";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { homeworkSourceLanguage } from "./source-language";
-import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult } from "./function-tests";
+import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkReferenceDiagnostic } from "./function-tests";
 
 export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
@@ -82,7 +83,7 @@ export function functionTestArchive(language: Language, executable: string, file
   return Buffer.from(zipSync(archive, { level: 0 })).toString("base64");
 }
 
-export async function homeworkJudge0Executor(language: Language): Promise<Execute> {
+export async function homeworkJudge0Executor(language: Language, onCheck?: (diagnostic: HomeworkReferenceDiagnostic | null) => void): Promise<Execute> {
   const runner = await resolveExecutionRunner("judge0", process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY);
   const get = async (path: string) => readExecutionServiceJson(await fetch(runner.baseUrl + path, { headers: runner.headers, redirect: "error", signal: AbortSignal.timeout(10000) }));
   const languages = await get("/languages");
@@ -101,7 +102,11 @@ export async function homeworkJudge0Executor(language: Language): Promise<Execut
       enable_per_process_and_thread_memory_limit: runner.settings.enablePerProcessAndThreadLimits });
     const status = job.status?.id;
     if (!status || status === 13 || status === 14) throw new AppError(503, "HOMEWORK_TEST_RUNNER_FAILED", "Judge0 could not execute the project.");
-    const normalize = (value: string) => value.replace(/\r\n/g, "\n").replace(/\n$/, "");
-    return status === 3 && normalize(Buffer.from(typeof job.stdout === "string" ? job.stdout : "", "base64").toString("utf8")) === normalize(test.expectedOutput);
+    const decode = (value: unknown) => typeof value === "string" ? Buffer.from(value, "base64").toString("utf8") : "";
+    const output = decode(job.stdout);
+    const passed = status === 3 && matchesHomeworkOutput(test, output);
+    onCheck?.(passed ? null : { status: status === 3 ? "" : job.status?.description ?? "", output: output.slice(0, 4000),
+      error: (decode(job.compile_output) || decode(job.stderr)).slice(0, 4000) });
+    return passed;
   };
 }

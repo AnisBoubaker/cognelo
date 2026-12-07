@@ -1,6 +1,6 @@
 import { assertHomeworkGenerationActivated } from "./stage-activation";
 import { generatePreparedHomeworkQuestions } from "./prepared-question-generation";
-import { snapshotProvidedCode, readProvidedCodeBaseline } from "./provided-code";
+import { currentQuestionBaseline, snapshotProvidedCode, readProvidedCodeBaseline } from "./provided-code";
 import { getHomeworkQuestionLanguage } from "./question-generation-policy";
 import { getHomeworkQuestionConnection, storedHomeworkAiSelection } from "./ai-selection";
 import { randomUUID } from "node:crypto";
@@ -36,7 +36,8 @@ export async function processPreparedHomework(job: BackgroundJobRecord) {
   try {
     const sources = [];
     for (const file of submission.files.filter(file => file.languageKey === "c" || file.languageKey === "python")) sources.push({ path: file.path, languageKey: file.languageKey!, content: (await readFrozenHomeworkFile(file)).toString("utf8") });
-    const providedCode = readProvidedCodeBaseline(metadata.providedCode) ?? await snapshotProvidedCode(scope.activityId);
+    const pinnedBaseline = readProvidedCodeBaseline(metadata.providedCode);
+    const providedCode = pinnedBaseline ? await currentQuestionBaseline(pinnedBaseline, scope.activityId) : await snapshotProvidedCode(scope.activityId);
     if (!metadata.providedCode) await prisma.pluginCodingHomeworkSubmission.updateMany({ where: { id: submissionId, status: "processing" }, data: { metadata: json({ ...metadata, providedCode }) } });
     const pinnedModel = storedHomeworkAiSelection(metadata.questionGenerationAi);
     const connection = pinnedModel ? await getCourseAiAgentConnection(scope.user, scope.courseId, pinnedModel, "generation", true) : await getHomeworkQuestionConnection(scope);

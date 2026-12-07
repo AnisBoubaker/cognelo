@@ -1,4 +1,4 @@
-import { snapshotProvidedCode, readProvidedCodeBaseline, selectLearnerFunctions } from "./provided-code";
+import { currentQuestionBaseline, snapshotProvidedCode, readProvidedCodeBaseline, selectLearnerFunctions } from "./provided-code";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -130,7 +130,8 @@ export async function analyzeCodingHomeworkSubmission(scope: AnalysisScope, inpu
     const provider = createDeterministicContentEmbeddingProvider();
     const sourceFiles = await readStoredSourceFiles(submission.files);
     const parseResult = await parseCodingHomeworkSourceFiles(sourceFiles);
-    const providedCode = readProvidedCodeBaseline(normalizeObject(submission.metadata).providedCode) ?? await snapshotProvidedCode(scope.activityId);
+    const pinnedBaseline = readProvidedCodeBaseline(normalizeObject(submission.metadata).providedCode);
+    const providedCode = pinnedBaseline ? await currentQuestionBaseline(pinnedBaseline, scope.activityId) : await snapshotProvidedCode(scope.activityId);
     const comparison = selectLearnerFunctions(parseResult.functions, providedCode);
     const fileIdsByPath = new Map(submission.files.map((file) => [file.path, file.id]));
     const snapshot = submission.documentationSnapshotId ? await findSnapshot(scope, submission.documentationSnapshotId) : null;

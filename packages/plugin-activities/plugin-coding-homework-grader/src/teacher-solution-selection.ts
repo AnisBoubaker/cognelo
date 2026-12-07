@@ -3,7 +3,7 @@ export type TeacherSolutionSelection = {
   files: ReadonlyArray<{ path: string }>;
   functions: ReadonlyArray<{ key: string; sourcePath: string; functionName: string; signature?: { returnType: string; parameterTypes: string[] } }>;
 };
-type Requirements = {
+type Requirements = import("./provided-targets").ProvidedTargets & {
   requiredFiles: Array<{ path: string; description?: string }>;
   requiredFunctions: Array<{ name: string; filePath?: string; returnType?: string; parameterTypes?: string[]; required?: boolean; description?: string }>;
 };
@@ -14,6 +14,9 @@ export function reconcileTeacherSolutionRequirements<T extends Requirements>(req
   const removedFiles = new Set(previous.files.filter(file => !remainingFiles.has(file.path)).map(file => file.path));
   return {
     ...requirements,
+    ...(requirements.providedFiles && { providedFiles: requirements.providedFiles.filter(path => !removedFiles.has(path)) }),
+    ...(requirements.providedFunctions && { providedFunctions: requirements.providedFunctions.filter(target =>
+      next.functions.some(fn => fn.sourcePath === target.filePath && fn.functionName === target.name)) }),
     requiredFiles: requirements.requiredFiles.filter(file => !removedFiles.has(file.path)),
     requiredFunctions: requirements.requiredFunctions.flatMap(requirement => {
       if (requirement.filePath && removedFiles.has(requirement.filePath)) return [];

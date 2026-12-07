@@ -20,6 +20,7 @@ const coreMocks = vi.hoisted(() => ({
 }));
 
 const dbMocks = vi.hoisted(() => ({
+  pluginCodingHomeworkSubmissionRequirementSet: { findUnique: vi.fn() },
   pluginCodingHomeworkAssignment: {
     findUnique: vi.fn()
   },

@@ -1,3 +1,5 @@
+import { providedFields, isProvided } from "./provided-targets";
+import { assertValidTestMatchers } from "./test-matcher-validation";
 import { homeworkGradingPolicy } from "./rubric";
 import { updateCourseActivitySubmissionStage } from "@cognelo/core";
 import { homeworkWorkflowDraftSchema } from "./workflow-contract";
@@ -33,6 +35,7 @@ const functionRequirementSchema = z.object({
 });
 
 export const codingHomeworkSubmissionRequirementsSchema = z.object({
+  ...providedFields,
   allowedExtensions: z.array(z.string().trim().min(1).max(24)).default([".c", ".h"]),
   ignoredPaths: z.array(z.string().trim().min(1).max(500)).default([]),
   languageKey: z.string().trim().min(1).max(40).default("c"),
@@ -259,10 +262,13 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
 
 async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerContext, assignment: z.infer<typeof assignmentInputSchema>, requirements: CodingHomeworkSubmissionRequirements) {
   const policy = homeworkGradingPolicy(assignment.settings);
+  for (const suite of policy.functionTests ?? []) assertValidTestMatchers(suite.cases);
   if (!policy.enabled || !policy.testWeightPercent) return;
+  const active = (policy.functionTests ?? []).filter(suite => !isProvided(requirements, suite.filePath, suite.name));
+  if (!active.length) throw new AppError(400, "HOMEWORK_TEST_TARGET", "All tested functions are provided. Add tests to a student function or set test points to zero.");
   const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
   const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
-  for (const suite of policy.functionTests ?? []) {
+  for (const suite of active) {
     const required = requirements.requiredFunctions.some(fn => fn.required !== false && fn.name === suite.name && (!fn.filePath || fn.filePath === suite.filePath));
     const matches = functions.filter(fn => fn.sourcePath === suite.filePath && fn.functionName === suite.name && fn.languageKey === assignment.languageKey);
     if (!required || matches.length !== 1) throw new AppError(400, "HOMEWORK_TEST_TARGET", `Select ${suite.filePath}: ${suite.name} as a required reference function or remove its tests.`);

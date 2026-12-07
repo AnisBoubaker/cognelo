@@ -7,9 +7,9 @@ import { homeworkGradingSchema, defaultHomeworkGrading, type HomeworkGradingPoli
 import { homeworkRubricCopy } from "./rubric-copy";
 import type { HomeworkRequest } from "./workflow-types";
 
-export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, required, language, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
+export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, required, exclusions, solutionRevision, language, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
   policy: HomeworkGradingPolicy; onChange: (value: HomeworkGradingPolicy) => void; questionsEnabled: boolean; locale: "en" | "fr" | "zh" | "ar";
-  required: { filePath?: string; name: string; required?: boolean }[]; language: string;
+  solutionRevision: number; exclusions: import("../provided-targets").ProvidedTargets; required: { filePath?: string; name: string; required?: boolean }[]; language: string;
   request?: HomeworkRequest; title: string; prompt: string; guidance: Record<string, unknown>; onGuidanceSaved: (kind: "code" | "questions", guidance: string) => void; disabled: boolean;
 }) {
   const copy = homeworkRubricCopy(locale), notifications = useNotifications(), id = useId();
@@ -88,7 +88,7 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, requi
             <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent + policy.testWeightPercent}</p>
           </>}
         </AuthoringSection>}
-        {activeTab === "tests" && <HomeworkFunctionTests locale={locale} suites={policy.functionTests ?? []} onChange={functionTests => onChange({ ...policy, functionTests })} required={required} language={language} prompt={prompt} request={request} disabled={disabled} />}
+        {activeTab === "tests" && <HomeworkFunctionTests key={solutionRevision} locale={locale} suites={policy.functionTests ?? []} onChange={functionTests => onChange({ ...policy, functionTests })} exclusions={exclusions} required={required} language={language} prompt={prompt} request={request} disabled={disabled} />}
         {activeTab === "code" && rubricEditor("code")}
         {activeTab === "questions" && <>
           <AuthoringSection title={copy.warningTitle} icon="alert" help={copy.warningHelp}>

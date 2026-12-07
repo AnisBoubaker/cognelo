@@ -312,3 +312,5 @@ Validation: all 2,363 unit tests, workspace/scripts typechecks, architecture che
 ## Function test grading
 
 Implemented private per-function test suites, editable AI-generated cases, reference checks and teacher-triggered Judge0 grading for C and Python. Tests combine with project and question rubrics through the existing gradebook. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
+
+Homework test authoring now supports exact, contained-line and RE2 output checks, grouped function counts and a focused case editor. Explicit provided file/function roles exclude teacher code from test scores, rubric evidence and challenge targets.

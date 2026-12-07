@@ -1,4 +1,4 @@
-import { snapshotProvidedCode, readProvidedCodeBaseline, selectLearnerFunctions, excludesProvidedFunction, unchangedProvidedFunctionNames } from "./provided-code";
+import { currentQuestionBaseline, snapshotProvidedCode, readProvidedCodeBaseline, selectLearnerFunctions, excludesProvidedFunction, unchangedProvidedFunctionNames } from "./provided-code";
 import { getHomeworkQuestionLanguage, homeworkQuestionSystemPrompt } from "./question-generation-policy";
 import { makeStudentQuestionContext, studentQuestionContext } from "./question-context";
 import { createHash } from "node:crypto";
@@ -125,8 +125,9 @@ async function generateChallengeQuestions(scope: GenerationScope, input: unknown
     include: { file: { select: { path: true, languageKey: true } } },
     orderBy: [{ divergenceScore: "desc" }, { functionName: "asc" }]
   });
-  const providedCode = readProvidedCodeBaseline(normalizeObject(submission.metadata).providedCode) ?? await snapshotProvidedCode(scope.activityId);
-  const eligible = selectLearnerFunctions(submittedFunctions, providedCode).eligible;
+  const pinnedBaseline = readProvidedCodeBaseline(normalizeObject(submission.metadata).providedCode);
+  const providedCode = pinnedBaseline ? await currentQuestionBaseline(pinnedBaseline, scope.activityId) : await snapshotProvidedCode(scope.activityId);
+  const { eligible, excluded } = selectLearnerFunctions(submittedFunctions, providedCode);
   const candidates = eligible.filter(fn => fn.selectedForQuestion);
   if (!candidates.length) {
     throw new AppError(400, "CODING_HOMEWORK_CANDIDATES_EMPTY", "No new or modified candidate functions remain after excluding unchanged provided code. Analyze the student’s implementation before generating questions.");
@@ -162,7 +163,7 @@ async function generateChallengeQuestions(scope: GenerationScope, input: unknown
 
     for (let index = 0; index < generationCandidates.length; index += 1) {
       const candidate = generationCandidates[index];
-      const excludedNames = unchangedProvidedFunctionNames(providedCode, eligible);
+      const excludedNames = unchangedProvidedFunctionNames(providedCode, eligible, excluded);
       const prompt = buildChallengeQuestionPrompt({
         assignment: {
           generationInstructions: assignment?.generationInstructions ?? "",

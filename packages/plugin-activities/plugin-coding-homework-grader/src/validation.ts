@@ -1,3 +1,4 @@
+import { isProvided } from "./provided-targets";
 import { normalizeCParameter, normalizeCReturnType } from "./c-signatures";
 import type {
   CodingHomeworkFunctionRequirement,
@@ -119,11 +120,14 @@ export async function validateCodingHomeworkArchive(input: CodingHomeworkArchive
     }));
   allIssues.push(...parserIssues);
 
+  const studentFunctions = parseResult.functions.filter(fn => !isProvided(requirements, fn.sourcePath, fn.functionName));
+  const studentLocations = studentFunctions.map(fn => ({ filePath: fn.sourcePath, functionName: fn.functionName }));
   for (const requirement of requirements.requiredFunctions ?? []) {
+    if (requirement.filePath && isProvided(requirements, requirement.filePath, requirement.name)) continue;
     if (requirement.required === false) {
       continue;
     }
-    if (!hasRequiredFunction(requirement, matchedFunctions)) {
+    if (!hasRequiredFunction(requirement, studentLocations)) {
       allIssues.push({
         code: "missing_function",
         functionName: requirement.name,
@@ -132,7 +136,7 @@ export async function validateCodingHomeworkArchive(input: CodingHomeworkArchive
         severity: "error"
       });
     } else if (requirement.parameterTypes || requirement.returnType) {
-      const candidates = parseResult.functions.filter(fn => fn.functionName === requirement.name
+      const candidates = studentFunctions.filter(fn => fn.functionName === requirement.name
         && (!requirement.filePath || normalizeRequirementPath(fn.sourcePath) === normalizeRequirementPath(requirement.filePath)));
       const matches = candidates.some(fn => fn.signature
         && (!requirement.returnType || normalizeCReturnType(requirement.returnType) === fn.signature.returnType)

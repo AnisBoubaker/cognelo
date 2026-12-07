@@ -24,7 +24,7 @@ export async function generatePreparedHomeworkQuestions(input: {
   const parsed = await parseCodingHomeworkSourceFiles(sources);
   const comparison = selectLearnerFunctions(parsed.functions, providedCode);
   const candidates = comparison.eligible.slice(0, Math.max(1, Math.min(50, Number(settings.candidateLimit ?? 5))));
-  const fallbackSources = sources.filter(file => !providedCode.files.includes(homeworkSourceFingerprint(file.content, file.languageKey)));
+  const fallbackSources = sources.filter(file => !providedCode.providedFiles?.includes(file.path) && !providedCode.providedFunctions?.some(fn => fn.filePath === file.path) && !providedCode.files.includes(homeworkSourceFingerprint(file.content, file.languageKey)));
   if (!candidates.length && (parsed.functions.length > 0 || providedCode.functions.length > 0 || !fallbackSources.length)) {
     throw new NonRetryableBackgroundJobError("No new or modified function could be identified for challenge questions. Unchanged teacher-provided code is excluded; review the student's implementation before requesting a new submission.", "HOMEWORK_NO_ELIGIBLE_CODE");
   }
@@ -42,7 +42,7 @@ export async function generatePreparedHomeworkQuestions(input: {
     const source = candidate?.functionCode ?? fallbackSource.slice(0, 20_000);
     const matches = indexes.length ? await search.search(source.slice(0, 1800) || String(settings.promptMarkdown).slice(0, 1800), Number(settings.retrievedExampleCount ?? 3), signal) : [];
     const context = makeStudentQuestionContext({ code: source, filePath: candidate?.sourcePath, functionName: candidate?.functionName, truncated: !candidate && fallbackSource.length > 20_000, languageKey: String(settings.languageKey ?? "c") });
-    const excludedNames = unchangedProvidedFunctionNames(providedCode, comparison.eligible);
+    const excludedNames = unchangedProvidedFunctionNames(providedCode, comparison.eligible, comparison.excluded);
     const questionRequest = { excludedProvidedFunctionNames: excludedNames.slice(0, 100), assignment: settings.promptMarkdown, submittedFunction: candidate?.functionName,
       submittedFile: candidate?.sourcePath, submittedCode: context.code, privateReferenceContext: matches.map(match => ({ title: match.title, text: match.text })),
       questionNumber: index + 1, totalQuestions: questionCount, previousQuestions: generated.map(question => question.text) };
