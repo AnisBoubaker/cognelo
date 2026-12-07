@@ -3,12 +3,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { HomeworkFunctionTests } from "./homework-function-tests";
 import { createPortal } from "react-dom";
 import { AuthoringSection, ActionIcon, ConfirmationDialog, HelpLabel, ProgressDialog, SideNavigation, ToggleSwitch, useActivityKnowledgeGeneration, useNotifications } from "@cognelo/activity-ui";
-import { homeworkGradingSchema, defaultHomeworkGrading, type HomeworkGradingPolicy, type HomeworkCriterion } from "../rubric";
+import { componentWeight, homeworkComponents, selectedComponents, setHomeworkComponentPoints, toggleHomeworkComponent } from "../grading-components";
+import { homeworkRubricReady, defaultHomeworkGrading, type HomeworkGradingPolicy, type HomeworkCriterion } from "../rubric";
 import { homeworkRubricCopy } from "./rubric-copy";
 import type { HomeworkRequest } from "./workflow-types";
 
-export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, required, exclusions, solutionRevision, language, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
-  policy: HomeworkGradingPolicy; onChange: (value: HomeworkGradingPolicy) => void; questionsEnabled: boolean; locale: "en" | "fr" | "zh" | "ar";
+export function HomeworkRubricEditor({ policy, gradingError, onChange, questionsEnabled, required, exclusions, solutionRevision, language, locale, request, title, prompt, guidance, onGuidanceSaved, disabled }: {
+  gradingError: string | null; policy: HomeworkGradingPolicy; onChange: (value: HomeworkGradingPolicy) => void; questionsEnabled: boolean; locale: "en" | "fr" | "zh" | "ar";
   solutionRevision: number; exclusions: import("../provided-targets").ProvidedTargets; required: { filePath?: string; name: string; required?: boolean }[]; language: string;
   request?: HomeworkRequest; title: string; prompt: string; guidance: Record<string, unknown>; onGuidanceSaved: (kind: "code" | "questions", guidance: string) => void; disabled: boolean;
 }) {
@@ -38,16 +39,18 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, requi
     } catch (error) { if (mounted.current && !pending.signal.aborted && token === sequence.current) notifications.error(error instanceof Error ? error.message : copy.error); }
     finally { if (mounted.current && token === sequence.current) setBusy(false); }
   }
-  const valid = homeworkGradingSchema.safeParse(policy).success && (!policy.enabled || questionsEnabled || policy.questionsWeightPercent === 0);
-  const assessQuestions = questionsEnabled && policy.assessQuestions !== false;
-  const remaining = 100 - policy.testWeightPercent;
-  const tabs = [{ id: "general", label: copy.general },
-    ...(policy.enabled ? [{ id: "tests", label: copy.tests }] : []),
-    ...(policy.enabled && policy.codeWeightPercent > 0 ? [{ id: "code", label: copy.code }] : []),
-    ...(policy.enabled && assessQuestions ? [{ id: "questions", label: copy.challengeQuestions }] : [])];
+  const selection = selectedComponents(policy, questionsEnabled);
+  const activeComponents = homeworkComponents.filter(key => selection[key]);
+  const controls = {
+    tests: { label: copy.useTests, points: copy.testPoints, tab: copy.tests },
+    code: { label: copy.useCodeRubric, points: copy.codePoints, tab: copy.code },
+    questions: { label: copy.assessQuestions, points: copy.questionPoints, tab: copy.challengeQuestions }
+  };
+  const tabs = [{ id: "general", label: copy.general }, ...activeComponents.map(key => ({ id: key, label: controls[key].tab }))];
   const activeTab = tabs.some(item => item.id === tab) ? tab : "general";
   useEffect(() => { if (tab !== activeTab) setTab(activeTab); }, [tab, activeTab]);
   const rubricEditor = (kind: "code" | "questions") => <AuthoringSection title={kind === "code" ? copy.code : copy.questions} icon="review" tone="violet">
+    {!homeworkRubricReady(policy[kind].criteria) && <p className="muted">{copy.draftRubric}</p>}
     <div className="row wrap">
       <button type="button" disabled={disabled || policy[kind].criteria.length >= 20} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute([...policy[kind].criteria, { id: crypto.randomUUID(), title: copy.criterion, description: "", weightPercent: 1 }]) } })}><ActionIcon name="add" />{copy.add}</button>
       {request && <button type="button" disabled={disabled || busy || !title.trim()} onClick={() => { setGuidanceDraft(typeof guidance[kind] === "string" ? guidance[kind] as string : ""); setDialog(kind); }}><ActionIcon name="generate" />{copy.generate}</button>}
@@ -66,27 +69,19 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, requi
         tabs={{ idPrefix: id, panelId: `${id}-panel`, onSelect: setTab }} />
       <section id={`${id}-panel`} role="tabpanel" className="settings-content stack">
         {activeTab === "general" && <AuthoringSection title={copy.general} icon="review" tone="violet">
-          <ToggleSwitch locale={locale} label={copy.enabled} checked={policy.enabled} disabled={disabled} onChange={enabled => { setTab("general"); onChange({ ...policy, enabled }); }} />
-          {policy.enabled && <>
-            <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions || remaining === 0} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? Math.ceil(remaining * 0.7) : 0, questionsWeightPercent: enabled ? Math.floor(remaining * 0.3) : remaining }); }} /></HelpLabel>
-            <HelpLabel label={copy.assessQuestions} help={questionsEnabled ? copy.questionsAssessmentHelp : copy.questionsUnavailableHelp}><ToggleSwitch locale={locale} label={copy.assessQuestions} checked={assessQuestions} disabled={disabled || !questionsEnabled} onChange={enabled => { setTab("general"); onChange({ ...policy, assessQuestions: enabled, ...(!enabled ? { codeWeightPercent: remaining, questionsWeightPercent: 0 } : {}) }); }} /></HelpLabel>
-            <div className="settings-grid">
-              <label className="field"><span>{copy.testPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} value={policy.testWeightPercent} onChange={event => {
-                const testWeightPercent = Math.min(100, Math.max(0, Number(event.target.value)));
-                const questionsWeightPercent = assessQuestions ? Math.min(policy.questionsWeightPercent, 100 - testWeightPercent) : 0;
-                onChange({ ...policy, testWeightPercent, questionsWeightPercent, codeWeightPercent: 100 - testWeightPercent - questionsWeightPercent });
-              }} /></label>
-              <label className="field"><span>{copy.codePoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled} readOnly={!assessQuestions} value={policy.codeWeightPercent} onChange={event => {
-                const codeWeightPercent = Math.min(remaining, Math.max(0, Number(event.target.value)));
-                onChange({ ...policy, codeWeightPercent, questionsWeightPercent: remaining - codeWeightPercent });
-              }} /></label>
-              <label className="field"><span>{copy.questionPoints}</span><input type="number" min={0} max={100} step={1} disabled={disabled || !assessQuestions} value={policy.questionsWeightPercent} onChange={event => {
-                const questionsWeightPercent = Math.min(remaining, Math.max(0, Number(event.target.value)));
-                onChange({ ...policy, questionsWeightPercent, codeWeightPercent: remaining - questionsWeightPercent });
-              }} /></label>
-            </div>
-            <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent + policy.testWeightPercent}</p>
-          </>}
+          <div className="hw-component-list">
+            {homeworkComponents.map(key => <div className="hw-component-row" key={key}>
+              <div><ToggleSwitch locale={locale} label={controls[key].label} checked={selection[key]}
+                disabled={disabled || (key === "questions" && !questionsEnabled)}
+                onChange={on => onChange(toggleHomeworkComponent(policy, key, on, questionsEnabled))} />
+                {key === "questions" && !questionsEnabled && <small className="muted">{copy.questionsUnavailableHelp}</small>}
+              </div>
+              {selection[key] && <label className="field"><span>{controls[key].points}</span>
+                <input type="number" min={0} max={100} step={1} disabled={disabled} readOnly={activeComponents.length === 1}
+                  value={policy[componentWeight[key]]} onChange={event => onChange(setHomeworkComponentPoints(policy, key, Number(event.target.value), questionsEnabled))} /></label>}
+            </div>)}
+          </div>
+          {activeComponents.length ? <p>{copy.total}: {activeComponents.reduce((sum, key) => sum + policy[componentWeight[key]], 0)}</p> : <p>{copy.manualOnly}</p>}
         </AuthoringSection>}
         {activeTab === "tests" && <HomeworkFunctionTests key={solutionRevision} locale={locale} suites={policy.functionTests ?? []} onChange={functionTests => onChange({ ...policy, functionTests })} exclusions={exclusions} required={required} language={language} prompt={prompt} request={request} disabled={disabled} />}
         {activeTab === "code" && rubricEditor("code")}
@@ -102,7 +97,7 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, requi
           </AuthoringSection>
           {rubricEditor("questions")}
         </>}
-        {!valid && <p role="alert" className="error">{policy.enabled && policy.testWeightPercent > 0 && !policy.functionTests?.length ? copy.needsTests : copy.invalid}</p>}
+        {gradingError && <p role="alert" className="error">{gradingError}</p>}
       </section>
     </div>
     {typeof document !== "undefined" && createPortal(<>

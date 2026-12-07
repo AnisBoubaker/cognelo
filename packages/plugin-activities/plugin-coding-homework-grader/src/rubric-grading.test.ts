@@ -23,6 +23,12 @@ beforeEach(() => {
   mocks.model.mockResolvedValue(JSON.stringify({ noAnswerProvided: false, summary: "Réponse claire", criteria: [{ criterionId: "criterion", scorePercent: 80, feedback: "Bonne justification" }] }));
 });
 describe("homework rubric assessment boundary", () => {
+  it("allows draft rubrics to be stored but refuses to score an unfinished component", async () => {
+    mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, code: { criteria: [], instructions: "" } } } });
+    await expect(evaluateHomeworkWithAi(context)).rejects.toMatchObject({ code: "HOMEWORK_CODE_RUBRIC_INCOMPLETE" });
+    expect(mocks.model).not.toHaveBeenCalled();
+    expect(mocks.artifact).not.toHaveBeenCalled();
+  });
   it("honors a disabled challenge component without clearing its rubric or making question-model calls", async () => {
     mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0,
       questionWarning: { enabled: true, thresholdPercent: 60, mode: "mean" } } }, promptMarkdown: "Add one" });

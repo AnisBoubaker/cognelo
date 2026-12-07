@@ -25,20 +25,20 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   return <div className="stack">
     {submission.teamSubmission === true && <p className="inline-panel muted">{copy.team}</p>}
     <div className="tabs" role="tablist" aria-label={copy.grading}>
-      <button role="tab" aria-selected={tab === "code"} type="button" onClick={() => setTab("code")}>{copy.files} / {copy.code}</button>
+      <button role="tab" aria-selected={tab === "code"} type="button" onClick={() => setTab("code")}>{copy.files}{(feedback.codeWeightPercent > 0 || feedback.code.criteria.length > 0) && " / " + copy.code}</button>
       <button role="tab" aria-selected={tab === "questions"} type="button" onClick={() => setTab("questions")}>{copy.questionTab}</button>
     </div>
     {tab === "code" && excluded.length > 0 && <details><summary>{providedLabel} ({excluded.length})</summary><ul>{excluded.map(item => <li key={item}><code>{item}</code></li>)}</ul></details>}
     {tab === "code" ? <div className="homework-rubric-review-grid">
       <section className="stack" style={{ minWidth: 0 }}>{readFile ? <HomeworkFileViewer key={String(submission.submissionId)} files={files} readFile={readFile} submitted locale={locale} /> : null}</section>
-      <HomeworkRubricFields rubric={feedback.code} title={copy.code} locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} />
+      {(feedback.codeWeightPercent > 0 || feedback.code.criteria.length > 0) && <HomeworkRubricFields rubric={feedback.code} title={copy.code} locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} />}
     </div> : <div className="stack">{questions.map((question, index) => {
       const rubric = feedback.questions.find(item => item.id === question.id);
       return <section className="inline-panel stack" key={question.id}>
         <h3>{copy.question} {index + 1}</h3>
         <MarkdownRenderer markdown={question.questionText} />
         <div className="homework-rubric-review-grid"><div className="stack" style={{ minWidth: 0 }}><QuestionCodeContext context={question.context ?? undefined} locale={locale} /><strong>{copy.answer}</strong><p style={{ whiteSpace: "pre-wrap" }}>{question.studentAnswer.trim() || copy.noAnswer}</p></div>
-          {rubric && <HomeworkRubricFields rubric={rubric} title={copy.questions} locale={locale} readOnly={readOnly} onChange={next => change({ ...feedback, questions: feedback.questions.map(item => item.id === question.id ? { ...next, id: question.id } : item) })} />}
+          {rubric && (feedback.questionsWeightPercent > 0 || rubric.criteria.length > 0) && <HomeworkRubricFields rubric={rubric} title={copy.questions} locale={locale} readOnly={readOnly} onChange={next => change({ ...feedback, questions: feedback.questions.map(item => item.id === question.id ? { ...next, id: question.id } : item) })} />}
         </div>
       </section>;
     })}</div>}

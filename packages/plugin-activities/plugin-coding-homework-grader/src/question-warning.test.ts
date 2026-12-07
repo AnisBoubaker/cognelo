@@ -4,7 +4,7 @@ import { homeworkQuestionWarning } from "./question-warning";
 
 const criterion = { id: "understanding", title: "Understanding", description: "", weightPercent: 100 };
 function feedback(scores: Array<number | null>) {
-  const policy = defaultHomeworkGrading(); policy.questions.criteria = [criterion];
+  const policy = { ...defaultHomeworkGrading(), enabled: true }; policy.questions.criteria = [criterion];
   const draft = homeworkFeedbackDraft(policy, scores.map((_, index) => String(index)));
   scores.forEach((score, index) => { draft.questions[index].criteria[0].scorePercent = score; });
   return draft;
@@ -28,13 +28,13 @@ describe("challenge-answer warning rules", () => {
     expect(homeworkQuestionWarning(policy, feedback([]))).toBeNull();
     expect(homeworkQuestionWarning({ ...policy, enabled: false }, feedback([0]))).toBeNull();
   });
-  it("preserves legacy defaults and validates warning mode, threshold and a usable answer rubric", () => {
+  it("preserves legacy defaults and validates warning settings and allows the answer rubric to be drafted later", () => {
     const legacy = defaultHomeworkGrading();
     const { questionWarning: _warning, ...oldPolicy } = legacy;
     expect(homeworkGradingSchema.parse(oldPolicy).questionWarning.enabled).toBe(false);
     for (const invalid of [{ ...policy, thresholdPercent: -1 }, { ...policy, thresholdPercent: 101 }, { ...policy, mode: "unknown" }]) {
       expect(homeworkGradingSchema.safeParse({ ...legacy, questionWarning: invalid }).success).toBe(false);
     }
-    expect(homeworkGradingSchema.safeParse({ ...legacy, enabled: true, codeWeightPercent: 100, questionsWeightPercent: 0, code: { criteria: [criterion], instructions: "" }, questionWarning: policy }).success).toBe(false);
+    expect(homeworkGradingSchema.safeParse({ ...legacy, enabled: true, codeWeightPercent: 100, questionsWeightPercent: 0, code: { criteria: [criterion], instructions: "" }, questionWarning: policy }).success).toBe(true);
   });
 });

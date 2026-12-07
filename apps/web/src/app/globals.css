@@ -7889,3 +7889,10 @@ button.coding-authoring-blank-remove [data-action-icon] {
 .hw-test-dialog .hw-test-fields { padding: 0; }
 .hw-test-dialog .dialog-actions { margin-top: 1rem; }
 .hw-test-dialog .hw-test-delete { margin-inline-end: auto; }
+.hw-component-list { display: grid; }
+.hw-component-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(9rem, 13rem); gap: 1rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.hw-component-row .field span { font-size: .85rem; color: var(--muted); }
+@media (max-width: 680px) {
+  .hw-component-row { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
+  .hw-component-row .field { max-width: 12rem; }
+}

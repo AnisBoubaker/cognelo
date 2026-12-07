@@ -3,6 +3,7 @@ import { assertValidTestMatchers } from "./test-matcher-validation";
 import { homeworkGradingPolicy } from "./rubric";
 import { updateCourseActivitySubmissionStage } from "@cognelo/core";
 import { homeworkWorkflowDraftSchema } from "./workflow-contract";
+import { selectedComponents } from "./grading-components";
 import { homeworkQuestionsEnabled } from "./question-policy";
 import { codingHomeworkAttachmentPath } from "./attachment-storage";
 export { codingHomeworkAttachmentPath } from "./attachment-storage";
@@ -262,10 +263,10 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
 
 async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerContext, assignment: z.infer<typeof assignmentInputSchema>, requirements: CodingHomeworkSubmissionRequirements) {
   const policy = homeworkGradingPolicy(assignment.settings);
-  for (const suite of policy.functionTests ?? []) assertValidTestMatchers(suite.cases);
-  if (!policy.enabled || !policy.testWeightPercent) return;
+  if (!selectedComponents(policy, homeworkQuestionsEnabled(assignment.settings)).tests) return;
   const active = (policy.functionTests ?? []).filter(suite => !isProvided(requirements, suite.filePath, suite.name));
-  if (!active.length) throw new AppError(400, "HOMEWORK_TEST_TARGET", "All tested functions are provided. Add tests to a student function or set test points to zero.");
+  for (const suite of active) assertValidTestMatchers(suite.cases);
+  if (!policy.testWeightPercent || !active.length) return;
   const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
   const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
   for (const suite of active) {
@@ -278,7 +279,7 @@ async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerCon
 function validateHomeworkGradingSettings(settings: Record<string, unknown>) {
   const grading = homeworkGradingPolicy(settings);
   if (grading.enabled && settings.questionGenerationEnabled === false && grading.questionsWeightPercent !== 0) throw new AppError(400, "HOMEWORK_GRADING_WEIGHTS_INVALID", "Question-answer points must be zero when questions are disabled.");
-  if (grading.questionWarning.enabled && settings.questionGenerationEnabled === false) throw new AppError(400, "HOMEWORK_QUESTION_WARNING_INVALID", "Enable challenge questions before enabling their review warning.");
+  if (grading.enabled && grading.assessQuestions && grading.questionWarning.enabled && settings.questionGenerationEnabled === false) throw new AppError(400, "HOMEWORK_QUESTION_WARNING_INVALID", "Enable challenge questions before enabling their review warning.");
 }
 
 export async function uploadCodingHomeworkAssignmentPdf(owner: OwnerContext, input: unknown) {

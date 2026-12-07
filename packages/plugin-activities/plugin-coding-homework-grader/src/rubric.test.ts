@@ -16,9 +16,16 @@ describe("homework rubric composition", () => {
     expect(defaultHomeworkGrading().enabled).toBe(false);
     expect(defaultHomeworkGrading(false)).toMatchObject({ codeWeightPercent: 100, questionsWeightPercent: 0, testWeightPercent: 0 });
   });
-  it("rejects nonzero test points, duplicate criteria and invalid component/criterion totals", () => {
+  it("rejects inconsistent component totals and duplicate criterion identities", () => {
     expect(homeworkGradingSchema.safeParse(policy).success).toBe(true);
-    for (const invalid of [{ ...policy, testWeightPercent: 1 }, { ...policy, codeWeightPercent: 60 }, { ...policy, code: { ...policy.code, criteria: [criterion, criterion] } }, { ...policy, questions: { ...policy.questions, criteria: [] } }]) expect(homeworkGradingSchema.safeParse(invalid).success).toBe(false);
+    for (const invalid of [{ ...policy, testWeightPercent: 1 }, { ...policy, codeWeightPercent: 60 }, { ...policy, code: { ...policy.code, criteria: [criterion, criterion] } }]) expect(homeworkGradingSchema.safeParse(invalid).success).toBe(false);
+  });
+  it("saves unfinished rubrics while keeping them unscorable", () => {
+    const incomplete = { ...policy, code: { criteria: [{ ...criterion, title: "", weightPercent: 35 }], instructions: "" }, questions: { criteria: [], instructions: "" } };
+    expect(homeworkGradingSchema.safeParse(incomplete).success).toBe(true);
+    const draft = homeworkFeedbackDraft(incomplete, ["question"]);
+    draft.code.criteria[0].scorePercent = 100;
+    expect(calculateHomeworkFeedback(draft)).toMatchObject({ codeScore: null, combinedScore: null });
   });
   it("keeps missing grades pending and distinguishes an explicit zero", () => {
     const draft = homeworkFeedbackDraft(policy, ["one", "two"]);

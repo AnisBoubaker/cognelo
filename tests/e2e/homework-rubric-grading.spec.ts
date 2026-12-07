@@ -21,14 +21,14 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
     await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current.assignment, promptMarkdown: "Write a function that adds two integers.", settings: { questionGenerationEnabled: false, grading: policy(false) } }, requirements: {} } }));
     await page.goto(`/courses/${data.courseId}/activities/${id}`);
     await page.getByRole("tab", { name: "Grading", exact: true }).click();
-    await expect(page.getByRole("switch", { name: "Use tests and rubrics", exact: true })).toBeChecked();
+    await expect(page.getByRole("switch", { name: "Use code rubric", exact: true })).toBeChecked();
     await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Challenge questions", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("tab", { name: "Tests", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Tests", exact: true })).toHaveCount(0);
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveValue("100");
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveAttribute("readonly", "");
-    await expect(page.getByLabel("Question-answer points", { exact: true })).toHaveValue("0");
-    await expect(page.getByLabel("Question-answer points", { exact: true })).toBeDisabled();
+    await expect(page.getByLabel("Question-answer points", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Assess challenge questions", exact: true })).toBeDisabled();
     await page.getByRole("tab", { name: "Code rubric", exact: true }).click();
     await expect(page.getByLabel("Code rubric points", { exact: true })).toHaveCount(0);
     await page.route(`**${base}/generate-rubric`, route => route.fulfill({ json: { criteria: [{ ...criterion, id: "generated", title: "Generated project rubric" }] } }));

@@ -2,6 +2,7 @@
 import { AuthoringSection, getAuthoringCopy } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 import { HomeworkRubricEditor } from "./homework-rubric-editor";
+import { toggleHomeworkComponent } from "../grading-components";
 import { defaultHomeworkGrading, homeworkGradingSchema, objectRecord, type HomeworkGradingPolicy } from "../rubric";
 import { homeworkRubricCopy } from "./rubric-copy";
 
@@ -213,7 +214,9 @@ function LegacyCodingHomeworkActivityView({
   const [assignment, setAssignment] = useState<CodingHomeworkAssignmentRecord>(() => defaultAuthoring(activity).assignment);
   const questionsEnabled = homeworkQuestionsEnabled(assignment.settings);
   const gradingPolicy = { ...defaultHomeworkGrading(questionsEnabled), ...objectRecord(assignment.settings.grading) } as HomeworkGradingPolicy;
-  const gradingValid = homeworkGradingSchema.safeParse(gradingPolicy).success && (!gradingPolicy.enabled || questionsEnabled || gradingPolicy.questionsWeightPercent === 0);
+  const checkedGrading = homeworkGradingSchema.safeParse(gradingPolicy);
+  const gradingError = !checkedGrading.success ? checkedGrading.error.issues[0].message
+    : gradingPolicy.enabled && !questionsEnabled && gradingPolicy.questionsWeightPercent > 0 ? homeworkRubricCopy(locale).questionsUnavailableHelp : null;
   const [assignmentPdf, setAssignmentPdf] = useState<CodingHomeworkAttachmentRecord | null>(null);
   const [requirementDraft, setRequirementDraft] = useState<RequirementDraft>(() => requirementsToDraft(defaultRequirements));
   const [requirementsUpload, setRequirementsUpload] = useState<CodingHomeworkAttachmentRecord | null>(null);
@@ -422,7 +425,7 @@ function LegacyCodingHomeworkActivityView({
 
       setSaving(true);
       try {
-        if (!gradingValid) throw new Error(homeworkRubricCopy(locale).invalid);
+        if (gradingError) throw new Error(gradingError);
         const requirements = draftToRequirements(requirementDraft, assignment.languageKey);
         const saved = savedSnapshotRef.current ? JSON.parse(savedSnapshotRef.current) as { assignment: CodingHomeworkAssignmentRecord } : null;
         const workflowInput = workflowChanges(saved ? homeworkQuestionsEnabled(saved.assignment.settings) !== questionsEnabled : false);
@@ -462,7 +465,7 @@ function LegacyCodingHomeworkActivityView({
         setSaving(false);
       }
     },
-    [activity.config, activity.id, applyAuthoring, assignment, authoringClient, copy.saveError, copy.saved, description, notifications, onSave, requirementDraft, title, questionsEnabled, workflowChanges, acceptWorkflowSaved, gradingValid, locale]
+    [activity.config, activity.id, applyAuthoring, assignment, authoringClient, copy.saveError, copy.saved, description, notifications, onSave, requirementDraft, title, questionsEnabled, workflowChanges, acceptWorkflowSaved, gradingError]
   );
 
   useUnsavedChangesGuard(
@@ -758,9 +761,9 @@ function LegacyCodingHomeworkActivityView({
         cancelLabel={actionCopy.cancel}
         onCancel={discardChanges}
         onSave={() => saveHomework()}
-        saveDisabled={!gradingValid || !authoringClient || !onSave || Boolean(workflowRequest && !workflow.draft)}
+        saveDisabled={Boolean(gradingError) || !authoringClient || !onSave || Boolean(workflowRequest && !workflow.draft)}
       />;
-  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} solutionRevision={solutionRevision} exclusions={requirementDraft} required={draftToRequirements(requirementDraft, assignment.languageKey).requiredFunctions} language={assignment.languageKey} locale={locale} questionsEnabled={questionsEnabled}
+  const gradingEditor = !loading && <div className="stack"><HomeworkRubricEditor key={activity.id} policy={gradingPolicy} gradingError={gradingError} solutionRevision={solutionRevision} exclusions={requirementDraft} required={draftToRequirements(requirementDraft, assignment.languageKey).requiredFunctions} language={assignment.languageKey} locale={locale} questionsEnabled={questionsEnabled}
     disabled={saving} title={title} prompt={assignment.promptMarkdown} request={solutionRequest ?? workflowRequest}
     guidance={objectRecord(assignment.settings.gradingRubricGuidance)}
     onChange={grading => setAssignment(current => ({ ...current, settings: { ...current.settings, grading } }))}
@@ -887,7 +890,7 @@ function LegacyCodingHomeworkActivityView({
           </section>
           <section className="stack" hidden={authoringTab !== "questions"}><AuthoringSection title={editor.questions} headingLevel={2} icon="generate" tone="violet" help={questionPolicyLocked ? editor.locked : questionsEnabled ? editor.modeChange : editor.disabledHelp}>
             <ToggleSwitch locale={locale} label={editor.enabled} checked={questionsEnabled} disabled={loading || saving || questionPolicyLocked} onChange={questionGenerationEnabled => { setAssignment(current => ({ ...current, settings: { ...current.settings, questionGenerationEnabled,
-              ...(!questionGenerationEnabled && current.settings.grading ? { grading: { ...objectRecord(current.settings.grading), codeWeightPercent: 100 - gradingPolicy.testWeightPercent, questionsWeightPercent: 0, questionWarning: { ...objectRecord(objectRecord(current.settings.grading).questionWarning), enabled: false } } } : {}) } })); }} />
+              ...(!questionGenerationEnabled && current.settings.grading ? { grading: { ...toggleHomeworkComponent(gradingPolicy, "questions", false, questionsEnabled), questionWarning: { ...objectRecord(objectRecord(current.settings.grading).questionWarning), enabled: false } } } : {}) } })); }} />
 
             <div className="stack" hidden={!questionsEnabled}>
               <div className="settings-grid">

@@ -31,7 +31,7 @@ for (const language of ["c", "python"] as const) {
       await responseJson(await api.put(apiBase + "/teacher-solution", { data: { fileName: "solution.zip", base64: archive(ref, 1) } }));
       const current = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(apiBase + "/authoring"));
       const requirements = { languageKey: language, allowedExtensions: [language === "c" ? ".c" : ".py"], requiredFunctions: [{ name: "target", filePath: path }, { name: "dep", filePath: path }, { name: "starter", filePath: path }, ...extras.map(name => ({ name, filePath: path }))] };
-      const grading = { ...defaultHomeworkGrading(false), enabled: true, assessQuestions: false, codeWeightPercent: 0, testWeightPercent: 100,
+      const grading = { ...defaultHomeworkGrading(false), enabled: true, assessQuestions: false, codeWeightPercent: 10, testWeightPercent: 90,
         functionTests: [{ name: "starter", filePath: path, weight: 20, cases: [{ title: "Dormant provided test", code: "invalid case", stdin: "", expectedOutput: "unused" }] }, { name: "dep", filePath: path, weight: 1, cases: [{ title: "Dependency", code: code.replace("target", "dep"), stdin: "", expectedOutput: "5" }] }] };
       await responseJson(await api.put(apiBase + "/authoring", { data: { assignment: { ...current.assignment, languageKey: language, settings: { questionGenerationEnabled: false, grading } }, requirements } }));
       await page.goto(`/courses/${data.courseId}/activities/${id}`);
@@ -130,6 +130,9 @@ for (const language of ["c", "python"] as const) {
       }
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.length).toBe(3);
+      // Saving real cases must succeed even while a contributing rubric is still empty.
+      const draftSettings = (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading;
+      expect(draftSettings).toMatchObject({ codeWeightPercent: 10, testWeightPercent: 90, code: { criteria: [] } });
       await responseJson(await api.post(`${course}/groups/${data.groupId}/activities`, { data: { activityId: id, metadata: { assessmentMode: "summative" } } }));
       await responseJson(await api.put(apiBase + "/workflow-settings", { data: { enabled: true } }));
       const endpoint = `${course}/groups/${data.groupId}/activities/assigned/${id}/coding-homework-grader`;
@@ -137,6 +140,15 @@ for (const language of ["c", "python"] as const) {
       const handIn = await responseJson<{ submission: { coreAttemptId: string } }>(await student.post(endpoint + "/hand-in", { data: { expectedRevision: 1 } }));
       const attemptId = handIn.submission.coreAttemptId;
       await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Function tests" } }));
+      const partial = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
+      expect(partial.rawScore).toBe(67.5);
+      expect((await api.patch(`${course}/gradebook/items/${partial.gradebookItemId}/release`, { data: { released: true } })).status()).toBe(409);
+      await page.getByRole("tab", { name: "General", exact: true }).click();
+      await page.getByRole("switch", { name: "Use code rubric", exact: true }).uncheck();
+      await expect(page.getByLabel("Test points", { exact: true })).toHaveValue("100");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.codeRubricEnabled).toBe(false);
+      await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Tests only" } }));
       const grade = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
       expect(grade.rawScore).toBe(75);
       if (language === "c") {
