@@ -113,6 +113,11 @@ for (const language of ["c", "python"] as const) {
       await settings.screenshot({ path: test.info().outputPath("generation-dialog.png") });
       await settings.getByRole("button", { name: "Generate tests", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "Edit test case" });
+      const generatedRow = page.getByRole("button", { name: /^Depends on reference helper/ });
+      await expect(generatedRow).toBeVisible({ timeout: 30000 });
+      await expect(editor).toHaveCount(0);
+      await expect(generatedRow).toContainText(language === "c" ? "Passed" : "Failed");
+      await generatedRow.click();
       await expect(editor.getByLabel("Test name")).toHaveValue("Depends on reference helper");
       const resultBadge = editor.locator(".hw-test-run-controls .hw-test-status");
       await expect(resultBadge).toHaveText(language === "c" ? "Passed" : "Failed");

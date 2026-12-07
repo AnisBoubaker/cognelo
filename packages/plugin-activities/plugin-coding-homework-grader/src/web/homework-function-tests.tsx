@@ -202,8 +202,6 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         });
         controller.signal.throwIfAborted();
         write({ ...suite, cases: [...suite.cases, ...cases] });
-        const first = Math.max(0, cases.findIndex(test => test.referenceCheck?.passed === false));
-        setEditor({ index: suite.cases.length + first, initial: cases[first], draft: cases[first] });
         if (verificationInterrupted) notifyWarning(dialog.interrupted);
       } else {
         const tests = operation.kind === "suite" ? suite.cases : operation.kind === "row" ? [suite.cases[operation.index]] : runnableDraft ? [runnableDraft] : [];
