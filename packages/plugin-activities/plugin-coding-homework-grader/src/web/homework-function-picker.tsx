@@ -2,8 +2,8 @@
 import { ActionIcon } from "@cognelo/activity-ui";
 import { Fragment, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
-export type FunctionChoice = { id: string; name: string; filePath: string; count: number; weight: number };
-type Copy = { label: string; search: string; empty: string; name: string; tests: string; weight: string };
+export type FunctionChoice = { id: string; name: string; filePath: string; count: number; weight: number | null };
+type Copy = { label: string; search: string; empty: string; name: string; tests: string; weight: string; noWeight: string };
 
 function FunctionName({ name }: { name: string }) {
   return <span dir="auto">{name.split("_").map((part, index) =>
@@ -104,10 +104,10 @@ export function HomeworkFunctionPicker({ choices, current, onSelect, copy }: {
           <div className="hw-function-file" aria-hidden="true"><ActionIcon name="extract" size={14} /><span dir="auto">{filePath}</span></div>
           {items.map(item => <button type="button" key={item.id} role="option" className="hw-function-option hw-function-cols"
             tabIndex={item.id === current.id ? 0 : -1} aria-selected={item.id === current.id}
-            aria-label={`${item.name}, ${copy.tests} ${item.count}, ${copy.weight} ${item.weight}`}
+            aria-label={`${item.name}, ${copy.tests} ${item.count}, ${item.weight === null ? copy.noWeight : copy.weight + " " + item.weight}`}
             onClick={() => { onSelect(item.id); close(); }}>
             <span className="hw-function-name"><span className="hw-function-tick">{item.id === current.id && <ActionIcon name="check" size={13} />}</span><FunctionName name={item.name} /></span>
-            <span className="hw-function-count" data-empty={!item.count}>{item.count}</span><span className="hw-function-weight">{item.weight}</span>
+            <span className="hw-function-count" data-empty={!item.count}>{item.count}</span><span className="hw-function-weight">{item.weight ?? "—"}</span>
           </button>)}
         </div>)}
       </div>

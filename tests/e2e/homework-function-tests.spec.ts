@@ -48,15 +48,16 @@ for (const language of ["c", "python"] as const) {
       await page.getByRole("tab", { name: "Tests", exact: true }).click();
       const picker = page.getByRole("button", { name: /^Required function / });
       const chooser = page.getByRole("dialog", { name: "Required function", exact: true });
-      const option = (count: number, weight: number) => chooser.getByRole("option", { name: `target, Tests ${count}, Weight ${weight}`, exact: true });
-      async function inspectTarget(count: number, weight: number) {
+      const option = (count: number, weight: number | null) => chooser.getByRole("option", { name: `target, Tests ${count}, ${weight === null ? "No weight" : "Weight " + weight}`, exact: true });
+      async function inspectTarget(count: number, weight: number | null) {
         await picker.click();
         await expect(option(count, weight)).toHaveAttribute("aria-selected", "true");
+        await expect(option(count, weight).locator(".hw-function-weight")).toHaveText(weight === null ? "—" : String(weight));
         await page.keyboard.press("Escape");
         await expect(picker).toBeFocused();
       }
       await picker.click();
-      await expect(option(0, 1)).toBeVisible();
+      await expect(option(0, null)).toBeVisible();
       await expect(chooser.getByRole("option", { name: /starter/ })).toHaveCount(0);
       await chooser.screenshot({ path: test.info().outputPath("function-picker.png") });
       const filter = chooser.getByRole("searchbox", { name: "Find a function" });
@@ -67,7 +68,7 @@ for (const language of ["c", "python"] as const) {
       await filter.fill("target");
       await expect(chooser.getByRole("option")).toHaveCount(1);
       await filter.press("ArrowDown");
-      await expect(option(0, 1)).toBeFocused();
+      await expect(option(0, null)).toBeFocused();
       await page.keyboard.press("Enter");
       await expect(chooser).toBeHidden();
       await expect(picker).toContainText("target");
@@ -91,7 +92,7 @@ for (const language of ["c", "python"] as const) {
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(newCase).toHaveCount(0);
       await expect(addButton).toBeFocused();
-      await inspectTarget(0, 1);
+      await inspectTarget(0, null);
 
       await addButton.click();
       await newCase.getByLabel("Test name").fill("Manual test");
@@ -110,12 +111,13 @@ for (const language of ["c", "python"] as const) {
       await newCase.getByRole("button", { name: "Run test", exact: true }).click();
       await expect(newCase.locator(".hw-test-status")).toHaveText("Passed", { timeout: 30000 });
       await newCase.getByRole("button", { name: "Add test", exact: true }).click();
+      await inspectTarget(1, 1);
       await page.getByRole("button", { name: /^Manual test/ }).click();
       const manual = page.getByRole("dialog", { name: "Edit test case" });
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
       await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
       await manual.getByRole("button", { name: "Remove test" }).click();
-      await inspectTarget(0, 1);
+      await inspectTarget(0, null);
 
       const generate = page.getByRole("button", { name: "Generate tests with AI" });
       const settings = page.getByRole("dialog", { name: "Generate tests with AI" });

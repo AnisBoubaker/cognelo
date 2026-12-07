@@ -16,6 +16,7 @@ const labels = {
     empty: "Select required functions from the teacher solution to add tests.",
     weight: "Function weight",
     optionWeight: "Weight",
+    noWeight: "No weight",
     functionName: "Function",
     testCount: "Tests",
     add: "Add test",
@@ -38,6 +39,7 @@ const labels = {
     empty: "Sélectionnez des fonctions obligatoires dans la solution enseignante pour ajouter des tests.",
     weight: "Poids de la fonction",
     optionWeight: "Poids",
+    noWeight: "Sans poids",
     functionName: "Fonction",
     testCount: "Tests",
     add: "Ajouter un test",
@@ -60,6 +62,7 @@ const labels = {
     empty: "请先在教师解答中选择必需函数。",
     weight: "函数权重",
     optionWeight: "权重",
+    noWeight: "无权重",
     functionName: "函数",
     testCount: "测试",
     add: "添加测试",
@@ -82,6 +85,7 @@ const labels = {
     empty: "اختر الدوال المطلوبة من حل المدرّس لإضافة الاختبارات.",
     weight: "وزن الدالة",
     optionWeight: "الوزن",
+    noWeight: "بلا وزن",
     functionName: "الدالة",
     testCount: "الاختبارات",
     add: "إضافة اختبار",
@@ -153,10 +157,10 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const suitesByFunction = new Map(suites.map(suite => [key(suite), suite]));
   const choices = targets.map(item => {
     const suite = suitesByFunction.get(key(item));
-    return { ...item, id: key(item), count: suite?.cases.length ?? 0, weight: suite?.weight ?? 1 };
+    return { ...item, id: key(item), count: suite?.cases.length ?? 0, weight: suite?.cases.length ? suite.weight : null };
   });
   const target = choices.find(item => item.id === selected) ?? choices[0];
-  const suite = target && (suitesByFunction.get(target.id) ?? { filePath: target.filePath, name: target.name, weight: target.weight, cases: [] });
+  const suite = target && (suitesByFunction.get(target.id) ?? { filePath: target.filePath, name: target.name, weight: 1, cases: [] });
   function lastCheck(test?: HomeworkFunctionCase) {
     const check = test?.referenceCheck;
     return check && check.revision === catalog?.revision ? check : undefined;
@@ -263,7 +267,7 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
       <div className="hw-test-picker">
         <HomeworkFunctionPicker choices={choices} current={target} onSelect={setSelected}
           copy={{ label: targetLabel, search: t.search, empty: t.noMatches, name: labels[locale].functionName,
-            tests: labels[locale].testCount, weight: labels[locale].optionWeight }} />
+            tests: labels[locale].testCount, weight: labels[locale].optionWeight, noWeight: labels[locale].noWeight }} />
         {suite && suite.cases.length > 0 && <label className="field hw-test-weight"><span>{weight}</span><input type="number" min={1} max={100} disabled={disabled} value={suite.weight} onChange={e => write({ ...suite, weight: Number(e.target.value) })} /></label>}
       </div>
       {target && suite && <>
