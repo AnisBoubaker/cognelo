@@ -7841,7 +7841,7 @@ button.coding-authoring-blank-remove [data-action-icon] {
 .hw-test-list li { display: grid; grid-template-columns: minmax(0, 1fr) var(--hw-test-run-width); align-items: center; gap: .5rem; padding-inline-end: .75rem; border-top: 1px solid var(--line); }
 .hw-test-run { justify-self: end; }
 .hw-test-list .hw-test-status { justify-self: start; }
-.hw-test-check-result { display: flex; align-items: center; gap: .5rem; }
+.hw-test-run-controls { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 fieldset.hw-test-fields { border: 0; margin: 0; min-width: 0; }
 .hw-test-list { list-style: none; margin: 0; padding: 0; }
 .hw-test-columns, .hw-test-list .hw-test-edit { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr) 7.5rem 1rem; align-items: center; gap: .75rem; width: 100%; padding: .75rem 1rem; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: start; background: var(--surface); }

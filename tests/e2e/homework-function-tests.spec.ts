@@ -102,7 +102,17 @@ for (const language of ["c", "python"] as const) {
       await settings.getByRole("button", { name: "Generate tests", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "Edit test case" });
       await expect(editor.getByLabel("Test name")).toHaveValue("Depends on reference helper");
-      await expect(editor.locator(".hw-test-status")).toHaveText(language === "c" ? "Passed" : "Failed");
+      const resultBadge = editor.locator(".hw-test-run-controls .hw-test-status");
+      await expect(resultBadge).toHaveText(language === "c" ? "Passed" : "Failed");
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize(language === "c" ? { width: 1024, height: 550 } : { width: 390, height: 568 });
+      const fields = editor.locator(".hw-test-fields");
+      await fields.evaluate(el => { el.scrollTop = 0; });
+      const beforeScroll = await resultBadge.boundingBox();
+      expect(await fields.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; })).toBeGreaterThan(0);
+      await expect(resultBadge).toBeInViewport({ ratio: 1 });
+      expect(await resultBadge.boundingBox()).toEqual(beforeScroll);
+      await page.setViewportSize(viewport);
       const repairs = model.requests.filter(item => item.systemPrompt?.includes("Repair the single failed"));
       expect(repairs).toHaveLength(1);
       expect(JSON.parse(repairs[0].userPrompt!).diagnostic.error).toContain("missing_helper");

@@ -93,10 +93,10 @@ const testCopy = {
   ar: { actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
 };
 const dialogCopy = {
-  en: { checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
-  fr: { checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
-  zh: { checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
-  ar: { checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
+  en: { unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
+  fr: { unavailable: "Vérification indisponible", checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
+  zh: { unavailable: "无法检查", checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
+  ar: { unavailable: "تعذّر التحقق", checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
 };
 type Target = Pick<HomeworkFunctionSuite, "filePath" | "name">;
 const key = (target: Target) => target.filePath + ":" + target.name;
@@ -260,7 +260,6 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         </HomeworkTestDialog>}
         {current && <HomeworkTestDialog title={editing === null ? add : dialog.edit} context={target.name + " · " + target.filePath} locale={locale} wide onDismiss={dismissEditor}>
           <fieldset className="hw-test-fields" disabled={checkingDraft}>
-            <div className="hw-test-check-result" role="status">{checkingDraft ? dialog.checking : <>{t.status} {status(current)}</>}</div>
             {editor?.error && <p role="alert" className="error">{editor.error}</p>}
             {diagnostic && <section className="hw-test-diagnostic" role="status"><strong>{fail}{diagnostic.status && " · " + diagnostic.status}</strong><small>{t.actual}</small><pre dir="ltr">{diagnostic.output || t.noOutput}</pre>{diagnostic.error && <pre dir="ltr">{diagnostic.error}</pre>}</section>}
             <div className="settings-grid"><label className="field"><span>{testName}</span><input id={id + "-name"} data-initial-focus value={current.title} maxLength={160} disabled={disabled} onChange={e => change({ title: e.target.value })} /></label>
@@ -284,8 +283,13 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
               setEditor(null);
               requestAnimationFrame(() => document.getElementById(id + "-overview")?.focus());
             }}><ActionIcon name="remove" />{remove}</button>}
-            {checkingDraft ? <button type="button" onClick={cancelRun}><ActionIcon name="close" />{dialog.stop}</button> :
-              <button type="button" disabled={disabled || !request || !authoredFunctionCaseSchema.safeParse(runnableDraft).success} onClick={() => void run({ kind: "draft" })}><ActionIcon name="run" />{dialog.run}</button>}
+            <div className="hw-test-run-controls">
+              <span role="status" aria-atomic="true"><span className="sr-only">{t.status}: </span>
+                {checkingDraft || editor?.error ? <span className="hw-test-status">{checkingDraft ? dialog.checking : dialog.unavailable}</span> : status(current)}
+              </span>
+              {checkingDraft ? <button type="button" onClick={cancelRun}><ActionIcon name="close" />{dialog.stop}</button> :
+                <button type="button" disabled={disabled || !request || !authoredFunctionCaseSchema.safeParse(runnableDraft).success} onClick={() => void run({ kind: "draft" })}><ActionIcon name="run" />{dialog.run}</button>}
+            </div>
             <button type="button" onClick={dismissEditor}>{cancel}</button>
             <button type="button" disabled={disabled || checkingDraft || !authoredFunctionCaseSchema.safeParse(current).success} onClick={() => {
               write({ ...suite, cases: editing === null ? [...suite.cases, current] : suite.cases.map((item, index) => index === editing ? current : item) });
