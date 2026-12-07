@@ -1,5 +1,18 @@
 import { z } from "zod";
 
+export const maxHomeworkCasesPerFunction = 12;
+export const maxHomeworkCases = 48;
+export const maxHomeworkSuites = 32;
+export const maxHomeworkTestDirectivesLength = 4000;
+export const homeworkGenerationOptions = z.object({
+  minTests: z.number().int().min(1).max(maxHomeworkCasesPerFunction).default(1),
+  maxTests: z.number().int().min(1).max(maxHomeworkCasesPerFunction).default(6),
+  directives: z.string().trim().max(maxHomeworkTestDirectivesLength).default("")
+}).strict().refine(options => options.minTests <= options.maxTests, {
+  path: ["maxTests"], message: "The maximum must be at least the minimum."
+});
+export type HomeworkGenerationOptions = z.infer<typeof homeworkGenerationOptions>;
+
 export const functionCaseSchema = z.object({
   title: z.string().trim().min(1).max(160),
   code: z.string().trim().min(1).max(8000),
@@ -15,7 +28,7 @@ export const functionSuiteSchema = z.object({
   filePath: z.string().min(1).max(500),
   name: z.string().regex(/^[\p{L}_][\p{L}\p{N}_]*$/u).max(160),
   weight: z.number().int().min(1).max(100),
-  cases: z.array(functionCaseSchema).min(1).max(12)
+  cases: z.array(functionCaseSchema).min(1).max(maxHomeworkCasesPerFunction)
 }).strict();
 export type HomeworkFunctionSuite = z.infer<typeof functionSuiteSchema>;
 export type HomeworkFunctionCase = z.infer<typeof functionCaseSchema>;

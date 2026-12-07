@@ -52,26 +52,70 @@ for (const language of ["c", "python"] as const) {
       await expect(picker.getByRole("option")).toHaveCount(1);
       await page.getByRole("searchbox", { name: "Find a function" }).fill("");
       await picker.selectOption(path + ":target");
-      await page.getByRole("button", { name: "Generate tests with AI" }).click();
-      await expect(page.getByLabel("Test name")).toHaveValue("Depends on reference helper");
+      const addButton = page.getByRole("button", { name: "Add test", exact: true });
+      await addButton.click();
+      const newCase = page.getByRole("dialog", { name: "Add test" });
+      await expect(newCase.getByLabel("Test name")).toBeFocused();
+      await newCase.getByLabel("Test name").fill("Abandoned case");
+      await page.keyboard.press("Escape");
+      await expect(newCase).toHaveCount(0);
+      await expect(addButton).toBeFocused();
+      await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
+
+      await addButton.click();
+      await newCase.getByLabel("Test name").fill("Manual test");
+      await newCase.locator(".hw-test-fields textarea").first().fill(code);
+      await newCase.getByRole("button", { name: "Add test", exact: true }).click();
+      await page.getByRole("button", { name: /Manual test/ }).click();
+      const manual = page.getByRole("dialog", { name: "Edit test case" });
+      await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
+      await manual.getByRole("button", { name: "Remove test" }).click();
+      await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
+
+      const generate = page.getByRole("button", { name: "Generate tests with AI" });
+      const settings = page.getByRole("dialog", { name: "Generate tests with AI" });
+      await generate.click();
+      await settings.getByRole("button", { name: "Cancel" }).click();
+      const calls = () => model.requests.filter(item => item.systemPrompt?.includes("independent deterministic tests"));
+      expect(calls()).toHaveLength(0);
+      await generate.click();
+      await settings.getByLabel("Minimum new tests").fill("3");
+      await settings.getByLabel("Maximum new tests").fill("2");
+      await expect(settings.getByRole("button", { name: "Generate tests", exact: true })).toBeDisabled();
+      await settings.getByLabel("Minimum new tests").fill("2");
+      await settings.getByLabel("Directions for the AI (optional)").fill("Include a negative input.");
+      await settings.screenshot({ path: test.info().outputPath("generation-dialog.png") });
+      await settings.getByRole("button", { name: "Generate tests", exact: true }).click();
+      const editor = page.getByRole("dialog", { name: "Edit test case" });
+      await expect(editor.getByLabel("Test name")).toHaveValue("Depends on reference helper");
+      await editor.screenshot({ path: test.info().outputPath("case-dialog.png") });
+      expect(calls().at(-1)?.systemPrompt).toContain("between 2 and 2");
+      expect(JSON.parse(calls().at(-1)!.userPrompt!).teacherDirectives).toBe("Include a negative input.");
+      await editor.getByLabel("Test name").fill("Discard this change");
+      await editor.getByRole("button", { name: "Cancel" }).click();
+      await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
       await page.getByLabel("Function weight").fill("3");
+      await page.getByRole("button", { name: /Depends on reference helper/ }).click();
       await page.getByRole("combobox", { name: "Output matching" }).selectOption(language === "c" ? "contains_lines" : "regex");
       const expected = page.getByLabel(language === "c" ? "Expected output" : "Output pattern", { exact: true });
       await expected.fill("does-not-match");
-      await page.getByRole("button", { name: "Back to tests" }).click();
+      await editor.getByRole("button", { name: "Apply changes" }).click();
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
       await page.getByRole("button", { name: "Review failed test" }).click();
       await expect(page.locator(".hw-test-diagnostic pre").first()).toHaveText("10");
       await expected.fill(language === "c" ? "0" : "^1[0-9]\\s*$");
-      await page.getByRole("button", { name: "Back to tests" }).click();
-      await expect(picker.getByRole("option", { name: "target · 1 test" })).toHaveCount(1);
+      await editor.getByRole("button", { name: "Apply changes" }).click();
+      await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
       await expect(page.getByRole("button", { name: /Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
-      await expect(page.getByText("Passed", { exact: true })).toBeVisible({ timeout: 30000 });
+      await expect(page.locator(".hw-test-list").getByText("Passed", { exact: true })).toHaveCount(2, { timeout: 30000 });
       await page.screenshot({ path: test.info().outputPath("function-tests.png"), fullPage: true });
       if (language === "python") {
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+        await page.getByRole("button", { name: /Depends on reference helper/ }).click();
+        expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await editor.getByRole("button", { name: "Close", exact: true }).click();
       }
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.length).toBe(3);
@@ -84,8 +128,15 @@ for (const language of ["c", "python"] as const) {
       await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Function tests" } }));
       const grade = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
       expect(grade.rawScore).toBe(75);
+      if (language === "c") {
+        // The fixture returns one case with empty directions, fewer than the requested minimum.
+        const before = calls().length;
+        const invalidCount = await model.api.post(apiBase + "/generate-function-tests", { data: { filePath: path, name: "target", prompt: "", minTests: 2, maxTests: 2, directives: "" } });
+        expect(invalidCount.status()).toBe(422);
+        expect(calls()).toHaveLength(before + 2);
+      }
       const review = await responseJson<{ review: { feedback: { testResults: { name: string; passed: number }[] } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`));
-      expect(review.review.feedback.testResults).toEqual(expect.arrayContaining([expect.objectContaining({ name: "dep", passed: 0 }), expect.objectContaining({ name: "target", passed: 1 })]));
+      expect(review.review.feedback.testResults).toEqual(expect.arrayContaining([expect.objectContaining({ name: "dep", passed: 0 }), expect.objectContaining({ name: "target", passed: 2, total: 2 })]));
       expect(review.review.feedback.testResults.map(item => item.name)).not.toContain("starter");
       await responseJson(await api.patch(`${course}/gradebook/items/${grade.gradebookItemId}/release`, { data: { released: true } }));
       const released = JSON.stringify(await responseJson(await student.get(`${course}/groups/${data.groupId}/grades`)));

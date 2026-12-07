@@ -1,4 +1,4 @@
-import { functionSuiteSchema, type HomeworkFunctionResult } from "./function-tests";
+import { functionSuiteSchema, maxHomeworkCases, maxHomeworkSuites, type HomeworkFunctionResult } from "./function-tests";
 import { z } from "zod";
 
 export const HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH = 50_000;
@@ -23,14 +23,14 @@ export const homeworkGradingSchema = z.object({
   codeWeightPercent: z.number().int().min(0).max(100).default(70),
   questionsWeightPercent: z.number().int().min(0).max(100).default(30),
   testWeightPercent: z.number().int().min(0).max(100).default(0),
-  functionTests: z.array(functionSuiteSchema).max(32).optional(),
+  functionTests: z.array(functionSuiteSchema).max(maxHomeworkSuites).optional(),
   code: rubricSchema.default({ criteria: [], instructions: "" }),
   questions: rubricSchema.default({ criteria: [], instructions: "" }),
   questionWarning: homeworkQuestionWarningSchema.default({ enabled: false, thresholdPercent: 50, mode: "mean" })
 }).strict().superRefine((policy, context) => {
   const suites = policy.functionTests ?? [];
   if (policy.enabled && policy.testWeightPercent > 0 && !suites.length) context.addIssue({ code: "custom", message: "Add tests for at least one required function.", path: ["functionTests"] });
-  if (new Set(suites.map(suite => JSON.stringify([suite.filePath, suite.name]))).size !== suites.length || suites.reduce((sum, suite) => sum + suite.cases.length, 0) > 48) context.addIssue({ code: "custom", message: "Use one suite per function and at most 48 cases.", path: ["functionTests"] });
+  if (new Set(suites.map(suite => JSON.stringify([suite.filePath, suite.name]))).size !== suites.length || suites.reduce((sum, suite) => sum + suite.cases.length, 0) > maxHomeworkCases) context.addIssue({ code: "custom", message: "Use one suite per function and at most 48 cases.", path: ["functionTests"] });
   if (policy.codeWeightPercent + policy.questionsWeightPercent + policy.testWeightPercent !== 100) context.addIssue({ code: "custom", message: "Grading weights must total 100.", path: ["codeWeightPercent"] });
   if (!policy.assessQuestions && policy.questionsWeightPercent !== 0) context.addIssue({ code: "custom", message: "Question-answer points must be zero when challenge assessment is disabled.", path: ["questionsWeightPercent"] });
   for (const kind of ["code", "questions"] as const) {
