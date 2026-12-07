@@ -4,7 +4,7 @@ import { HomeworkTestDialog } from "./homework-test-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionIcon, AuthoringSection, CodeEditor, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
 import { isProvided, type ProvidedTargets } from "../provided-targets";
-import { functionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkReferenceDiagnostic } from "../function-tests";
+import { authoredFunctionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkReferenceCheck } from "../function-tests";
 import type { TeacherSolutionSelection } from "../teacher-solution-selection";
 import type { HomeworkRequest } from "./workflow-types";
 
@@ -93,36 +93,40 @@ const testCopy = {
   ar: { actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
 };
 const dialogCopy = {
-  en: { min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
-  fr: { min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
-  zh: { min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
-  ar: { min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
+  en: { checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
+  fr: { checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
+  zh: { checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
+  ar: { checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
 };
 type Target = Pick<HomeworkFunctionSuite, "filePath" | "name">;
 const key = (target: Target) => target.filePath + ":" + target.name;
+
+function sameTestInputs(a: HomeworkFunctionCase, b: HomeworkFunctionCase) {
+  return a.code.trim() === b.code.trim() && a.stdin === b.stdin && a.expectedOutput === b.expectedOutput
+    && (a.outputMatchMode ?? "exact") === (b.outputMatchMode ?? "exact")
+    && (a.outputMatchMode !== "contains_lines" || !!a.containsLinesOrderMatters === !!b.containsLinesOrderMatters);
+}
 
 export function HomeworkFunctionTests({ locale, suites, onChange, required, exclusions, language, prompt, request, disabled }: {
   locale: keyof typeof labels; suites: HomeworkFunctionSuite[]; onChange: (suites: HomeworkFunctionSuite[]) => void;
   exclusions: ProvidedTargets; required: { name: string; filePath?: string; required?: boolean }[]; language: string; prompt: string; request?: HomeworkRequest; disabled: boolean;
 }) {
   const { title, targetLabel, empty, weight, add, generate, validate, testName, code, stdin, output, remove, pass, fail, cancel, help, removeSuite } = labels[locale];
-  const { error: notifyError } = useNotifications();
-  const [catalog, setCatalog] = useState<TeacherSolutionSelection["functions"]>([]);
+  const { error: notifyError, warning: notifyWarning } = useNotifications();
+  const [catalog, setCatalog] = useState<(TeacherSolutionSelection & { revision: string }) | null>(null);
   const t = testCopy[locale], dialog = dialogCopy[locale], id = useId();
   const [filter, setFilter] = useState("");
-  const [editor, setEditor] = useState<{ index: number | null; draft: HomeworkFunctionCase } | null>(null);
+  const [editor, setEditor] = useState<{ index: number | null; draft: HomeworkFunctionCase; error?: string } | null>(null);
   const [generation, setGeneration] = useState<{ min: string; max: string; directives: string } | null>(null);
-  type Check = { results: boolean[]; diagnostics?: Array<HomeworkReferenceDiagnostic | null> };
-  const [checks, setChecks] = useState<Record<string, { cases: string } & Check>>({});
   const [selected, setSelected] = useState(""), [busy, setBusy] = useState("");
   const active = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    request?.<TeacherSolutionSelection>("teacher-solution", { signal: controller.signal }).then(data => { if (!controller.signal.aborted) setCatalog(data.functions); })
+    request?.<TeacherSolutionSelection & { revision: string }>("teacher-solution", { signal: controller.signal }).then(data => { if (!controller.signal.aborted) setCatalog(data); })
       .catch(error => { if (!controller.signal.aborted) notifyError(error.message); });
     return () => { controller.abort(); active.current?.abort(); };
   }, [request, notifyError]);
-  const available = catalog.filter(fn => !isProvided(exclusions, fn.sourcePath, fn.functionName) && required.some(r => r.required !== false && r.name === fn.functionName && (!r.filePath || r.filePath === fn.sourcePath)))
+  const available = (catalog?.functions ?? []).filter(fn => !isProvided(exclusions, fn.sourcePath, fn.functionName) && required.some(r => r.required !== false && r.name === fn.functionName && (!r.filePath || r.filePath === fn.sourcePath)))
     .map(fn => ({ filePath: fn.sourcePath, name: fn.functionName }));
   const targets = [...available, ...suites.filter(s => !isProvided(exclusions, s.filePath, s.name) && !available.some(t => key(t) === key(s)))];
   const matches = targets.filter(item => key(item).toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase()));
@@ -130,11 +134,15 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const paths = [...new Set(matches.map(item => item.filePath))];
   const countLabel = (n: number) => n + " " + (n === 1 ? t.test : t.tests);
   const suite = target && (suites.find(s => key(s) === key(target)) ?? { ...target, weight: 1, cases: [] });
-  const snapshot = suite && checks[key(suite)];
-  const results = snapshot && snapshot.cases === JSON.stringify(suite.cases) ? snapshot.results : [];
+  function lastCheck(test?: HomeworkFunctionCase) {
+    const check = test?.referenceCheck;
+    return check && check.revision === catalog?.revision ? check : undefined;
+  }
   const editing = editor?.index ?? null, current = editor?.draft;
-  const diagnostic = editing !== null && results[editing] === false ? snapshot?.diagnostics?.[editing] : null;
-  const failed = results.indexOf(false);
+  const draftCheck = lastCheck(current), diagnostic = draftCheck?.diagnostic;
+  const failed = suite?.cases.findIndex(test => lastCheck(test)?.passed === false) ?? -1;
+  const checkingDraft = Boolean(editor && busy);
+  const runnableDraft = current && { ...current, title: current.title.trim() || testName };
   const total = suites.reduce((sum, item) => sum + item.cases.length, 0);
   const remaining = suite && (suite.cases.length || suites.length < maxHomeworkSuites)
     ? Math.max(0, Math.min(maxHomeworkCasesPerFunction - suite.cases.length, maxHomeworkCases - total)) : 0;
@@ -147,31 +155,77 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
     setEditor({ index, draft: index === null ? { title: "", code: "", stdin: "", expectedOutput: "" } : { ...suite.cases[index] } });
   }
   const write = (next: HomeworkFunctionSuite) => {
-    const others = suites.filter(s => key(s) !== key(next));
-    onChange(next.cases.length ? [...others, next] : others);
+    if (!next.cases.length) onChange(suites.filter(item => key(item) !== key(next)));
+    else if (suites.some(item => key(item) === key(next))) onChange(suites.map(item => key(item) === key(next) ? next : item));
+    else onChange([...suites, next]);
   };
-  async function run(generationOptions?: HomeworkGenerationOptions) {
+  function cancelRun() {
+    active.current?.abort();
+    active.current = null;
+    setBusy("");
+  }
+  function dismissEditor() {
+    if (active.current) cancelRun();
+    setEditor(null);
+  }
+  type Operation = { kind: "generate"; options: HomeworkGenerationOptions } | { kind: "suite" } | { kind: "row"; index: number } | { kind: "draft" };
+  async function run(operation: Operation) {
     if (!request || !suite || active.current) return;
-    const controller = new AbortController(); active.current = controller; setBusy(generationOptions ? generate : validate);
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy(operation.kind === "generate" ? generate : operation.kind === "suite" ? validate : dialog.run);
+    if (operation.kind === "draft") setEditor(previous => previous && ({ ...previous, error: undefined }));
+    const post = { method: "POST", signal: controller.signal };
     try {
-      const options = { method: "POST", signal: controller.signal, body: JSON.stringify(generationOptions ? { filePath: suite.filePath, name: suite.name, prompt, ...generationOptions } : suite) };
-      if (generationOptions) {
-        const { cases } = await request<{ cases: HomeworkFunctionCase[] }>("generate-function-tests", options);
-        if (!controller.signal.aborted) {
-          write({ ...suite, cases: [...suite.cases, ...cases] });
-          setEditor({ index: suite.cases.length, draft: { ...cases[0] } });
-        }
+      if (operation.kind === "generate") {
+        const { cases, verificationInterrupted } = await request<{ cases: HomeworkFunctionCase[]; verificationInterrupted: boolean }>("generate-function-tests", {
+          ...post, body: JSON.stringify({ filePath: suite.filePath, name: suite.name, prompt, ...operation.options })
+        });
+        controller.signal.throwIfAborted();
+        write({ ...suite, cases: [...suite.cases, ...cases] });
+        const first = Math.max(0, cases.findIndex(test => test.referenceCheck?.passed === false));
+        setEditor({ index: suite.cases.length + first, draft: { ...cases[first] } });
+        if (verificationInterrupted) notifyWarning(dialog.interrupted);
       } else {
-        const response = await request<Check>("validate-function-tests", options);
-        if (!controller.signal.aborted) setChecks(previous => ({ ...previous, [key(suite)]: { cases: JSON.stringify(suite.cases), ...response } }));
+        const tests = operation.kind === "suite" ? suite.cases : operation.kind === "row" ? [suite.cases[operation.index]] : runnableDraft ? [runnableDraft] : [];
+        if (!tests.length) return;
+        const { checks } = await request<{ checks: HomeworkReferenceCheck[] }>("validate-function-tests", {
+          ...post, body: JSON.stringify({ filePath: suite.filePath, name: suite.name, weight: 1, cases: tests })
+        });
+        controller.signal.throwIfAborted();
+        if (operation.kind === "draft") {
+          setEditor(previous => previous && ({ ...previous, draft: { ...previous.draft, referenceCheck: checks[0] } }));
+          // Running an unchanged case also updates its list badge. Edits stay in the modal until Apply.
+          if (editing !== null && current && sameTestInputs(current, suite.cases[editing])) {
+            write({ ...suite, cases: suite.cases.map((item, i) => i === editing ? { ...item, referenceCheck: checks[0] } : item) });
+          }
+        } else {
+          write({ ...suite, cases: suite.cases.map((item, i) => operation.kind === "suite" ? { ...item, referenceCheck: checks[i] }
+            : i === operation.index ? { ...item, referenceCheck: checks[0] } : item) });
+        }
       }
-    } catch (error) { if (!controller.signal.aborted) notifyError(error instanceof Error ? error.message : fail); }
-    finally { if (!controller.signal.aborted) { active.current = null; setBusy(""); } }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const message = error instanceof Error ? error.message : fail;
+        if (operation.kind === "draft") setEditor(previous => previous && ({ ...previous, error: message }));
+        else notifyError(message);
+      }
+    } finally {
+      if (active.current === controller) { active.current = null; setBusy(""); }
+    }
   }
   function change(patch: Partial<HomeworkFunctionCase>) {
-    setEditor(previous => previous && ({ ...previous, draft: { ...previous.draft, ...patch } }));
+    setEditor(previous => {
+      if (!previous) return null;
+      const draft = { ...previous.draft, ...patch };
+      if (!sameTestInputs(draft, previous.draft)) delete draft.referenceCheck;
+      return { ...previous, draft, error: undefined };
+    });
   }
-  const status = (index: number) => <span className="hw-test-status" data-result={String(results[index])}>{results[index] === undefined ? t.unchecked : results[index] ? pass : fail}</span>;
+  const status = (test?: HomeworkFunctionCase) => {
+    const checked = lastCheck(test);
+    return <span className="hw-test-status" data-result={String(checked?.passed)}>{checked ? checked.passed ? pass : fail : t.unchecked}</span>;
+  };
   return <AuthoringSection title={title} icon="review" tone="violet">
     {!targets.length ? <p>{empty}</p> : <>
       <div className="hw-test-picker">
@@ -186,7 +240,7 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         <div className="row wrap hw-test-actions">
           <button type="button" disabled={disabled || !remaining} onClick={() => open(null)}><ActionIcon name="add" />{add}</button>
           <button type="button" disabled={disabled || !request || !remaining} onClick={() => setGeneration({ min: "1", max: String(Math.min(6, remaining)), directives: "" })}><ActionIcon name="generate" />{generate}</button>
-          <button type="button" disabled={disabled || !request || !functionSuiteSchema.safeParse(suite).success} onClick={() => void run()}><ActionIcon name="review" />{validate}</button>
+          <button type="button" disabled={disabled || !request || !functionSuiteSchema.safeParse(suite).success} onClick={() => void run({ kind: "suite" })}><ActionIcon name="review" />{validate}</button>
         </div>
         {generation && <HomeworkTestDialog title={generate} context={target.name + " · " + target.filePath} locale={locale} onDismiss={() => setGeneration(null)}>
           <div className="stack">
@@ -201,11 +255,13 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
             <button type="button" disabled={!validRange} onClick={() => {
               if (!validRange || !options?.success) return;
               setGeneration(null);
-              void run(options.data);
+              void run({ kind: "generate", options: options.data });
             }}><ActionIcon name="generate" />{dialog.submit}</button></div>
         </HomeworkTestDialog>}
-        {current && <HomeworkTestDialog title={editing === null ? add : dialog.edit} context={target.name + " · " + target.filePath} locale={locale} wide onDismiss={() => setEditor(null)}>
-          <div className="hw-test-fields">
+        {current && <HomeworkTestDialog title={editing === null ? add : dialog.edit} context={target.name + " · " + target.filePath} locale={locale} wide onDismiss={dismissEditor}>
+          <fieldset className="hw-test-fields" disabled={checkingDraft}>
+            <div className="hw-test-check-result" role="status">{checkingDraft ? dialog.checking : <>{t.status} {status(current)}</>}</div>
+            {editor?.error && <p role="alert" className="error">{editor.error}</p>}
             {diagnostic && <section className="hw-test-diagnostic" role="status"><strong>{fail}{diagnostic.status && " · " + diagnostic.status}</strong><small>{t.actual}</small><pre dir="ltr">{diagnostic.output || t.noOutput}</pre>{diagnostic.error && <pre dir="ltr">{diagnostic.error}</pre>}</section>}
             <div className="settings-grid"><label className="field"><span>{testName}</span><input id={id + "-name"} data-initial-focus value={current.title} maxLength={160} disabled={disabled} onChange={e => change({ title: e.target.value })} /></label>
               <label className="field"><span>{t.mode}</span><select aria-label={t.mode} disabled={disabled} value={current.outputMatchMode ?? "exact"} onChange={e => change({ outputMatchMode: e.target.value as HomeworkFunctionCase["outputMatchMode"] })}>
@@ -221,15 +277,17 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
               <label className="field"><span>{current.outputMatchMode === "regex" ? t.pattern : output}</span><textarea aria-label={current.outputMatchMode === "regex" ? t.pattern : output} translate="no" dir="ltr" spellCheck={false} rows={4} value={current.expectedOutput} maxLength={current.outputMatchMode === "regex" ? 4000 : 8000} disabled={disabled} onChange={e => change({ expectedOutput: e.target.value })} /></label></div>
             {current.outputMatchMode === "contains_lines" && <><small>{t.literalHelp}</small><label className="hw-test-order"><input type="checkbox" disabled={disabled} checked={!!current.containsLinesOrderMatters} onChange={e => change({ containsLinesOrderMatters: e.target.checked })} />{t.ordered}</label></>}
             {current.outputMatchMode === "regex" && <small>{t.regexHelp}</small>}
-          </div>
+          </fieldset>
           <div className="dialog-actions">
-            {editing !== null && <button className="hw-test-delete" type="button" disabled={disabled} onClick={() => {
+            {editing !== null && <button className="hw-test-delete" type="button" disabled={disabled || checkingDraft} onClick={() => {
               write({ ...suite, cases: suite.cases.filter((_, index) => index !== editing) });
               setEditor(null);
               requestAnimationFrame(() => document.getElementById(id + "-overview")?.focus());
             }}><ActionIcon name="remove" />{remove}</button>}
-            <button type="button" onClick={() => setEditor(null)}>{cancel}</button>
-            <button type="button" disabled={disabled || !functionCaseSchema.safeParse(current).success} onClick={() => {
+            {checkingDraft ? <button type="button" onClick={cancelRun}><ActionIcon name="close" />{dialog.stop}</button> :
+              <button type="button" disabled={disabled || !request || !authoredFunctionCaseSchema.safeParse(runnableDraft).success} onClick={() => void run({ kind: "draft" })}><ActionIcon name="run" />{dialog.run}</button>}
+            <button type="button" onClick={dismissEditor}>{cancel}</button>
+            <button type="button" disabled={disabled || checkingDraft || !authoredFunctionCaseSchema.safeParse(current).success} onClick={() => {
               write({ ...suite, cases: editing === null ? [...suite.cases, current] : suite.cases.map((item, index) => index === editing ? current : item) });
               setEditor(null);
             }}><ActionIcon name="check" />{editing === null ? add : dialog.apply}</button>
@@ -238,13 +296,14 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         <section className="hw-test-panel">
           <header className="hw-test-head"><div><small>{target.filePath}</small><h4 id={id + "-overview"} tabIndex={-1}>{target.name} <span>{countLabel(suite.cases.length)}</span></h4></div>{failed >= 0 && <button type="button" onClick={() => open(failed)}>{t.review}</button>}</header>
           {suite.cases.length > 0 && <div className="hw-test-columns" aria-hidden="true"><span>{testName}</span><span>{t.mode}</span><span>{t.status}</span><span /></div>}
-          {suite.cases.length ? <ul className="hw-test-list" aria-label={t.list}>{suite.cases.map((item, i) => <li key={i}><button type="button" onClick={() => open(i)}>
-            <strong>{item.title || testName + " " + (i + 1)}</strong><small>{t[item.outputMatchMode ?? "exact"]}</small>{status(i)}<ActionIcon name="edit" size={15} />
-          </button></li>)}</ul> : <p className="hw-test-empty">{t.none}</p>}
+          {suite.cases.length ? <ul className="hw-test-list" aria-label={t.list}>{suite.cases.map((item, i) => <li key={i}><button className="hw-test-edit" type="button" onClick={() => open(i)}>
+            <strong>{item.title || testName + " " + (i + 1)}</strong><small>{t[item.outputMatchMode ?? "exact"]}</small>{status(item)}<ActionIcon name="edit" size={15} />
+          </button><button type="button" className="hw-test-run" aria-label={dialog.run + " · " + item.title} title={dialog.run}
+            disabled={disabled || !request} onClick={() => void run({ kind: "row", index: i })}><ActionIcon name="run" /><span>{dialog.run}</span></button></li>)}</ul> : <p className="hw-test-empty">{t.none}</p>}
         </section>
         {!available.some(item => key(item) === key(target)) && <button type="button" disabled={disabled} onClick={() => { write({ ...suite, cases: [] }); setEditor(null); }}>{removeSuite}</button>}
       </>}
     </>}
-    {busy && createPortal(<ProgressDialog open title={busy} progressLabel={busy} cancelLabel={cancel} onCancel={() => { active.current?.abort(); active.current = null; setBusy(""); }} />, document.body)}
+    {busy && !editor && createPortal(<ProgressDialog open title={busy} progressLabel={busy} cancelLabel={cancel} onCancel={cancelRun} />, document.body)}
   </AuthoringSection>;
 }

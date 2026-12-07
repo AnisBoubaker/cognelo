@@ -318,3 +318,5 @@ Homework test authoring now supports exact, contained-line and RE2 output checks
 Function-test AI generation accepts a teacher-selected count range and optional directions. The generation and case-edit dialogs preserve the activity Save/Cancel boundary. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
 
 The Grading editor supports all eight selections of tests, project rubric and challenge-answer assessment, including manual grading with everything off. Saving authoring drafts and validating a component for grading are separate operations. See [Grading authoring](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#authoring).
+
+Per-case runs are available in the Homework suite list and case modal. AI batches retain checked and unrepaired cases with private reference diagnostics. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).

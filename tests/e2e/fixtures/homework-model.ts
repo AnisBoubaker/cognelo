@@ -27,7 +27,12 @@ export async function homeworkModelFixture(data: Pick<ActivitySuiteData, "course
       if (payload.function === "target" && Array.isArray(payload.project)) {
         const code = payload.language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
         response.writeHead(200, { "Content-Type": "application/json" });
-        const cases = [{ title: "Depends on reference helper", code, stdin: "", expectedOutput: "10" }];
+        if (payload.failedCase) {
+          const repairedCode = payload.language === "c" ? code : "print(still_missing(4))";
+          response.end(JSON.stringify({ output_text: JSON.stringify({ ...payload.failedCase, code: repairedCode }) }));
+          return;
+        }
+        const cases = [{ title: "Depends on reference helper", code: code.replace("target(4)", "missing_helper(4)"), stdin: "", expectedOutput: "10" }];
         if (payload.teacherDirectives?.includes("negative input")) cases.push({ title: "Negative input", code: code.replace("target(4)", "target(-1)"), stdin: "", expectedOutput: "0" });
         response.end(JSON.stringify({ output_text: JSON.stringify({ cases }) }));
         return;

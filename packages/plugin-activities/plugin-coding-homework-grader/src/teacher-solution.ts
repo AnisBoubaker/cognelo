@@ -31,6 +31,9 @@ function contents(row: { files: unknown; functions: unknown } | null): SolutionC
 function revision(value: SolutionContents) {
   return createHash("sha256").update(JSON.stringify({ files: value.files.map(file => [file.path, file.sha256]), functions: value.functions.map(fn => [fn.key, fn.signature]) })).digest("hex");
 }
+export function storedHomeworkSolutionRevision(row: { files: unknown; functions: unknown }) {
+  return revision(contents(row));
+}
 function projectSolution(value: SolutionContents, updatedAt: Date | null, locked: boolean) {
   return { files: value.files.map(file => ({ path: file.path, sizeBytes: Buffer.byteLength(file.text), sha256: file.sha256 })),
     functions: value.functions, revision: revision(value), updatedAt: updatedAt?.toISOString() ?? null, locked };

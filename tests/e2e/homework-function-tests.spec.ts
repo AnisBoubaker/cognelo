@@ -75,8 +75,11 @@ for (const language of ["c", "python"] as const) {
       }));
       expect(size.width).toBeCloseTo(0.8, 2);
       expect(size.height).toBeCloseTo(0.8, 2);
+      await newCase.getByLabel("Expected output", { exact: true }).fill("10");
+      await newCase.getByRole("button", { name: "Run test", exact: true }).click();
+      await expect(newCase.locator(".hw-test-status")).toHaveText("Passed", { timeout: 30000 });
       await newCase.getByRole("button", { name: "Add test", exact: true }).click();
-      await page.getByRole("button", { name: /Manual test/ }).click();
+      await page.getByRole("button", { name: /^Manual test/ }).click();
       const manual = page.getByRole("dialog", { name: "Edit test case" });
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
       await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
@@ -99,6 +102,10 @@ for (const language of ["c", "python"] as const) {
       await settings.getByRole("button", { name: "Generate tests", exact: true }).click();
       const editor = page.getByRole("dialog", { name: "Edit test case" });
       await expect(editor.getByLabel("Test name")).toHaveValue("Depends on reference helper");
+      await expect(editor.locator(".hw-test-status")).toHaveText(language === "c" ? "Passed" : "Failed");
+      const repairs = model.requests.filter(item => item.systemPrompt?.includes("Repair the single failed"));
+      expect(repairs).toHaveLength(1);
+      expect(JSON.parse(repairs[0].userPrompt!).diagnostic.error).toContain("missing_helper");
       await editor.screenshot({ path: test.info().outputPath("case-dialog.png") });
       expect(calls().at(-1)?.systemPrompt).toContain("between 2 and 2");
       expect(JSON.parse(calls().at(-1)!.userPrompt!).teacherDirectives).toBe("Include a negative input.");
@@ -106,10 +113,35 @@ for (const language of ["c", "python"] as const) {
       await editor.getByRole("button", { name: "Cancel" }).click();
       await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
       await page.getByLabel("Function weight").fill("3");
-      await page.getByRole("button", { name: /Depends on reference helper/ }).click();
+      const row = (title: string) => page.locator(".hw-test-list li").filter({ has: page.getByRole("button", { name: new RegExp("^" + title) }) });
+      await expect(row("Negative input").locator(".hw-test-status")).toHaveText("Passed");
+      if (language === "python") {
+        // Retain a tried-and-failed AI correction across an ordinary save and reload.
+        await page.getByRole("button", { name: "Save", exact: true }).click();
+        await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests.find((s: { name: string }) => s.name === "target")?.cases[0].referenceCheck.passed).toBe(false);
+        await page.reload();
+        await page.getByRole("tab", { name: "Grading", exact: true }).click();
+        await page.getByRole("tab", { name: "Tests", exact: true }).click();
+        await picker.selectOption(path + ":target");
+        await expect(row("Depends on reference helper").locator(".hw-test-status")).toHaveText("Failed");
+      }
+      const singleRequest = page.waitForRequest(req => req.url().endsWith("/validate-function-tests") && req.method() === "POST");
+      await row("Negative input").getByRole("button", { name: /^Run test/ }).click();
+      expect((await singleRequest).postDataJSON().cases).toHaveLength(1);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page.getByRole("button", { name: /^Depends on reference helper/ }).click();
+      if (language === "python") {
+        await expect(editor.locator(".hw-test-diagnostic")).toContainText("still_missing");
+        await editor.getByRole("textbox", { name: "Test code", exact: true }).fill(code);
+        await expect(editor.locator(".hw-test-status")).toHaveText("Not checked");
+        await editor.getByRole("button", { name: "Run test", exact: true }).click();
+        await expect(editor.locator(".hw-test-status")).toHaveText("Passed", { timeout: 30000 });
+      }
       await page.getByRole("combobox", { name: "Output matching" }).selectOption(language === "c" ? "contains_lines" : "regex");
       const expected = page.getByLabel(language === "c" ? "Expected output" : "Output pattern", { exact: true });
       await expected.fill("does-not-match");
+      await editor.getByRole("button", { name: "Run test", exact: true }).click();
+      await expect(editor.locator(".hw-test-status")).toHaveText("Failed", { timeout: 30000 });
       await editor.getByRole("button", { name: "Apply changes" }).click();
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
       await page.getByRole("button", { name: "Review failed test" }).click();
@@ -117,14 +149,14 @@ for (const language of ["c", "python"] as const) {
       await expected.fill(language === "c" ? "0" : "^1[0-9]\\s*$");
       await editor.getByRole("button", { name: "Apply changes" }).click();
       await expect(picker.getByRole("option", { name: "target · 2 tests" })).toHaveCount(1);
-      await expect(page.getByRole("button", { name: /Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
+      await expect(page.getByRole("button", { name: /^Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
       await page.getByRole("button", { name: "Check with teacher solution" }).click();
       await expect(page.locator(".hw-test-list").getByText("Passed", { exact: true })).toHaveCount(2, { timeout: 30000 });
       await page.screenshot({ path: test.info().outputPath("function-tests.png"), fullPage: true });
       if (language === "python") {
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-        await page.getByRole("button", { name: /Depends on reference helper/ }).click();
+        await page.getByRole("button", { name: /^Depends on reference helper/ }).click();
         expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await editor.getByRole("button", { name: "Close", exact: true }).click();
       }

@@ -4,7 +4,7 @@ import { zipSync, strToU8 } from "fflate";
 import { dirname } from "node:path/posix";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { homeworkSourceLanguage } from "./source-language";
-import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkReferenceDiagnostic } from "./function-tests";
+import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult } from "./function-tests";
 
 export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
@@ -83,7 +83,7 @@ export function functionTestArchive(language: Language, executable: string, file
   return Buffer.from(zipSync(archive, { level: 0 })).toString("base64");
 }
 
-export async function homeworkJudge0Executor(language: Language, onCheck?: (diagnostic: HomeworkReferenceDiagnostic | null) => void): Promise<Execute> {
+export async function homeworkJudge0Executor(language: Language) {
   const runner = await resolveExecutionRunner("judge0", process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY);
   const get = async (path: string) => readExecutionServiceJson(await fetch(runner.baseUrl + path, { headers: runner.headers, redirect: "error", signal: AbortSignal.timeout(10000) }));
   const languages = await get("/languages");
@@ -94,7 +94,7 @@ export async function homeworkJudge0Executor(language: Language, onCheck?: (diag
   const detail = await get("/languages/" + runtime.id) as { compile_cmd?: string; run_cmd?: string };
   const executable = (language === "c" ? detail.compile_cmd : detail.run_cmd)?.split(/\s+/)[0];
   if (!executable || !/^[a-zA-Z0-9_./+-]+$/.test(executable)) throw setupError("Judge0 did not report a usable compiler or interpreter.");
-  return async (selected, files, suite, test) => {
+  return async (selected: Language, files: HomeworkTestFile[], suite: Pick<HomeworkFunctionSuite, "filePath" | "name">, test: HomeworkFunctionCase) => {
     if (selected !== language) throw setupError("The test target does not match the homework language.");
     const job = await runJudge0Job(runner, { language_id: project.id, additional_files: functionTestArchive(language, executable, files, suite, test),
       stdin: Buffer.from(test.stdin).toString("base64"), cpu_time_limit: 2, wall_time_limit: 5, memory_limit: 128000, enable_network: false,
@@ -105,8 +105,9 @@ export async function homeworkJudge0Executor(language: Language, onCheck?: (diag
     const decode = (value: unknown) => typeof value === "string" ? Buffer.from(value, "base64").toString("utf8") : "";
     const output = decode(job.stdout);
     const passed = status === 3 && matchesHomeworkOutput(test, output);
-    onCheck?.(passed ? null : { status: status === 3 ? "" : job.status?.description ?? "", output: output.slice(0, 4000),
-      error: (decode(job.compile_output) || decode(job.stderr)).slice(0, 4000) });
-    return passed;
+    return { passed, diagnostic: passed ? null : {
+      status: status === 3 ? "" : (job.status?.description ?? "").slice(0, 200),
+      output: output.slice(0, 4000), error: (decode(job.compile_output) || decode(job.stderr)).slice(0, 4000)
+    } };
   };
 }

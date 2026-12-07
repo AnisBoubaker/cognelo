@@ -1,4 +1,5 @@
 import { providedFields, isProvided } from "./provided-targets";
+import { homeworkCaseFingerprint } from "./function-reference-check";
 import { assertValidTestMatchers } from "./test-matcher-validation";
 import { homeworkGradingPolicy } from "./rubric";
 import { updateCourseActivitySubmissionStage } from "@cognelo/core";
@@ -263,9 +264,20 @@ export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: un
 
 async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerContext, assignment: z.infer<typeof assignmentInputSchema>, requirements: CodingHomeworkSubmissionRequirements) {
   const policy = homeworkGradingPolicy(assignment.settings);
+  let staleChecks = false;
+  for (const suite of policy.functionTests ?? []) {
+    for (const test of suite.cases) {
+      if (test.referenceCheck && test.referenceCheck.fingerprint !== homeworkCaseFingerprint(suite, test)) {
+        delete test.referenceCheck;
+        staleChecks = true;
+      }
+    }
+  }
+  if (staleChecks) assignment.settings.grading = policy;
   if (!selectedComponents(policy, homeworkQuestionsEnabled(assignment.settings)).tests) return;
   const active = (policy.functionTests ?? []).filter(suite => !isProvided(requirements, suite.filePath, suite.name));
-  for (const suite of active) assertValidTestMatchers(suite.cases);
+  // A checked failure can be saved for teacher review. Grading independently validates and executes the reference.
+  for (const suite of active) assertValidTestMatchers(suite.cases.filter(test => test.referenceCheck?.passed !== false));
   if (!policy.testWeightPercent || !active.length) return;
   const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
   const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
