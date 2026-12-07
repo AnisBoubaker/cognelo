@@ -27,7 +27,7 @@ export async function homeworkModelFixture(data: Pick<ActivitySuiteData, "course
       if (payload.sources && payload.target) {
         const citation = { source: "PDF p. 1", quote: "For every integer x, add one then double the sum." };
         const invalid = payload.test?.code.includes("step()");
-        const reply = payload.test ? { legalCall: true, fairAssertions: !invalid, reason: invalid ? "Helper behavior is outside the target contract." : "Integer result is specified.", findings: [{ expectation: "Return the specified integer.", supported: !invalid, evidence: citation }] }
+        const reply = payload.test ? { legalCall: true, fairAssertions: !invalid, reason: invalid ? "Helper behavior is outside the target contract." : "Integer result is specified.", findings: [{ expectation: "Return the specified integer.", supported: !invalid, ruleId: payload.requirements[0]?.ruleId, evidence: null }] }
           : { rules: [{ rule: "Check the specified integer result.", ...citation }] };
         response.writeHead(200, { "Content-Type": "application/json" });
         response.end(JSON.stringify({ output_text: JSON.stringify(reply) }));
@@ -35,14 +35,15 @@ export async function homeworkModelFixture(data: Pick<ActivitySuiteData, "course
       }
       if (payload.function === "target" && Array.isArray(payload.project)) {
         const code = payload.language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
+        const wrapped = (snippet: string) => payload.language === "c" ? `void test(void) {\n    ${snippet}\n}` : `def test():\n    ${snippet}`;
         response.writeHead(200, { "Content-Type": "application/json" });
         if (payload.failedCase) {
-          const repairedCode = payload.failedCase.title === "Negative input" ? payload.failedCase.code : payload.language === "c" ? code : "print(still_missing(4))";
+          const repairedCode = payload.failedCase.title === "Negative input" ? payload.failedCase.code : wrapped(payload.language === "c" ? code : "print(still_missing(4))");
           response.end(JSON.stringify({ output_text: JSON.stringify({ ...payload.failedCase, code: repairedCode }) }));
           return;
         }
-        const cases = [{ title: "Depends on reference helper", code: code.replace("target(4)", "missing_helper(4)"), stdin: "", expectedOutput: "10" }];
-        if (payload.teacherDirectives?.includes("negative input")) cases.push({ title: "Negative input", code: code.replace("target(4)", "target(-1) + step() - 1"), stdin: "", expectedOutput: "0" });
+        const cases = [{ title: "Depends on reference helper", code: wrapped(code.replace("target(4)", "missing_helper(4)")), stdin: "", expectedOutput: "10" }];
+        if (payload.teacherDirectives?.includes("negative input")) cases.push({ title: "Negative input", code: wrapped(code.replace("target(4)", "target(-1) + step() - 1")), stdin: "", expectedOutput: "0" });
         response.end(JSON.stringify({ output_text: JSON.stringify({ cases }) }));
         return;
       }

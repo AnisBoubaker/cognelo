@@ -24,6 +24,24 @@ describe("assignment-grounded homework checks", () => {
     expect(result.reason).toContain("Specific ordering");
     expect(result.findings?.[1].evidence).toBeNull();
   });
+  it("accepts an indexed setup rule from another page and rejects unknown rule IDs", async () => {
+    const setup = { source: "PDF p. 3", quote: "Initialize the stack before calling moves." };
+    const withSetup = {
+      ...contract,
+      sources: [...contract.sources, { source: setup.source, text: setup.quote }],
+      rules: [...contract.rules, { rule: "Initialize the stack before use", ...setup }]
+    };
+    const review = (ruleId: number) => async () => JSON.stringify({
+      legalCall: true, fairAssertions: true, reason: "The stack is initialized.",
+      findings: [{ expectation: "A stack must be initialized before use.", supported: true, ruleId, evidence: null }]
+    });
+    await expect(assessFunctionCase(withSetup, target, test, review(2), signal)).resolves.toMatchObject({
+      status: "supported", evidence: [setup]
+    });
+    await expect(assessFunctionCase(withSetup, target, test, review(3), signal)).resolves.toMatchObject({
+      status: "needs_review", evidence: []
+    });
+  });
   it("checks conformance on passing reference cases, repairs once, and rechecks both conditions", async () => {
     const check = vi.fn(async (t: typeof test) => ({ revision: contract.revision, passed: true, diagnostic: null, fingerprint: homeworkCaseFingerprint(target, t) }));
     const base = { revision: contract.revision, fingerprint: "a".repeat(64), reason: "Inspect ordering", evidence: [citation] };

@@ -58,6 +58,8 @@ export async function checkGeneratedCases(cases: HomeworkFunctionCase[],
       }
       const recheck = await check(candidate);
       const rereview = await review?.(candidate);
+      // Do not replace a checked case with a repair that breaks a previously passing check.
+      if ((referenceCheck.passed && !recheck.passed) || (conformance?.status === "supported" && rereview?.status === "needs_review")) return draft;
       return { ...candidate, origin: "ai", referenceCheck: recheck, conformance: rereview };
     } catch {
       signal.throwIfAborted();

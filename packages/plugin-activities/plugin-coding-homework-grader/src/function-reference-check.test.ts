@@ -31,6 +31,11 @@ describe("generated homework reference checks", () => {
       async test => ({ ...test, code: "still_bad()" }), signal());
     expect(batch.cases[0]).toMatchObject({ code: "still_bad()", referenceCheck: { passed: false, diagnostic: { error: "still_bad()" } } });
   });
+  it("keeps a passing reference run when a requirements repair breaks execution", async () => {
+    const review = vi.fn().mockResolvedValueOnce({ status: "needs_review" }).mockResolvedValueOnce({ status: "supported" });
+    const batch = await checkGeneratedCases([second], async test => verdict(test), async () => first, signal(), review);
+    expect(batch.cases[0]).toMatchObject({ ...second, referenceCheck: { passed: true }, conformance: { status: "needs_review" } });
+  });
   it("returns already verified tests and all remaining drafts when verification expires", async () => {
     const deadline = new AbortController();
     const check = vi.fn(async (test: HomeworkFunctionCase) => {

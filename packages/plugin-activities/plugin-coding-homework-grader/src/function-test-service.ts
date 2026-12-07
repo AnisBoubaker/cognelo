@@ -1,4 +1,5 @@
 import { homeworkTestProgress } from "./function-test-progress";
+import { normalizeGeneratedHarness } from "./generated-test-harness";
 import { currentCaseReview } from "./function-test-policy";
 import { HomeworkIsolationReview } from "./function-isolation";
 import { assessFunctionCase, homeworkSpecification, loadHomeworkRequirements, publicCase, requirementModel } from "./function-test-requirements";
@@ -61,7 +62,7 @@ async function generateHomeworkTests(owner: HomeworkOwner, input: z.infer<typeof
     const contract = await loadHomeworkRequirements(owner, target, model, draftSignal);
     stage = "drafting";
     report({ stage });
-    const driver = language === "c" ? "Write statements inside a void C test function. stdio.h and the target translation unit are already available." : "Write Python 3 statements in the target module namespace.";
+    const driver = language === "c" ? "The runner places code directly inside a void C function it calls. Return the executable body statements in code, with no void test(void) wrapper, main, or other function definition. stdio.h and the target translation unit are already available." : "Return executable Python 3 statements in the target module namespace. Do not put the statements inside an uncalled def test() wrapper.";
     const generatedCases = z.object({ cases: z.array(functionCaseSchema).min(input.minTests).max(input.maxTests) }).strict();
     const instructions = [
       `Generate between ${input.minTests} and ${input.maxTests} independent deterministic tests (inclusive) for the named function. Every test must conform to the assignment given to students. Assert only required behavior. ${driver}`,
@@ -80,7 +81,7 @@ async function generateHomeworkTests(owner: HomeworkOwner, input: z.infer<typeof
       });
       try {
         const generated = generatedCases.parse(JSON.parse(answer.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")));
-        batch = generated.cases;
+        batch = await Promise.all(generated.cases.map(test => normalizeGeneratedHarness(test, language, target)));
         break;
       } catch { /* Retry once with the same teacher directions and count constraints. */ }
     }
@@ -101,7 +102,8 @@ async function generateHomeworkTests(owner: HomeworkOwner, input: z.infer<typeof
         ].join("\n"),
         userPrompt: JSON.stringify({ ...contextData, failedCase: publicCase(failedCase), diagnostic, assignmentReview: review, reason: diagnostic ? diagnostic.status || "Output did not match the test expectation." : review?.reason })
       });
-      return functionCaseSchema.parse(JSON.parse(answer.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")));
+      const repaired = functionCaseSchema.parse(JSON.parse(answer.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")));
+      return normalizeGeneratedHarness(repaired, language, target);
     }, signal, test => assessFunctionCase(contract, target, test, reviewModel, verificationSignal), {
       deadline: verificationDeadline, concurrency: 3,
       onProgress: completed => report({ stage: "checking", completed, total: batch.length })
