@@ -22,6 +22,8 @@
 
 `coding-blank-grading.spec.ts` covers equal partial credit for missing and syntax/compile-invalid Python/C blanks, the combined/isolated interaction conflict, generic review/release gates, stale final-grade protection, teacher resolution, current-test regrading, private substituted output, and Test-question resolution/reopening. All executions and academic fixtures are local.
 
+`coding-authoring-layout.spec.ts` checks cross-tab public/private/Concepts draft saving and reload, generation-action visibility, rubric add/discard and desktop/mobile containment across the programming authoring panels. It captures all panels for visual inspection.
+
 `coding-test-management.spec.ts` checks overview and editor navigation, focus restoration, editing hidden weights and identifiers, failure diagnostics, Save/Cancel, and mobile layout with real local reference validation.
 
 `coding-grading-general.spec.ts` checks General component switches/weights and keyboard navigation, persistence, blank-zero/ordinary-unlimited defaults, full runner hiding, per-run confirmation/cancellation/countdown, concurrent last-run reservation, forged scope rejection, reload/new-attempt/reopening behavior, independent Test-question budgets and new sittings, final submission after exhaustion, and rubric-only manual grading with disabled retained cases and re-enablement validation.

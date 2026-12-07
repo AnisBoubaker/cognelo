@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, HelpLabel, MonacoCodeEditor, type MonacoEditorMountHandler } from "@cognelo/activity-ui";
+import { ActionIcon, MonacoCodeEditor, type MonacoEditorMountHandler } from "@cognelo/activity-ui";
 import type { CodingBlankAnswers } from "../code-blanks";
 import { CodeBlanksEditor } from "./code-blanks-editor";
 import { canMarkBlankSelection, projectBlankAuthoring, serializeBlankAuthoring, updateBlankRanges, type AuthoringCodeDocument, type AuthoringBlankRange } from "./code-blanks-authoring-model";
@@ -146,7 +146,6 @@ export function CodeBlanksAuthoring({ template, answers, language, locale, onCha
   return <div className="stack coding-blank-authoring" onSelect={event => {
     if (event.target instanceof HTMLTextAreaElement && !controller.current) setFallbackSelection({ start: event.target.selectionStart, end: event.target.selectionEnd });
   }}>
-    <HelpLabel help={t("blankTemplateHelp")}><label>{t("blankTemplate")}</label></HelpLabel>
     <div><button type="button" className="secondary" disabled={!canMark && !fallbackCanMark}
       onClick={() => controller.current ? controller.current.mark() : fallbackAction()}><ActionIcon name="add" />{t("markCodeBlank")}</button></div>
     <MonacoCodeEditor id={documentId} ariaLabel={t("blankTemplate")} value={projection.source}

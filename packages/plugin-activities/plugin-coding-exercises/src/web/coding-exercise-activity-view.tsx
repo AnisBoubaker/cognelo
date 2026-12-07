@@ -10,6 +10,7 @@ import { CodeBlanksAuthoring } from "./code-blanks-authoring";
 import { CodeBlanksEditor } from "./code-blanks-editor";
 import { HelpLabel, SideNavigation, MonacoModelGroup, MonacoModelScope, useDialogs } from "@cognelo/activity-ui";
 import { CodingTestManager, type TestSelection, type HiddenTest, type ReferenceValidationTestResult } from "./coding-test-manager";
+import { CodingAuthoringSection } from "./coding-authoring-section";
 import { CodingExerciseGradingGeneral } from "./coding-exercise-grading-general";
 
 import { DialogCloseButton, DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
@@ -1498,7 +1499,7 @@ export function CodingExerciseActivityView({
 
   return (
     <MonacoModelScope key={`${activity.id}:${canManage}:${executionDocumentKey}:${studentViewMode}:${codeResetVersion}`} inherit>
-    <section className="section stack">
+    <section className={canManage ? "section stack coding-exercise-authoring" : "section stack"}>
       {canManage ? (!authoringLoaded ? <section className="inline-panel stack">
         <p className={authoringLoadFailed ? "error-text" : "muted"}>{authoringLoadFailed ? error : t("loadingFiles")}</p>
         {authoringLoadFailed ? <button type="button" className="secondary" onClick={() => setAuthoringReload(value => value + 1)}><ActionIcon name="refresh" />{t("retryFiles")}</button> : null}
@@ -1506,6 +1507,8 @@ export function CodingExerciseActivityView({
         <form className="stack" onSubmit={saveActivityAndHiddenTests}>
           <h2>{t("authoringTitle")}</h2>
 
+          <CodingAuthoringSection title={t("exerciseDetails")} icon="settings">
+          <div className="coding-authoring-details-grid">
           <div className="field">
             <label htmlFor="coding-title">{t("title")}</label>
             <input id="coding-title" value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -1550,6 +1553,7 @@ export function CodingExerciseActivityView({
             </select>
           </div>
 
+          </div>
           <div className="field">
             <label htmlFor="coding-description">{t("description")}</label>
             <textarea
@@ -1560,23 +1564,18 @@ export function CodingExerciseActivityView({
             />
           </div>
 
-          {aiGenerationClient ? (
-            <div className="stack" style={{ gap: 8 }}>
-            <KnowledgeGenerationModeField locale={pluginLocale} />
-            <button
-              className="secondary"
-              type="button"
-              disabled={!config.language || generatingPrompt || description.trim().length < 10}
-              onClick={requestPromptGeneration}
-            >
-              <ActionIcon name="generate" />
-              {generatingPrompt ? t("generatingPrompt") : t("generatePrompt")}
-            </button>
-            </div>
-          ) : null}
+          </CodingAuthoringSection>
 
+          <CodingAuthoringSection title={t("prompt")} icon="edit" actions={aiGenerationClient ? (
+            <button className="secondary" type="button"
+              disabled={!config.language || generatingPrompt || description.trim().length < 10}
+              onClick={requestPromptGeneration}>
+              <ActionIcon name="generate" />{generatingPrompt ? t("generatingPrompt") : t("generatePrompt")}
+            </button>
+          ) : undefined}>
+          {aiGenerationClient ? <div className="coding-authoring-generation-options"><KnowledgeGenerationModeField locale={pluginLocale} /></div> : null}
           <div className="field">
-            <label htmlFor="coding-prompt">{t("prompt")}</label>
+            <label className="sr-only" htmlFor="coding-prompt">{t("prompt")}</label>
             <RichTextEditor
               id="coding-prompt"
               ariaLabel={t("prompt")}
@@ -1590,8 +1589,11 @@ export function CodingExerciseActivityView({
             />
           </div>
 
-          {renderAuthoringSolution(<div className="section stack">
-          {aiGenerationClient ? (
+          </CodingAuthoringSection>
+
+          {renderAuthoringSolution(<div className="section stack coding-solution-authoring">
+          <CodingAuthoringSection title={t("sourceFiles")} icon="extract" tone="violet" className="coding-authoring-files"
+            actions={aiGenerationClient ? (
             <button
               className="secondary"
               type="button"
@@ -1602,7 +1604,7 @@ export function CodingExerciseActivityView({
               <ActionIcon name="generate" />
               {generatingSolution ? t("generatingSolution") : t("generateSolution")}
             </button>
-          ) : null}
+          ) : undefined}>
 
           {rubricGenerationDialogOpen && typeof document !== "undefined" ? createPortal(
             <ConfirmationDialog
@@ -1750,6 +1752,7 @@ export function CodingExerciseActivityView({
             ]} tabs={{ idPrefix: "coding-file-editor", panelId: "coding-file-editor-panel", onSelect: id => setFileEditorSection(id as "starter" | "reference" | "template") }} />
             <div className="coding-file-editor-panels" id="coding-file-editor-panel" role="tabpanel" aria-labelledby={`coding-file-editor-${activeEditorSection}`}>
           <div hidden={activeEditorSection !== "starter"}>
+          <CodingAuthoringSection title={t(isBlanks ? "blankTemplate" : "starterCode")} icon="visible" help={isBlanks ? t("blankTemplateHelp") : undefined}>
           {isBlanks ? <CodeBlanksAuthoring key={activeFile.id} documentId={`coding-blank-template-${activeFile.id}`} template={activeFile.blankTemplate ?? ""}
             history={blankAuthoringHistory(activeFile.id)} numberOffset={blankNumberOffset} answers={privateConfig.blankReferenceAnswers ?? {}} language={config.language} locale={pluginLocale}
             onChange={(blankTemplate, answers) => {
@@ -1759,14 +1762,14 @@ export function CodingExerciseActivityView({
               setPrivateConfig(current => ({ ...current, blankReferenceAnswers: { ...Object.fromEntries(Object.entries(current.blankReferenceAnswers ?? {}).filter(([id]) => !oldIds.includes(id))), ...refs } }));
               if (!config.files) setReferenceSolution(assembleCodingBlankSource(blankTemplate, refs));
             }} /> : <div className="stack">
-            <label className="editor-section-label">{t("starterCode")}</label>
             <CodeEditor key={`starter:${activeFile.id}`} id={`coding-starter-${activeFile.id}`} ariaLabel={t("starterCode")} value={activeFile.starterCode}
               onChange={value => updateAuthorFile(activeFile.id, { starterCode: value })} language={config.language} minHeight={220} />
           </div>}
+          </CodingAuthoringSection>
           </div>
 
           {!isBlanks ? <div className="stack" hidden={activeEditorSection !== "reference"}>
-            <HelpLabel help={<>{t("referenceSolutionHelp")}</>}><label className="editor-section-label">{t("referenceSolution")}</label></HelpLabel>
+            <CodingAuthoringSection title={t("referenceSolution")} icon="hidden" tone="violet" help={t("referenceSolutionHelp")}>
 
             <CodeEditor
               key={`reference:${activeFile.id}`} id={`coding-reference-${activeFile.id}`} ariaLabel={t("referenceSolution")}
@@ -1787,10 +1790,11 @@ export function CodingExerciseActivityView({
                 })}
               </p>
             ) : null}
+            </CodingAuthoringSection>
           </div> : null}
 
           <div className="stack" hidden={activeEditorSection !== "template"}>
-            <HelpLabel help={<><p>{t("templateSourceHelp")}</p><p>{t("templateVisibleLinesHelp")}</p></>}><label className="editor-section-label">{t("templateSource")}</label></HelpLabel>
+            <CodingAuthoringSection title={t("templateSource")} icon="settings" help={<><p>{t("templateSourceHelp")}</p><p>{t("templateVisibleLinesHelp")}</p></>}>
             <div className="row">
               <button type="button" className="secondary" onMouseDown={event => event.preventDefault()} onClick={() => placeTemplateMarker(codingExerciseTemplateInsertionToken)}><ActionIcon name="add" />{t("placeStudentCode")}</button>
               <button type="button" className="secondary" onMouseDown={event => event.preventDefault()} onClick={() => placeTemplateMarker(codingExerciseTestInsertionToken)}><ActionIcon name="add" />{t("placeTestCode")}</button>
@@ -1820,9 +1824,11 @@ export function CodingExerciseActivityView({
               leftRailWidth={20}
               minHeight={260}
             />
+            </CodingAuthoringSection>
           </div>
             </div>
           </div>
+          </CodingAuthoringSection>
 
           {authoringSolutionPortalTarget !== undefined ? <EditActionBar
             isDirty={hasUnsavedChanges} isSaving={saving}
@@ -1860,14 +1866,7 @@ export function CodingExerciseActivityView({
                 hidden={gradingSection !== "rubric" || (!privateConfig.aiFeedback.gradingEnabled && !privateConfig.aiFeedback.enabled)}
                 id="coding-exercise-rubric-panel"
               >
-            <section className="stack" style={{ borderTop: "1px solid rgba(13, 27, 71, 0.08)", paddingTop: 20 }}>
-              <div>
-                <HelpLabel help={<>{t("rubricHelp")}</>}><h3>{t("rubricTitle")}</h3></HelpLabel>
-
-              </div>
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                <h4>{t("rubricCriteria")}</h4>
-                <div className="row">
+            <CodingAuthoringSection title={t("rubricTitle")} icon="review" tone="violet" help={t("rubricHelp")} actions={<>
                   {aiGenerationClient ? (
                     <button
                       className="button secondary"
@@ -1904,11 +1903,11 @@ export function CodingExerciseActivityView({
                     <ActionIcon name="add" />
                     {t("addCriterion")}
                   </button>
-                </div>
-              </div>
+              </>}>
+              <div className="coding-rubric-summary"><h4>{t("rubricCriteria")}</h4><span>{t("rubricWeightTotal", { count: privateConfig.aiFeedback.criteria.reduce((sum, item) => sum + item.weightPercent, 0) })}</span></div>
               {privateConfig.aiFeedback.criteria.map((criterion, index) => (
-                <section className="stack" key={`${criterion.id}-${index}`} style={{ border: "1px solid rgba(13, 27, 71, 0.08)", borderRadius: 12, padding: 16 }}>
-                  <div className="form-grid two-columns">
+                <section className="coding-rubric-criterion" key={`${criterion.id}-${index}`}>
+                  <div className="coding-rubric-criterion-header">
                     <div className="field">
                       <div className="row coding-exercise-criterion-title-row">
                         <label htmlFor={`coding-rubric-criterion-title-${index}`}>{t("criterionTitle")}</label>
@@ -1934,23 +1933,23 @@ export function CodingExerciseActivityView({
                       }))} />
                     </div>
                     <div className="field">
-                      <label>{t("criterionWeight")}</label>
-                      <input min={1} max={100} required type="number" value={criterion.weightPercent} onChange={(event) => setPrivateConfig((current) => ({
+                      <label htmlFor={`coding-rubric-criterion-weight-${index}`}>{t("criterionWeight")}</label>
+                      <input id={`coding-rubric-criterion-weight-${index}`} min={1} max={100} required type="number" value={criterion.weightPercent} onChange={(event) => setPrivateConfig((current) => ({
                         ...current,
                         aiFeedback: { ...current.aiFeedback, criteria: current.aiFeedback.criteria.map((item, itemIndex) => itemIndex === index ? { ...item, weightPercent: Number(event.target.value) } : item) }
                       }))} />
                     </div>
                   </div>
-                  <div className="field">
-                    <label>{t("criterionDescription")}</label>
-                    <textarea maxLength={2000} required rows={3} value={criterion.description} onChange={(event) => setPrivateConfig((current) => ({
+                  <div className="field coding-rubric-criterion-body">
+                    <label htmlFor={`coding-rubric-criterion-description-${index}`}>{t("criterionDescription")}</label>
+                    <textarea id={`coding-rubric-criterion-description-${index}`} maxLength={2000} required rows={3} value={criterion.description} onChange={(event) => setPrivateConfig((current) => ({
                       ...current,
                       aiFeedback: { ...current.aiFeedback, criteria: current.aiFeedback.criteria.map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item) }
                     }))} />
                   </div>
                 </section>
               ))}
-            </section>
+            </CodingAuthoringSection>
 
               </div>
               <div

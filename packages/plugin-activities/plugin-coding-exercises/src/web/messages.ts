@@ -44,6 +44,10 @@ type MessageKey =
   | "blankStudentPreview"
   | "blankTemplateInvalid"
 
+  | "exerciseDetails"
+  | "gradeComposition"
+  | "testComponent"
+  | "rubricWeightTotal"
   | "authoringTitle"
   | "title"
   | "description"
@@ -308,6 +312,10 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     codeBlankNumber: "Blank {number}",
     blankStudentPreview: "Student preview",
     blankTemplateInvalid: "Use unique {{ BLANK:id }} markers, with at least one blank and at most 50.",
+    exerciseDetails: "Exercise details",
+    gradeComposition: "Grade composition",
+    testComponent: "Automatic tests",
+    rubricWeightTotal: "Total weight {count}%",
     authoringTitle: "Coding exercise authoring",
     title: "Title",
     description: "Description",
@@ -586,6 +594,10 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     codeBlankNumber: "Blanc {number}",
     blankStudentPreview: "Aperçu étudiant",
     blankTemplateInvalid: "Utilisez des marqueurs {{ BLANK:id }} uniques, avec au moins un blanc et au plus 50.",
+    exerciseDetails: "Détails de l’exercice",
+    gradeComposition: "Composition de la note",
+    testComponent: "Tests automatiques",
+    rubricWeightTotal: "Poids total {count} %",
     authoringTitle: "Configuration de l'exercice de programmation",
     title: "Titre",
     description: "Description",
@@ -864,6 +876,10 @@ const messages: Record<CodingExercisesMessageLocale, MessageCatalog> = {
     codeBlankNumber: "空白 {number}",
     blankStudentPreview: "学生预览",
     blankTemplateInvalid: "请使用唯一的 {{ BLANK:id }} 标记，空白数量为 1 至 50。",
+    exerciseDetails: "练习详情",
+    gradeComposition: "成绩构成",
+    testComponent: "自动测试",
+    rubricWeightTotal: "总权重 {count}%",
     authoringTitle: "编程练习设置",
     title: "标题",
     description: "说明",

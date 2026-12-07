@@ -152,6 +152,18 @@ For a [file workspace](MULTI_FILE.md), generation validation receives the curren
 
 With tests enabled, saving uses incremental reference validation. Each passing visible or enabled hidden result stores a fingerprint of every execution-relevant input: language, execution time limit, reference solution, private template, stdin, expected output, harness code, and output matcher. A later save reuses a passing result only when its fingerprint still matches; new tests, changed executable inputs, and previously failing tests run through Judge0. Renaming, reordering, or reweighting a test updates the merged summary without executing code, while changing the reference solution, language, time limit, or template invalidates all tests. Deleted or disabled hidden tests are simply removed from the active validation summary. The preflight response includes a short-lived HMAC-signed receipt over the exact save payload and merged summary, so the persistence request can use the same verified result without rerunning dirty tests. Missing, expired, changed, or tampered receipts fall back to server validation. Any dirty test failure continues to block the save before public authoring is persisted.
 
+### Authoring sections
+
+The programming-exercise editor uses bordered sections with tinted headers, semantic icons and grouped controls across Activity, Solution and Grading. The shared Concepts panel receives the same scoped colors and clear selection areas.
+
+- **Activity** groups title, programming language, answer format and description under Exercise details. A separate Prompt section keeps generation in its header, knowledge alignment beside its editor and the existing visual/Markdown editing tools.
+- **Solution** places file navigation and solution generation in a Source files workspace. Reference solution, Starter code and Template retain their left navigation and separate editor sections. The blanks editor's guidance sits in its section header. Code still grows with content and preserves file-specific drafts.
+- **Concepts** retains the shared concept search and selection workflow. Selected concepts, skills and misconceptions receive distinct selection and heading treatments within this editor.
+- **Grading → General** groups test/rubric switches and percentages under Grade composition, with a live contribution recap. Learner test runs groups the allowance and CPU budget. Automatic feedback has its own section.
+- **Grading → Rubric** keeps generation and Add criterion in the section header. Each criterion groups its title and weight above its description. The section shows the current total criterion weight.
+
+Sections stack on narrow screens. The same mounted editors, generation handlers, validation and shared public/private Save/Cancel boundary serve course and bank exercises. Switching tabs never persists or discards a draft by itself.
+
 ### Managing test cases
 
 **Grading → Test cases** opens an overview with a count and an Add action for each group. Visible sample tests supply learner practice examples. Enabled hidden tests evaluate submissions. Each row shows the case name, output matching mode and last reference-validation result. Hidden rows also show their relative weight. An unchecked case has no result in the displayed validation. Disabled hidden tests are marked separately. A failed validation adds a shortcut to the first failed case, and each failed row opens its own diagnostics.

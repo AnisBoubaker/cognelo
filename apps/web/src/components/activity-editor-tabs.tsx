@@ -311,7 +311,7 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
       request: generationRequest,
       applySelections: (selections) => { if (selections) setDraftSelections(selections); }
     }}>
-    <div className="stack">
+    <div className="stack activity-editor-tabs">
       <div className="workspace-tab-toolbar">
         <div className="tab-strip" role="tablist" aria-label={t("activityConcepts.tabsLabel")}>
           <button type="button" role="tab" aria-selected={activeTab === "activity"} onClick={() => setActiveTab("activity")}>{t("activityConcepts.activityTab")}</button>
@@ -343,8 +343,8 @@ export function ActivityEditorTabs({ children, toolbar, concepts, prerequisites,
       {showSolutionTab ? <div id="activity-editor-solution-panel" role="tabpanel" aria-labelledby="activity-editor-solution-tab" hidden={activeTab !== "solution"} ref={solutionPortalRef} /> : null}
       <div role="tabpanel" hidden={activeTab !== "concepts"}>
         {(
-          <section className="section stack">
-            <div><HelpLabel help={<>{t("activityConcepts.description")}</>}><h2>{t("activityConcepts.title")}</h2></HelpLabel></div>
+          <section className="section stack activity-concepts-panel">
+            <div className="activity-concepts-heading"><HelpLabel help={<>{t("activityConcepts.description")}</>}><h2>{t("activityConcepts.title")}</h2></HelpLabel></div>
             {concepts.length ? (
               <>
                 {onSuggestConcepts ? <div className="row wrap">
