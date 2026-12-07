@@ -7937,3 +7937,7 @@ fieldset.hw-test-fields { border: 0; margin: 0; min-width: 0; }
   .hw-component-row { grid-template-columns: minmax(0, 1fr); gap: .35rem; }
   .hw-component-row .field { max-width: 12rem; }
 }
+.hw-test-conformance { padding: .75rem; border-inline-start: 3px solid var(--line); background: var(--surface-2); }
+.hw-test-conformance p { margin: .3rem 0; }
+.hw-conformance-warning { display: block; color: #825309; }
+.hw-conformance-status { display: block; color: var(--muted); font-weight: 400; }

@@ -7,7 +7,7 @@ The [approved November 1, 2026 workflow](CODING_HOMEWORK_SUBMISSION_WORKFLOW.md)
 
 ## Current grading delivery
 
-The November 16 scope adds optional whole-project code and generic per-answer rubric grading, generated rubrics with separate guidance/directions, teacher-triggered AI/manual review, shared team code grades with individual overrides, completion-aware release and sanitized student reports. Function test authoring, AI generation and Judge0 execution now cover selected C and Python required functions. [Grading](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md) owns current details; older phase boundaries below remain historical.
+The November 16 scope adds optional whole-project code and generic per-answer rubric grading, generated rubrics with separate guidance/directions, teacher-triggered AI/manual review, shared team code grades with individual overrides, completion-aware release and sanitized student reports. Function test authoring, assignment-grounded AI generation and Judge0 execution cover C and Python, with review of ambiguous cases and isolation-only failures. [Grading](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md) owns current details; older phase boundaries below remain historical.
 
 ## Source Material
 

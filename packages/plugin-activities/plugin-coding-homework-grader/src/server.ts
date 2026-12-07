@@ -1,5 +1,5 @@
 import { homeworkSourceLanguage } from "./source-language";
-import { homeworkGenerateFunctionTests, homeworkValidateFunctionTests } from "./function-test-service";
+import { homeworkGenerateFunctionTests, homeworkReviewFunctionTests, homeworkApproveFunctionTest, homeworkValidateFunctionTests } from "./function-test-service";
 import { homeworkGradebookActionService } from "./gradebook-actions";
 import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } from "./rubric-grading";
 import { homeworkSharedGrading } from "./shared-rubric";
@@ -135,7 +135,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     }
   },
   routes: [
-    homeworkGenerateFunctionTests, homeworkValidateFunctionTests,
+    homeworkGenerateFunctionTests, homeworkReviewFunctionTests, homeworkApproveFunctionTest, homeworkValidateFunctionTests,
     ...homeworkRubricRoutes,
     ...homeworkWorkflowRoutes,
     homeworkPreparationRoute, homeworkPreparedFileRoute, homeworkTeacherSolutionRoute, homeworkSelectFunctionsRoute,

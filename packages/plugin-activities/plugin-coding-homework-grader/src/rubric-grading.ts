@@ -1,3 +1,5 @@
+import { HomeworkIsolationReview } from "./function-isolation";
+import { requestActivityGradingReview } from "@cognelo/core";
 import { savedProvidedTargets } from "./saved-provided-targets";
 import { assessableSource } from "./grading-source";
 import { isProvided, type ProvidedTargets } from "./provided-targets";
@@ -204,7 +206,13 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
     const files = questionContext?.filePath ? numberedSources.filter(file => file.path === questionContext.filePath) : numberedSources;
     feedback.questions[index] = { ...await assess("questions", feedback.questions[index], { question: question.questionText, answer: question.studentAnswer ?? "", context: questionContext, files }, !question.studentAnswer?.trim()), id: question.id };
   }
-  if (!questionsOnly && policy.testWeightPercent > 0) Object.assign(feedback, await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files));
+  if (!questionsOnly && policy.testWeightPercent > 0) {
+    try { Object.assign(feedback, await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files)); }
+    catch (error) {
+      if (error instanceof HomeworkIsolationReview) await requestActivityGradingReview(context.user, { attemptId: context.coreAttemptId, review: isolationReview(error, submission.id) });
+      throw error;
+    }
+  }
   feedback = calculateHomeworkFeedback(feedback);
   if (!questionsOnly && feedback.combinedScore === null) throw new AppError(409, "HOMEWORK_GRADING_INCOMPLETE", "Every contributing rubric requires completed scores. Question generation may be disabled for this submission.");
   const artifact = await prisma.pluginCodingHomeworkReview.create({ data: { submissionId: submission.id, reviewerUserId: context.user.id, score: feedback.combinedScore, maxScore: 100,
@@ -245,6 +253,10 @@ export const homeworkEvaluationFlags: PluginEvaluationFlagHandler = async ({ act
   }));
 };
 
+function isolationReview(error: HomeworkIsolationReview, submissionId: string) {
+  return { reasonCode: "coding-homework-grader.isolation", evidenceRef: hashAiFeedbackValue([submissionId, error.functionName, error.message]), message: error.message };
+}
+
 /** Run the deterministic component through the ordinary staff regrade action. */
 export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherReviewContext) {
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
@@ -260,7 +272,12 @@ export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherRev
   const prior = grade?.isActive && grade.selectedAttemptId === attempt.id ? record(grade.normalizedResult).studentFeedback : undefined;
   const previous = isHomeworkFeedback(prior) ? prior : record(attempt.metadata).teacherFeedback;
   const draft = await createHomeworkFeedbackDraft(context);
-  const result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files);
+  let result: Awaited<ReturnType<typeof runSavedHomeworkTests>>;
+  try { result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files); }
+  catch (error) {
+    if (error instanceof HomeworkIsolationReview) return { deferred: true as const, reason: error.message, reviewRequired: isolationReview(error, submission.id) };
+    throw error;
+  }
   const currentAssignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
   if (currentAssignment?.updatedAt.getTime() !== assignment.updatedAt.getTime()) {
     throw new AppError(409, "HOMEWORK_GRADING_CONFLICT", "Grading changed during the test run. Refresh and retry.");

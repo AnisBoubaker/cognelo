@@ -17,7 +17,7 @@ describe("generated homework reference checks", () => {
     const check = vi.fn(async test => verdict(test));
     const repair = vi.fn(async test => ({ ...test, code: "correct()" }));
     const batch = await checkGeneratedCases([second, first], check, repair, signal());
-    expect(repair).toHaveBeenCalledExactlyOnceWith(first, diagnostic);
+    expect(repair).toHaveBeenCalledExactlyOnceWith(first, diagnostic, undefined);
     expect(check.mock.calls.map(([item]) => item.code)).toEqual(["correct()", "bad()", "correct()"]);
     expect(batch.cases.map(test => [test.title, test.referenceCheck?.passed])).toEqual([["second", true], ["first", true]]);
   });

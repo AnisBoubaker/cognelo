@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { validateHomeworkMatcher } from "./output-matcher";
 import { homeworkJudge0Executor, type HomeworkTestFile } from "./function-test-runner";
-import type { HomeworkFunctionCase, HomeworkFunctionSuite, HomeworkReferenceCheck, HomeworkReferenceDiagnostic } from "./function-tests";
+import type { HomeworkConformance, HomeworkFunctionCase, HomeworkFunctionSuite, HomeworkReferenceCheck, HomeworkReferenceDiagnostic } from "./function-tests";
 
 type Target = Pick<HomeworkFunctionSuite, "filePath" | "name">;
 
@@ -30,34 +30,37 @@ export function referenceCaseChecker(language: "c" | "python", project: Homework
 /** A repair may replace only its own failed case, and only after it has been checked. */
 export async function checkGeneratedCases(cases: HomeworkFunctionCase[],
   check: (test: HomeworkFunctionCase) => Promise<HomeworkReferenceCheck>,
-  repair: (test: HomeworkFunctionCase, diagnostic: HomeworkReferenceDiagnostic | null) => Promise<HomeworkFunctionCase>,
-  signal: AbortSignal) {
+  repair: (test: HomeworkFunctionCase, diagnostic: HomeworkReferenceDiagnostic | null, review?: HomeworkConformance) => Promise<HomeworkFunctionCase>,
+  signal: AbortSignal,
+  review?: (test: HomeworkFunctionCase) => Promise<HomeworkConformance>) {
   const checked: HomeworkFunctionCase[] = [];
+  let verificationInterrupted = false;
   for (const original of cases) {
     signal.throwIfAborted();
-    let originalCheck: HomeworkReferenceCheck;
-    try { originalCheck = await check(original); }
-    catch {
-      signal.throwIfAborted();
-      return { cases: [...checked, ...cases.slice(checked.length)], verificationInterrupted: true };
+    let test = original;
+    let conformance = await review?.(test);
+    let referenceCheck: HomeworkReferenceCheck | undefined;
+    if (!verificationInterrupted) {
+      try { referenceCheck = await check(test); }
+      catch { signal.throwIfAborted(); verificationInterrupted = true; }
     }
-    let test = original, referenceCheck = originalCheck;
-    if (!originalCheck.passed) {
+    if (referenceCheck && (!referenceCheck.passed || conformance?.status === "needs_review")) {
       signal.throwIfAborted();
       let candidate: HomeworkFunctionCase | undefined;
-      try { candidate = await repair(original, originalCheck.diagnostic); }
-      catch { signal.throwIfAborted(); } // Keep the checked original on a model failure or malformed correction.
+      try { candidate = await repair(test, referenceCheck.diagnostic, conformance); }
+      catch { signal.throwIfAborted(); }
       if (candidate) {
-        try { referenceCheck = await check(candidate); }
-        catch {
-          signal.throwIfAborted();
-          return { cases: [...checked, { ...original, referenceCheck: originalCheck }, ...cases.slice(checked.length + 1)], verificationInterrupted: true };
-        }
-        test = candidate;
+        try {
+          const nextCheck = await check(candidate);
+          const nextReview = await review?.(candidate);
+          test = candidate;
+          referenceCheck = nextCheck;
+          conformance = nextReview;
+        } catch { signal.throwIfAborted(); verificationInterrupted = true; }
       }
     }
-    checked.push({ ...test, referenceCheck });
+    checked.push({ ...test, referenceCheck, ...(conformance ? { conformance } : {}) });
   }
   signal.throwIfAborted();
-  return { cases: checked, verificationInterrupted: false };
+  return { cases: checked, verificationInterrupted };
 }

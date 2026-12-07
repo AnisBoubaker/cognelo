@@ -31,7 +31,18 @@ const referenceCheckSchema = z.object({
   revision: digest, fingerprint: digest, passed: z.boolean(), diagnostic: referenceDiagnosticSchema.nullable()
 }).strict();
 export type HomeworkReferenceCheck = z.infer<typeof referenceCheckSchema>;
-export const authoredFunctionCaseSchema = functionCaseSchema.safeExtend({ referenceCheck: referenceCheckSchema.optional() });
+export const homeworkRequirementEvidence = z.object({
+  source: z.string().min(1).max(600), quote: z.string().trim().min(1).max(600)
+}).strict();
+export const homeworkConformance = z.object({
+  status: z.enum(["supported", "needs_review", "teacher_approved"]),
+  reason: z.string().max(1500), evidence: z.array(homeworkRequirementEvidence).max(6),
+  findings: z.array(z.object({ expectation: z.string().min(1).max(500), supported: z.boolean(),
+    evidence: homeworkRequirementEvidence.nullable() }).strict()).max(12).optional(),
+  revision: digest, fingerprint: digest
+}).strict();
+export type HomeworkConformance = z.infer<typeof homeworkConformance>;
+export const authoredFunctionCaseSchema = functionCaseSchema.safeExtend({ referenceCheck: referenceCheckSchema.optional(), conformance: homeworkConformance.optional() });
 export const functionSuiteSchema = z.object({
   filePath: z.string().min(1).max(500),
   name: z.string().regex(/^[\p{L}_][\p{L}\p{N}_]*$/u).max(160),

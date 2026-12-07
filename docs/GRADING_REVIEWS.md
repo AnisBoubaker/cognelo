@@ -12,6 +12,8 @@ A standalone plugin passes `reviewRequired` to `submitActivityAttempt`; core sub
 
 For initial Test submission, the request is retained with the submitted child result. Core publishes reviews for the final submitted question manifest atomically with the parent submission, avoiding pending reviews for questions removed during an interrupted submission. Current-answer regrading requests a child review in the same transaction as its new evidence.
 
+Programming Homework requests a standalone review when the original hand-in builds or runs but functional isolation loses required context. Both test regrading and attempted AI rubric assessment stop before publishing the affected grade. See [Homework function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
+
 ## State and publication
 
 `ActivityGradingReview` is a sparse core table keyed by standalone attempt or Test child. It records reason, requesting plugin, version, requested/resolved timestamps and resolving staff identity. Parent/child deletion cascades. Only the learner owning the attempt or staff authorized to grade its section can request a review. Repeated reason/evidence references are idempotent, including after resolution; genuinely new evidence can require review again.

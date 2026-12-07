@@ -78,6 +78,24 @@ async function readWorkspace(owner: Owner, database: Database = prisma, signal?:
   return { revision, entries };
 }
 
+/** Only materials distributed to learners can supply interface documentation. */
+export async function homeworkStarterInterfaces(owner: Owner, signal?: AbortSignal) {
+  const { entries } = await readWorkspace(owner, prisma, signal);
+  let bytes = 0;
+  return entries.flatMap(entry => {
+    if (entry.directory || !/\.(?:h|hpp|pyi|py)$/i.test(entry.path)) return [];
+    bytes += entry.bytes.length;
+    if (bytes > 160_000) throw new AppError(413, "HOMEWORK_TEST_INTERFACE_LIMIT", "Starter interfaces exceed the test review limit.");
+    const input = entry.bytes;
+    const encoding = input[0] === 0xff && input[1] === 0xfe ? "utf-16le" : input[0] === 0xfe && input[1] === 0xff ? "utf-16be" : "utf-8";
+    let text: string;
+    try { text = new TextDecoder(encoding, { fatal: true }).decode(input); }
+    catch { text = new TextDecoder("windows-1252").decode(input); }
+    if (/[\u0000-\u0008\u000b\u000e-\u001f]/.test(text)) throw new AppError(422, "HOMEWORK_TEST_INTERFACE_TEXT", `Starter interface ${entry.path} is not readable text.`);
+    return [{ source: "Starter: " + entry.path, text }];
+  });
+}
+
 export async function getHomeworkProvidedFiles(owner: Owner, signal?: AbortSignal) {
   return projection(await readWorkspace(owner, prisma, signal));
 }

@@ -406,7 +406,7 @@ Inspection reads existing preparation/current frozen work and saved answers, wit
 
 ## Rubric grading
 
-[Grading](GRADING.md) is canonical for private policy/guidance storage, whole-project and per-answer rubric composition, AI/manual review, team propagation, immutable staging and released student results. The same reference describes per-function case generation and isolated Judge0 grading.
+[Grading](GRADING.md) is canonical for private policy/guidance storage, whole-project and per-answer rubric composition, AI/manual review, team propagation, immutable staging and released student results. The same reference describes PDF/interface-grounded generation, assignment review and repair of existing cases, and isolation-aware Judge0 grading.
 
 ## Class-wide submission recovery
 

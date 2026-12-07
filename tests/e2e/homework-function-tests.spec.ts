@@ -1,3 +1,4 @@
+import { textPdf } from "./fixtures/pdf";
 import { strToU8, zipSync } from "fflate";
 import { openHomeworkEditorSection } from "./fixtures/homework-editor";
 import { homeworkModelFixture } from "./fixtures/homework-model";
@@ -9,7 +10,7 @@ import { defaultHomeworkGrading } from "../../packages/plugin-activities/plugin-
 
 for (const language of ["c", "python"] as const) {
   test(`grade isolated ${language} homework functions with Judge0`, async ({ bankCourse: data, teacherApi: api, browser }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(200_000);
     const runner = await prisma.executionRunner.findFirst({ where: { runnerType: "judge0", isEnabled: true }, orderBy: [{ position: "asc" }, { id: "asc" }] });
     test.skip(!runner || !["localhost", "127.0.0.1"].includes(new URL(runner.baseUrl).hostname), "Requires local Judge0");
     const student = await createAuthenticatedApi("student");
@@ -24,14 +25,20 @@ for (const language of ["c", "python"] as const) {
       const extraPath = language === "c" ? "src/labyrinth.c" : "src/labyrinth.py";
       const extras = ["lab_afficher_grille", "lab_calculer_deplacements_possibles", "lab_choisir_deplacement", "lab_est_cases_adjacentes", "lab_est_une_sortie", "lab_resoudre_profondeur", "pile_empiler", "pile_depiler"];
       const extraSource = extras.map(name => language === "c" ? `int ${name}(void){return 0;}` : `def ${name}(): return 0`).join("\n");
-      const ref = (language === "c" ? "int step(void); int starter(void){return 9;} int dep(int x){return x+step();} int target(int x){return dep(x)*2;}" : "from .helper import step\ndef starter(): return 9\ndef dep(x):\n    return x + step()\n\ndef target(x):\n    return dep(x) * 2\n");
-      const submitted = ref.replace(/x\s*\+\s*step\(\)/, "0");
-      const archive = (text: string, dependency: number) => Buffer.from(zipSync({ [path]: strToU8(text), [extraPath]: strToU8(extraSource),
+      const ref = (language === "c" ? "#define HW_ARG int\nint target(HW_ARG x); int step(void); int starter(void){return 9;} int dep(int x){return x+step();} int target(HW_ARG x){return dep(x)*2;}" : "from .helper import step\ndef starter(): return 9\ndef dep(x):\n    return x + step()\n\ndef target(x):\n    return dep(x) * 2\n");
+      const submitted = (language === "c" ? '#include "constants.h"\n' : "FACTOR = 2\n") + ref.replace("#define HW_ARG int", "#define HW_ARG long").replace(/x\s*\+\s*step\(\)/, "0").replace(/\*\s*2/, "* FACTOR");
+      const archive = (text: string, dependency: number) => Buffer.from(zipSync({ [path]: strToU8(text), [extraPath]: strToU8(dependency === 99 ? (language === "c" ? "static int student_helper(void){return 0;}\n" : "def student_helper(): return 0\n") + extraSource.replace("return 0", "return student_helper()") : extraSource), ...(language === "c" && dependency === 99 ? { "src/constants.h": strToU8("#define FACTOR 2\n") } : {}),
         [helper]: strToU8(language === "c" ? `int step(void){return ${dependency};}` : `def step(): return ${dependency}`) })).toString("base64");
       const code = language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
       await responseJson(await api.put(apiBase + "/teacher-solution", { data: { fileName: "solution.zip", base64: archive(ref, 1) } }));
+      await responseJson(await api.post(apiBase + "/assignment-pdf", { data: { fileName: "assignment.pdf", mimeType: "application/pdf",
+        base64: textPdf("For every integer x, add one then double the sum.").toString("base64") } }));
+      const publicHeader = language === "c" ? "target.h" : "target.pyi";
+      await responseJson(await api.post(apiBase + "/provided-files", { data: { fileName: publicHeader, base64: Buffer.from(
+        language === "c" ? "/* Accept all integers. */\nint target(int x);" : "# Accept all integers.\ndef target(x: int) -> int: ..."
+      ).toString("base64") } }));
       const current = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(apiBase + "/authoring"));
-      const requirements = { languageKey: language, allowedExtensions: [language === "c" ? ".c" : ".py"], requiredFunctions: [{ name: "target", filePath: path }, { name: "dep", filePath: path }, { name: "starter", filePath: path }, ...extras.map(name => ({ name, filePath: extraPath }))] };
+      const requirements = { languageKey: language, allowedExtensions: language === "c" ? [".c", ".h"] : [".py"], requiredFunctions: [{ name: "target", filePath: path }, { name: "dep", filePath: path }, { name: "starter", filePath: path }, ...extras.map(name => ({ name, filePath: extraPath }))] };
       const grading = { ...defaultHomeworkGrading(false), enabled: true, assessQuestions: false, codeWeightPercent: 10, testWeightPercent: 90,
         functionTests: [{ name: "starter", filePath: path, weight: 20, cases: [{ title: "Dormant provided test", code: "invalid case", stdin: "", expectedOutput: "unused" }] }, { name: "dep", filePath: path, weight: 1, cases: [{ title: "Dependency", code: code.replace("target", "dep"), stdin: "", expectedOutput: "5" }] }] };
       await responseJson(await api.put(apiBase + "/authoring", { data: { assignment: { ...current.assignment, languageKey: language, settings: { questionGenerationEnabled: false, grading } }, requirements } }));
@@ -152,7 +159,15 @@ for (const language of ["c", "python"] as const) {
       expect(await resultBadge.boundingBox()).toEqual(beforeScroll);
       await page.setViewportSize(viewport);
       const repairs = model.requests.filter(item => item.systemPrompt?.includes("Repair the single failed"));
-      expect(repairs).toHaveLength(1);
+      const extraction = JSON.parse(model.requests.find(call => call.systemPrompt?.startsWith("Extract the student-facing contract"))!.userPrompt!);
+      expect(extraction.sources).toEqual(expect.arrayContaining([
+        expect.objectContaining({ source: "PDF p. 1", text: expect.stringContaining("double the sum") }),
+        expect.objectContaining({ source: "Starter: " + publicHeader, text: expect.stringContaining("Accept all integers") })
+      ]));
+      expect(extraction).not.toHaveProperty("project");
+      expect(repairs).toHaveLength(2);
+      expect(model.requests.filter(call => call.systemPrompt?.startsWith("Independently audit"))).toHaveLength(4);
+      expect(repairs.some(call => JSON.parse(call.userPrompt!).assignmentReview.status === "needs_review" && JSON.parse(call.userPrompt!).diagnostic === null)).toBe(true);
       expect(JSON.parse(repairs[0].userPrompt!).diagnostic.error).toContain("missing_helper");
       await editor.screenshot({ path: test.info().outputPath("case-dialog.png") });
       expect(calls().at(-1)?.systemPrompt).toContain("between 2 and 2");
@@ -209,6 +224,8 @@ for (const language of ["c", "python"] as const) {
       await page.getByRole("button", { name: "Review failed test" }).click();
       await expect(page.locator(".hw-test-diagnostic pre").first()).toHaveText("10");
       await expected.fill(language === "c" ? "0" : "^1[0-9]\\s*$");
+      await editor.getByRole("button", { name: "Approve this test for grading" }).click();
+      await expect(editor.locator(".hw-test-conformance")).toContainText("Teacher approved");
       await editor.getByRole("button", { name: "Apply changes" }).click();
       await inspectTarget(2, 3);
       await expect(page.getByRole("button", { name: /^Depends on reference helper/ })).toContainText(language === "c" ? "Contains lines" : "Regular expression");
@@ -258,8 +275,12 @@ for (const language of ["c", "python"] as const) {
         expect(invalidCount.status()).toBe(422);
         expect(calls()).toHaveLength(before + 2);
       }
+      const existingReview = await responseJson<{ cases: Array<{ conformance: { status: string; evidence: Array<{ source: string }> } }> }>(
+        await model.api.post(apiBase + "/review-function-tests", { data: { filePath: path, name: "target", prompt: "", cases: [
+          { title: "Legacy saved case", code, stdin: "", expectedOutput: "10" }] } }));
+      expect(existingReview.cases[0].conformance).toMatchObject({ status: "supported", evidence: [{ source: "PDF p. 1" }] });
       const review = await responseJson<{ review: { feedback: { testResults: { name: string; passed: number }[] } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`));
-      expect(review.review.feedback.testResults).toEqual(expect.arrayContaining([expect.objectContaining({ name: "dep", passed: 0 }), expect.objectContaining({ name: "target", passed: 2, total: 2 })]));
+      expect(review.review.feedback.testResults).toEqual(expect.arrayContaining([expect.objectContaining({ name: "dep", passed: 0 }), expect.objectContaining({ name: "target", passed: 1, total: 1 })]));
       expect(review.review.feedback.testResults.map(item => item.name)).not.toContain("starter");
       await responseJson(await api.patch(`${course}/gradebook/items/${grade.gradebookItemId}/release`, { data: { released: true } }));
       const released = JSON.stringify(await responseJson(await student.get(`${course}/groups/${data.groupId}/grades`)));
@@ -267,6 +288,18 @@ for (const language of ["c", "python"] as const) {
       expect(released).not.toContain("Depends on reference helper");
       expect(released).not.toContain("privateTestCases");
       expect(released).not.toContain("expectedOutput");
+      // The original hand-in contains a working private helper that is absent from the hybrid.
+      // A scoped, persisted review must protect the existing grade from an automatic zero.
+      const saved = await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> }; requirements: { requirements: unknown } }>(await api.get(apiBase + "/authoring"));
+      const helperCase = language === "c" ? 'printf("%d", lab_afficher_grille());' : "print(lab_afficher_grille())";
+      await responseJson(await api.put(apiBase + "/authoring", { data: { assignment: { ...saved.assignment, settings: {
+        ...saved.assignment.settings, grading: { ...grading, testWeightPercent: 100, codeWeightPercent: 0,
+          functionTests: [{ filePath: extraPath, name: "lab_afficher_grille", weight: 1, cases: [{ title: "Isolated helper", code: helperCase, stdin: "", expectedOutput: "0" }] }] }
+      } }, requirements: saved.requirements.requirements } }));
+      const deferred = await responseJson<{ deferred: string }>(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Verify isolation" } }));
+      expect(deferred.deferred).toContain("isolating lab_afficher_grille");
+      expect(await prisma.activityGradingReview.count({ where: { attemptId, reasonCode: "coding-homework-grader.isolation" } })).toBe(1);
+      expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(75);
     } finally { await model.close(); await student.dispose(); }
   });
 }

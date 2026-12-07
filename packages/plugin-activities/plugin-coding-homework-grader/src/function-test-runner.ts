@@ -1,3 +1,5 @@
+import { isolationTools } from "./function-isolation";
+import type { CodingHomeworkParsedFunction } from "./algorithm";
 import { matchesHomeworkOutput } from "./output-matcher";
 import { AppError, readExecutionServiceJson, resolveExecutionRunner, runJudge0Job } from "@cognelo/core";
 import { zipSync, strToU8 } from "fflate";
@@ -19,7 +21,7 @@ async function parseFiles(files: HomeworkTestFile[]) {
   return result.functions;
 }
 
-export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student: HomeworkTestFile[], suites: HomeworkFunctionSuite[], execute: Execute) {
+export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student: HomeworkTestFile[], suites: HomeworkFunctionSuite[], execute: Execute, prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>) {
   const reference = await parseFiles(teacher), submitted = await parseFiles(student);
   const results: HomeworkFunctionResult[] = [];
   const privateTestCases: Array<{ filePath: string; name: string; title: string; passed: boolean }> = [];
@@ -31,7 +33,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       throw setupError(`Select a unique reference definition for ${suite.filePath}: ${suite.name}.`);
     }
     const start = original.startOffset, end = original.endOffset;
-    const replacement = candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature) ? candidate[0].functionCode : null;
+    const replacement = candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature) ? (prepare ? await prepare(student, candidate[0], teacher) : candidate[0].functionCode) : null;
     const hybrid = replacement === null ? null : teacher.map(file => file.path === suite.filePath
       ? { ...file, text: file.text.slice(0, start) + replacement + file.text.slice(end) } : file);
     let passed = 0;
@@ -94,7 +96,7 @@ export async function homeworkJudge0Executor(language: Language) {
   const detail = await get("/languages/" + runtime.id) as { compile_cmd?: string; run_cmd?: string };
   const executable = (language === "c" ? detail.compile_cmd : detail.run_cmd)?.split(/\s+/)[0];
   if (!executable || !/^[a-zA-Z0-9_./+-]+$/.test(executable)) throw setupError("Judge0 did not report a usable compiler or interpreter.");
-  return async (selected: Language, files: HomeworkTestFile[], suite: Pick<HomeworkFunctionSuite, "filePath" | "name">, test: HomeworkFunctionCase) => {
+  const execute = async (selected: Language, files: HomeworkTestFile[], suite: Pick<HomeworkFunctionSuite, "filePath" | "name">, test: HomeworkFunctionCase) => {
     if (selected !== language) throw setupError("The test target does not match the homework language.");
     const job = await runJudge0Job(runner, { language_id: project.id, additional_files: functionTestArchive(language, executable, files, suite, test),
       stdin: Buffer.from(test.stdin).toString("base64"), cpu_time_limit: 2, wall_time_limit: 5, memory_limit: 128000, enable_network: false,
@@ -110,4 +112,5 @@ export async function homeworkJudge0Executor(language: Language) {
       output: output.slice(0, 4000), error: (decode(job.compile_output) || decode(job.stderr)).slice(0, 4000)
     } };
   };
+  return Object.assign(execute, isolationTools(runner, project.id, executable, language));
 }

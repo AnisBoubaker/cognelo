@@ -1,4 +1,5 @@
 import { providedFields, isProvided } from "./provided-targets";
+import { authoringSpecRevision, currentCaseReview } from "./function-test-policy";
 import { homeworkCaseFingerprint } from "./function-reference-check";
 import { assertValidTestMatchers } from "./test-matcher-validation";
 import { homeworkGradingPolicy } from "./rubric";
@@ -145,7 +146,7 @@ export async function getCodingHomeworkAuthoring(owner: OwnerContext) {
     orderBy: [{ originalName: "asc" }, { createdAt: "asc" }]
   });
 
-  return {
+  const data = {
     assignment: toAssignmentRecord(assignment),
     assignmentPdf: assignment?.promptPdfAttachmentId ? toAttachmentRecord(attachments.find((attachment) => attachment.id === assignment.promptPdfAttachmentId)) : null,
     requirements: toRequirementRecord(requirementSet),
@@ -154,6 +155,17 @@ export async function getCodingHomeworkAuthoring(owner: OwnerContext) {
       : null,
     providedFiles: providedFiles.map((attachment) => toAttachmentRecord(attachment)).filter(Boolean)
   };
+  if ("grading" in data.assignment.settings && data.assignment.settings.grading) {
+    const policy = homeworkGradingPolicy(data.assignment.settings);
+    const revision = authoringSpecRevision(data, data.assignment.promptMarkdown);
+    let changed = false;
+    for (const suite of policy.functionTests ?? []) for (const test of suite.cases) {
+      const review = currentCaseReview(suite, test, revision);
+      if (review !== test.conformance) { test.conformance = review; changed = true; }
+    }
+    if (changed) data.assignment.settings = { ...data.assignment.settings, grading: policy };
+  }
+  return data;
 }
 
 export async function saveCodingHomeworkAuthoring(owner: OwnerContext, input: unknown, scope?: HomeworkTeacherScope) {
@@ -277,7 +289,7 @@ async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerCon
   if (!selectedComponents(policy, homeworkQuestionsEnabled(assignment.settings)).tests) return;
   const active = (policy.functionTests ?? []).filter(suite => !isProvided(requirements, suite.filePath, suite.name));
   // A checked failure can be saved for teacher review. Grading independently validates and executes the reference.
-  for (const suite of active) assertValidTestMatchers(suite.cases.filter(test => test.referenceCheck?.passed !== false));
+  for (const suite of active) assertValidTestMatchers(suite.cases.filter(test => test.referenceCheck?.passed !== false && test.conformance?.status !== "needs_review"));
   if (!policy.testWeightPercent || !active.length) return;
   const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
   const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
