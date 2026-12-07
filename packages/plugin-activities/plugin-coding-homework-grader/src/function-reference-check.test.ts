@@ -31,6 +31,25 @@ describe("generated homework reference checks", () => {
       async test => ({ ...test, code: "still_bad()" }), signal());
     expect(batch.cases[0]).toMatchObject({ code: "still_bad()", referenceCheck: { passed: false, diagnostic: { error: "still_bad()" } } });
   });
+  it("returns already verified tests and all remaining drafts when verification expires", async () => {
+    const deadline = new AbortController();
+    const check = vi.fn(async (test: HomeworkFunctionCase) => {
+      if (test.title === "slow") {
+        deadline.abort();
+        deadline.signal.throwIfAborted();
+      }
+      return verdict(test);
+    });
+    const progress = vi.fn();
+    const batch = await checkGeneratedCases([second, { ...first, title: "slow" }, first], check, vi.fn(), signal(), undefined, {
+      deadline: deadline.signal, onProgress: progress
+    });
+    expect(batch.verificationInterrupted).toBe(true);
+    expect(batch.cases).toMatchObject([{ title: second.title, referenceCheck: { passed: true } }, { title: "slow" }, { title: first.title }]);
+    expect(batch.cases.slice(1).every(test => !test.referenceCheck && test.origin === "ai")).toBe(true);
+    expect(progress.mock.calls).toEqual([[1]]);
+    expect(check).toHaveBeenCalledTimes(2);
+  });
   it("distinguishes unavailable execution and cancellation from a test failure", async () => {
     const repair = vi.fn();
     const batch = await checkGeneratedCases([second, first], async test => {

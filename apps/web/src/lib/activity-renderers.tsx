@@ -17,7 +17,8 @@ import {
   isHomeworkFeedback,
   calculateHomeworkFeedback,
   createCodingHomeworkGraderClient,
-  type CodingHomeworkGradebookAttemptRecord
+  type CodingHomeworkGradebookAttemptRecord,
+  type HomeworkTestGenerationProgress
 } from "@cognelo/plugin-coding-homework-grader";
 import {
   createParsonsClient,
@@ -492,8 +493,8 @@ function CodingHomeworkGraderActivityRenderer(props: ActivityRendererProps<typeo
         codingHomeworkClient.submitGroupChallengeAnswers(courseId, groupId, activityId, input)
     };
   }, [codingHomeworkClient, courseId, groupId, studentPreview]);
-  const workflowRequest = useMemo(() => !courseId || studentPreview ? undefined : <T,>(route: string, init?: RequestInit) => apiRequest<T>(
-    `/courses/${courseId}/${activityProps.canManage ? `activities/${activityProps.activity.id}` : `groups/${groupId}/activities/assigned/${activityProps.activity.id}`}/coding-homework-grader/${route}`, init), [courseId, groupId, studentPreview, activityProps.canManage, activityProps.activity.id]);
+  const workflowRequest = useMemo(() => !courseId || studentPreview ? undefined : <T,>(route: string, init?: RequestInit, onProgress?: (progress: HomeworkTestGenerationProgress) => void) => apiRequest<T, HomeworkTestGenerationProgress>(
+    `/courses/${courseId}/${activityProps.canManage ? `activities/${activityProps.activity.id}` : `groups/${groupId}/activities/assigned/${activityProps.activity.id}`}/coding-homework-grader/${route}`, init, onProgress), [courseId, groupId, studentPreview, activityProps.canManage, activityProps.activity.id]);
   return (
     <CodingHomeworkGraderActivityView
       {...activityProps}
@@ -1335,7 +1336,7 @@ function CodingHomeworkGraderBankActivityRenderer(context: BankActivityRendererC
     }),
     [codingHomeworkClient, context.activityBankId]
   );
-  const solutionRequest = useMemo(() => <T,>(route: string, init?: RequestInit) => apiRequest<T>(`/activity-banks/${context.activityBankId}/activities/${context.activity.id}/coding-homework-grader/${route}`, init), [context.activityBankId, context.activity.id]);
+  const solutionRequest = useMemo(() => <T,>(route: string, init?: RequestInit, onProgress?: (progress: HomeworkTestGenerationProgress) => void) => apiRequest<T, HomeworkTestGenerationProgress>(`/activity-banks/${context.activityBankId}/activities/${context.activity.id}/coding-homework-grader/${route}`, init, onProgress), [context.activityBankId, context.activity.id]);
   return (
     <CodingHomeworkGraderActivityView
       authoringGradingPortalTarget={authoringGradingPortalTarget}

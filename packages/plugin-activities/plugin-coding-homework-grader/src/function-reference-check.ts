@@ -11,7 +11,7 @@ export function homeworkCaseFingerprint(target: Target, test: HomeworkFunctionCa
 }
 
 export function referenceCaseChecker(language: "c" | "python", project: HomeworkTestFile[], revision: string, target: Target, signal: AbortSignal) {
-  let execute: Awaited<ReturnType<typeof homeworkJudge0Executor>> | undefined;
+  let executor: ReturnType<typeof homeworkJudge0Executor> | undefined;
   return async (test: HomeworkFunctionCase): Promise<HomeworkReferenceCheck> => {
     signal.throwIfAborted();
     const fingerprint = homeworkCaseFingerprint(target, test);
@@ -19,7 +19,7 @@ export function referenceCaseChecker(language: "c" | "python", project: Homework
     catch (error) {
       return { revision, fingerprint, passed: false, diagnostic: { status: "Invalid output matcher", output: "", error: String(error).slice(0, 4000) } };
     }
-    execute ??= await homeworkJudge0Executor(language);
+    const execute = await (executor ??= homeworkJudge0Executor(language, signal));
     signal.throwIfAborted();
     const result = await execute(language, project, target, test);
     signal.throwIfAborted();
@@ -27,40 +27,54 @@ export function referenceCaseChecker(language: "c" | "python", project: Homework
   };
 }
 
-/** A repair may replace only its own failed case, and only after it has been checked. */
+/** Only an executed repair can replace its original. Preserve the batch when verification runs out of time. */
 export async function checkGeneratedCases(cases: HomeworkFunctionCase[],
   check: (test: HomeworkFunctionCase) => Promise<HomeworkReferenceCheck>,
   repair: (test: HomeworkFunctionCase, diagnostic: HomeworkReferenceDiagnostic | null, review?: HomeworkConformance) => Promise<HomeworkFunctionCase>,
   signal: AbortSignal,
-  review?: (test: HomeworkFunctionCase) => Promise<HomeworkConformance>) {
+  review?: (test: HomeworkFunctionCase) => Promise<HomeworkConformance>,
+  options: { deadline?: AbortSignal; concurrency?: number; onProgress?: (completed: number) => void } = {}) {
   const checked: HomeworkFunctionCase[] = [];
-  let verificationInterrupted = false;
-  for (const original of cases) {
+  let verificationInterrupted = false, completed = 0;
+  async function verify(original: HomeworkFunctionCase): Promise<HomeworkFunctionCase> {
     signal.throwIfAborted();
-    let test = original;
-    let conformance = await review?.(test);
-    let referenceCheck: HomeworkReferenceCheck | undefined;
-    if (!verificationInterrupted) {
-      try { referenceCheck = await check(test); }
-      catch { signal.throwIfAborted(); verificationInterrupted = true; }
-    }
-    if (referenceCheck && (!referenceCheck.passed || conformance?.status === "needs_review")) {
-      signal.throwIfAborted();
-      let candidate: HomeworkFunctionCase | undefined;
-      try { candidate = await repair(test, referenceCheck.diagnostic, conformance); }
-      catch { signal.throwIfAborted(); }
-      if (candidate) {
-        try {
-          const nextCheck = await check(candidate);
-          const nextReview = await review?.(candidate);
-          test = candidate;
-          referenceCheck = nextCheck;
-          conformance = nextReview;
-        } catch { signal.throwIfAborted(); verificationInterrupted = true; }
+    const originalDraft = { ...original, origin: "ai" as const };
+    if (options.deadline?.aborted) return originalDraft;
+    let draft: HomeworkFunctionCase = originalDraft;
+    try {
+      const conformance = await review?.(original);
+      draft = { ...originalDraft, conformance };
+      if (verificationInterrupted) return draft;
+      const referenceCheck = await check(original);
+      draft = { ...draft, referenceCheck };
+      if (referenceCheck.passed && conformance?.status !== "needs_review") return draft;
+      let candidate: HomeworkFunctionCase;
+      try {
+        candidate = await repair(original, referenceCheck.diagnostic, conformance);
+      } catch {
+        signal.throwIfAborted();
+        if (options.deadline?.aborted) verificationInterrupted = true;
+        return draft;
       }
+      const recheck = await check(candidate);
+      const rereview = await review?.(candidate);
+      return { ...candidate, origin: "ai", referenceCheck: recheck, conformance: rereview };
+    } catch {
+      signal.throwIfAborted();
+      verificationInterrupted = true;
+      return draft;
     }
-    checked.push({ ...test, origin: "ai", referenceCheck, ...(conformance ? { conformance } : {}) });
+  }
+
+  const lanes = options.concurrency ?? 1;
+  for (let offset = 0; offset < cases.length; offset += lanes) {
+    const wave = cases.slice(offset, offset + lanes);
+    checked.push(...await Promise.all(wave.map(async original => {
+      const draft = await verify(original);
+      if (!signal.aborted && !options.deadline?.aborted) options.onProgress?.(++completed);
+      return draft;
+    })));
   }
   signal.throwIfAborted();
-  return { cases: checked, verificationInterrupted };
+  return { cases: checked, verificationInterrupted: verificationInterrupted || Boolean(options.deadline?.aborted) };
 }

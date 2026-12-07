@@ -149,7 +149,12 @@ for (const language of ["c", "python"] as const) {
       await settings.getByLabel("Minimum new tests").fill("2");
       await settings.getByLabel("Directions for the AI (optional)").fill("Include a negative input.");
       await settings.screenshot({ path: test.info().outputPath("generation-dialog.png") });
+      const generationResponse = page.waitForResponse(response => response.url().endsWith("/generate-function-tests") && response.request().method() === "POST");
       await settings.getByRole("button", { name: "Generate tests", exact: true }).click();
+      const streamed = await generationResponse;
+      expect(streamed.headers()["content-type"]).toContain("application/x-ndjson");
+      const progressDialog = page.getByRole("dialog", { name: "Generate tests with AI" });
+      await expect(progressDialog.getByText(/Checking and repairing test cases…/)).toBeVisible();
       const editor = page.getByRole("dialog", { name: "Edit test case" });
       const generatedRow = page.getByRole("button", { name: /^Depends on reference helper/ });
       await expect(generatedRow).toBeVisible({ timeout: 30000 });
@@ -181,7 +186,7 @@ for (const language of ["c", "python"] as const) {
       expect(repairs).toHaveLength(2);
       expect(model.requests.filter(call => call.systemPrompt?.startsWith("Independently audit"))).toHaveLength(4);
       expect(repairs.some(call => JSON.parse(call.userPrompt!).assignmentReview.status === "needs_review" && JSON.parse(call.userPrompt!).diagnostic === null)).toBe(true);
-      expect(JSON.parse(repairs[0].userPrompt!).diagnostic.error).toContain("missing_helper");
+      expect(repairs.some(call => JSON.parse(call.userPrompt!).diagnostic?.error.includes("missing_helper"))).toBe(true);
       await editor.screenshot({ path: test.info().outputPath("case-dialog.png") });
       expect(calls().at(-1)?.systemPrompt).toContain("between 2 and 2");
       expect(JSON.parse(calls().at(-1)!.userPrompt!).teacherDirectives).toBe("Include a negative input.");

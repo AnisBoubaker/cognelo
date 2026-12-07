@@ -18,11 +18,13 @@ export type Judge0JobResponse = { token?: string; status?: { id: number; descrip
 export async function runJudge0Job(
   runner: Pick<ResolvedExecutionRunner, "baseUrl" | "headers">,
   payload: Record<string, unknown>,
-  options: { fetch?: typeof fetch; timeoutMs?: number; pollIntervalMs?: number } = {}
+  options: { fetch?: typeof fetch; timeoutMs?: number; pollIntervalMs?: number; signal?: AbortSignal } = {}
 ): Promise<Judge0JobResponse> {
-  const signal = AbortSignal.timeout(options.timeoutMs ?? 90_000);
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 90_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const send = options.fetch ?? fetch;
   const request = async (url: string, init: RequestInit = {}) => {
+    signal.throwIfAborted();
     const body = await readExecutionServiceJson(await send(url, { ...init, headers: { "Content-Type": "application/json", ...runner.headers }, redirect: "error", signal }));
     if (!body || typeof body !== "object" || Array.isArray(body)) throw invalidResponse();
     return body as Judge0JobResponse;
@@ -40,7 +42,8 @@ export async function runJudge0Job(
       await pause(options.pollIntervalMs ?? 250, undefined, { signal });
     }
   } catch (error) {
-    if (signal.aborted) throw new AppError(504, "EXECUTION_SERVICE_TIMEOUT", "The execution service did not finish within its deadline.");
+    options.signal?.throwIfAborted();
+    if (timeout.aborted) throw new AppError(504, "EXECUTION_SERVICE_TIMEOUT", "The execution service did not finish within its deadline.");
     if (error instanceof AppError) throw error;
     throw new AppError(502, "EXECUTION_SERVICE_UNAVAILABLE", "The execution service could not complete the request.");
   }

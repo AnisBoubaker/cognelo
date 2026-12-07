@@ -1625,7 +1625,7 @@ async function requestAuthoring<T>(path: string, init?: RequestInit): Promise<T>
   }
 }
 
-async function request<T>(path: string, init?: RequestInit, onProgress?: (progress: TestRegradeProgress) => void): Promise<T> {
+async function request<T, Progress = TestRegradeProgress>(path: string, init?: RequestInit, onProgress?: (progress: Progress) => void): Promise<T> {
   assertStudentViewRequestIsSafe(path, init);
   const response = await fetch(`${API_URL}/api${path}`, {
     cache: "no-store",
@@ -1695,8 +1695,8 @@ function assertStudentViewRequestIsSafe(path: string, init?: RequestInit) {
   });
 }
 
-export function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  return request<T>(path, init);
+export function apiRequest<T, Progress = TestRegradeProgress>(path: string, init?: RequestInit, onProgress?: (progress: Progress) => void): Promise<T> {
+  return request<T, Progress>(path, init, onProgress);
 }
 
 export const api = {

@@ -85,9 +85,13 @@ export function functionTestArchive(language: Language, executable: string, file
   return Buffer.from(zipSync(archive, { level: 0 })).toString("base64");
 }
 
-export async function homeworkJudge0Executor(language: Language) {
+export async function homeworkJudge0Executor(language: Language, signal?: AbortSignal) {
   const runner = await resolveExecutionRunner("judge0", process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY);
-  const get = async (path: string) => readExecutionServiceJson(await fetch(runner.baseUrl + path, { headers: runner.headers, redirect: "error", signal: AbortSignal.timeout(10000) }));
+  const get = async (path: string) => {
+    const timeout = AbortSignal.timeout(10_000);
+    return readExecutionServiceJson(await fetch(runner.baseUrl + path, { headers: runner.headers, redirect: "error",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout }));
+  };
   const languages = await get("/languages");
   if (!Array.isArray(languages)) throw setupError("Judge0 returned an invalid language catalogue.");
   const project = languages.find(item => item.name === "Multi-file program");
@@ -101,7 +105,7 @@ export async function homeworkJudge0Executor(language: Language) {
     const job = await runJudge0Job(runner, { language_id: project.id, additional_files: functionTestArchive(language, executable, files, suite, test),
       stdin: Buffer.from(test.stdin).toString("base64"), cpu_time_limit: 2, wall_time_limit: 5, memory_limit: 128000, enable_network: false,
       enable_per_process_and_thread_time_limit: runner.settings.enablePerProcessAndThreadLimits,
-      enable_per_process_and_thread_memory_limit: runner.settings.enablePerProcessAndThreadLimits });
+      enable_per_process_and_thread_memory_limit: runner.settings.enablePerProcessAndThreadLimits }, { signal });
     const status = job.status?.id;
     if (!status || status === 13 || status === 14) throw new AppError(503, "HOMEWORK_TEST_RUNNER_FAILED", "Judge0 could not execute the project.");
     const decode = (value: unknown) => typeof value === "string" ? Buffer.from(value, "base64").toString("utf8") : "";

@@ -56,3 +56,10 @@ export function usesGenerationReview(test: HomeworkFunctionCase) {
   return test.origin === "ai" || (test.origin === undefined && test.conformance !== undefined);
 }
 export type HomeworkFunctionResult = { filePath: string; name: string; weight: number; passed: number; total: number };
+
+
+export type HomeworkTestGenerationProgress =
+  | { stage: "requirements" | "drafting" }
+  | { stage: "checking"; completed: number; total: number };
+
+export const homeworkTestGenerationTimeoutMs = 195_000;

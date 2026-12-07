@@ -5,7 +5,7 @@ import { HomeworkTestDialog } from "./homework-test-dialog";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionIcon, AuthoringSection, CodeEditor, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
 import { isProvided, type ProvidedTargets } from "../provided-targets";
-import { usesGenerationReview, authoredFunctionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkConformance, type HomeworkReferenceCheck } from "../function-tests";
+import { usesGenerationReview, authoredFunctionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, homeworkTestGenerationTimeoutMs, type HomeworkTestGenerationProgress, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkConformance, type HomeworkReferenceCheck } from "../function-tests";
 import type { TeacherSolutionSelection } from "../teacher-solution-selection";
 import type { HomeworkRequest } from "./workflow-types";
 
@@ -110,10 +110,16 @@ const testCopy = {
   ar: { up: "نقل الاختبار لأعلى", down: "نقل الاختبار لأسفل", actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
 };
 const dialogCopy = {
-  en: { requirements: "Assignment review", needs_review: "Needs teacher review", supported: "Supported by assignment", teacher_approved: "Teacher approved", approve: "Approve this test for grading", excluded: "Excluded from scoring until reviewed.", discardTitle: "Discard test changes?", discardMessage: "Your edits to this test have not been applied.", keepEditing: "Keep editing", discardChanges: "Discard changes", unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
-  fr: { requirements: "Conformité à l’énoncé", needs_review: "À vérifier", supported: "Conforme à l’énoncé", teacher_approved: "Approuvé", approve: "Approuver ce test pour la notation", excluded: "Exclu de la note en attente de vérification.", discardTitle: "Abandonner les modifications du test ?", discardMessage: "Vos modifications à ce test n’ont pas été appliquées.", keepEditing: "Continuer la modification", discardChanges: "Abandonner les modifications", unavailable: "Vérification indisponible", checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
-  zh: { requirements: "作业要求审核", needs_review: "需要教师审核", supported: "符合作业要求", teacher_approved: "教师已批准", approve: "批准此测试用于评分", excluded: "审核前不计分。", discardTitle: "放弃测试更改？", discardMessage: "对此测试的编辑尚未应用。", keepEditing: "继续编辑", discardChanges: "放弃更改", unavailable: "无法检查", checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
-  ar: { requirements: "مراجعة متطلبات الواجب", needs_review: "يتطلب مراجعة المدرّس", supported: "تدعمه متطلبات الواجب", teacher_approved: "وافق المدرّس", approve: "اعتماد الاختبار للتقييم", excluded: "مستبعد من التقييم حتى المراجعة.", discardTitle: "تجاهل تغييرات الاختبار؟", discardMessage: "لم تُطبّق تعديلاتك على هذا الاختبار بعد.", keepEditing: "متابعة التحرير", discardChanges: "تجاهل التغييرات", unavailable: "تعذّر التحقق", checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
+  en: { requirements: "Assignment review", needs_review: "Needs teacher review", supported: "Supported by assignment", teacher_approved: "Teacher approved", approve: "Approve this test for grading", excluded: "Excluded from scoring until reviewed.", discardTitle: "Discard test changes?", discardMessage: "Your edits to this test have not been applied.", keepEditing: "Keep editing", discardChanges: "Discard changes", unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
+  fr: { requirements: "Conformité à l’énoncé", needs_review: "À vérifier", supported: "Conforme à l’énoncé", teacher_approved: "Approuvé", approve: "Approuver ce test pour la notation", excluded: "Exclu de la note en attente de vérification.", discardTitle: "Abandonner les modifications du test ?", discardMessage: "Vos modifications à ce test n’ont pas été appliquées.", keepEditing: "Continuer la modification", discardChanges: "Abandonner les modifications", unavailable: "Vérification indisponible", checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
+  zh: { requirements: "作业要求审核", needs_review: "需要教师审核", supported: "符合作业要求", teacher_approved: "教师已批准", approve: "批准此测试用于评分", excluded: "审核前不计分。", discardTitle: "放弃测试更改？", discardMessage: "对此测试的编辑尚未应用。", keepEditing: "继续编辑", discardChanges: "放弃更改", unavailable: "无法检查", checking: "正在运行测试…", run: "运行测试", stop: "取消运行", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
+  ar: { requirements: "مراجعة متطلبات الواجب", needs_review: "يتطلب مراجعة المدرّس", supported: "تدعمه متطلبات الواجب", teacher_approved: "وافق المدرّس", approve: "اعتماد الاختبار للتقييم", excluded: "مستبعد من التقييم حتى المراجعة.", discardTitle: "تجاهل تغييرات الاختبار؟", discardMessage: "لم تُطبّق تعديلاتك على هذا الاختبار بعد.", keepEditing: "متابعة التحرير", discardChanges: "تجاهل التغييرات", unavailable: "تعذّر التحقق", checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
+};
+const generationStatus = {
+  en: { requirements: "Reading assignment requirements…", drafting: "Writing test cases…", checking: "Checking and repairing test cases…", requirementsTimeout: "The model took too long to read the assignment. Try again.", draftTimeout: "The model took too long to generate tests. Try requesting fewer tests.", interrupted: "Verification did not finish. Incomplete checks are marked for teacher review.", timeout: "Test generation timed out. Try again." },
+  fr: { requirements: "Lecture des exigences de l’énoncé…", drafting: "Rédaction des cas de test…", checking: "Vérification et correction des tests…", requirementsTimeout: "Le modèle a mis trop de temps à analyser l’énoncé. Réessayez.", draftTimeout: "Le modèle a mis trop de temps à générer les tests. Demandez moins de cas.", interrupted: "La vérification est incomplète. Les cas concernés sont à vérifier.", timeout: "Le délai de génération est écoulé. Réessayez." },
+  zh: { requirements: "正在读取作业要求…", drafting: "正在编写测试用例…", checking: "正在检查和修复测试用例…", requirementsTimeout: "模型读取作业要求超时，请重试。", draftTimeout: "模型生成测试超时，请减少请求的测试数。", interrupted: "验证未完成，相关测试需要教师审核。", timeout: "测试生成超时，请重试。" },
+  ar: { requirements: "جارٍ قراءة متطلبات الواجب…", drafting: "جارٍ كتابة حالات الاختبار…", checking: "جارٍ التحقق من الاختبارات وإصلاحها…", requirementsTimeout: "استغرق النموذج وقتًا طويلًا لقراءة الواجب. أعد المحاولة.", draftTimeout: "استغرق النموذج وقتًا طويلًا لتوليد الاختبارات. اطلب اختبارات أقل.", interrupted: "لم يكتمل التحقق. تتطلب الاختبارات المعنية مراجعة المدرّس.", timeout: "انتهت مهلة توليد الاختبارات. أعد المحاولة." }
 };
 type CaseEditor = { index: number | null; initial: HomeworkFunctionCase; draft: HomeworkFunctionCase; error?: string; confirmDiscard?: boolean };
 
@@ -144,6 +150,9 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const [generation, setGeneration] = useState<{ min: string; max: string; directives: string } | null>(null);
   const [selected, setSelected] = useState(""), [busy, setBusy] = useState("");
   const active = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<HomeworkTestGenerationProgress | null>(null);
+  const generationCopy = generationStatus[locale];
+  const progressLabel = progress ? generationCopy[progress.stage] : busy;
   useEffect(() => {
     const controller = new AbortController();
     request?.<TeacherSolutionSelection & { revision: string }>("teacher-solution", { signal: controller.signal }).then(data => { if (!controller.signal.aborted) setCatalog(data); })
@@ -223,9 +232,12 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
     if (!request || !suite || active.current) return;
     const controller = new AbortController();
     active.current = controller;
+    const isGeneration = operation.kind === "generate";
+    const timeout = isGeneration ? AbortSignal.timeout(homeworkTestGenerationTimeoutMs) : null;
+    setProgress(isGeneration ? { stage: "requirements" } : null);
     setBusy(operation.kind === "approve" ? dialog.approve : operation.kind === "generate" ? generate : operation.kind === "suite" ? validate : dialog.run);
     if (operation.kind === "draft") setEditor(previous => previous && ({ ...previous, error: undefined }));
-    const post = { method: "POST", signal: controller.signal };
+    const post = { method: "POST", signal: timeout ? AbortSignal.any([controller.signal, timeout]) : controller.signal };
     try {
       if (operation.kind === "approve" && current) {
         const conformance = await request<HomeworkConformance>("approve-function-test", { ...post,
@@ -234,11 +246,12 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         setEditor(previous => previous && ({ ...previous, draft: { ...previous.draft, conformance } }));
       } else if (operation.kind === "generate") {
         const { cases, verificationInterrupted } = await request<{ cases: HomeworkFunctionCase[]; verificationInterrupted: boolean }>("generate-function-tests", {
-          ...post, body: JSON.stringify({ filePath: suite.filePath, name: suite.name, prompt, ...operation.options })
-        });
-        controller.signal.throwIfAborted();
+          ...post, headers: { Accept: "application/x-ndjson" },
+          body: JSON.stringify({ filePath: suite.filePath, name: suite.name, prompt, ...operation.options })
+        }, update => { if (active.current === controller) setProgress(update); });
+        post.signal.throwIfAborted();
         write({ ...suite, cases: [...suite.cases, ...cases] });
-        if (verificationInterrupted) notifyWarning(dialog.interrupted);
+        if (verificationInterrupted) notifyWarning(generationCopy.interrupted);
       } else if (operation.kind !== "approve") {
         const tests = operation.kind === "suite" ? suite.cases : operation.kind === "row" ? [suite.cases[operation.index]] : runnableDraft ? [runnableDraft] : [];
         if (!tests.length) return;
@@ -259,7 +272,11 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        const message = error instanceof Error ? error.message : fail;
+        const code = error && typeof error === "object" && "code" in error ? error.code : null;
+        const message = isGeneration && (timeout?.aborted || code === "HOMEWORK_TEST_DRAFT_TIMEOUT" || code === "HOMEWORK_TEST_REQUIREMENTS_TIMEOUT")
+          ? code === "HOMEWORK_TEST_REQUIREMENTS_TIMEOUT" ? generationCopy.requirementsTimeout
+            : code === "HOMEWORK_TEST_DRAFT_TIMEOUT" ? generationCopy.draftTimeout : generationCopy.timeout
+          : error instanceof Error ? error.message : fail;
         if (operation.kind === "draft" || operation.kind === "approve") setEditor(previous => previous && ({ ...previous, error: message }));
         else notifyError(message);
       }
@@ -391,6 +408,8 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         {!available.some(item => key(item) === key(target)) && <button type="button" disabled={disabled} onClick={() => { write({ ...suite, cases: [] }); setEditor(null); }}>{removeSuite}</button>}
       </>}
     </>}
-    {busy && !editor && createPortal(<ProgressDialog open title={busy} progressLabel={busy} cancelLabel={cancel} onCancel={cancelRun} />, document.body)}
+    {busy && !editor && createPortal(<ProgressDialog open title={busy} progressLabel={progressLabel}
+      progress={progress?.stage === "checking" ? 100 * progress.completed / progress.total : undefined}
+      progressSummary={progress?.stage === "checking" ? `${progressLabel} ${progress.completed}/${progress.total}` : undefined} cancelLabel={cancel} onCancel={cancelRun} />, document.body)}
   </AuthoringSection>;
 }

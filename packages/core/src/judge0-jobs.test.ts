@@ -23,3 +23,13 @@ it("bounds response streams and never returns a provider error body", async () =
   await expect(readExecutionServiceJson(new Response("private token", { status: 500 }))).rejects.toMatchObject({ code: "EXECUTION_SERVICE_HTTP_ERROR", message: "The execution service returned HTTP 500." });
   await expect(readExecutionServiceJson(new Response('"' + "x".repeat(100) + '"'), 50)).rejects.toMatchObject({ code: "EXECUTION_SERVICE_INVALID_RESPONSE" });
 });
+
+it("stops polling when the caller cancels the request", async () => {
+  const controller = new AbortController();
+  const send = vi.fn(async () => {
+    controller.abort();
+    return new Response(JSON.stringify({ token: "queued" }));
+  });
+  await expect(runJudge0Job(runner, {}, { fetch: send, signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+  expect(send).toHaveBeenCalledTimes(1);
+});
