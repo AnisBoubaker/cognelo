@@ -93,11 +93,19 @@ const testCopy = {
   ar: { actual: "الخرج الفعلي", noOutput: "لا يوجد خرج", exact: "خرج مطابق", contains_lines: "يحتوي على أسطر", regex: "تعبير نمطي", mode: "مطابقة الخرج", ordered: "مطابقة الأسطر بالترتيب", regexHelp: "استخدم نمط RE2. استخدم ^ و $ لمطابقة الخرج كله.", literalHelp: "أدخل نصًا في كل سطر. يُسمح بخرج إضافي.", pattern: "نمط الخرج", unchecked: "لم يُفحص", tests: "اختبارات", test: "اختبار", search: "البحث عن دالة", none: "لا توجد اختبارات", noMatches: "لا توجد دوال مطابقة", status: "فحص الحل", list: "حالات الاختبار", review: "مراجعة الاختبار الفاشل" }
 };
 const dialogCopy = {
-  en: { unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
-  fr: { unavailable: "Vérification indisponible", checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
-  zh: { unavailable: "无法检查", checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
-  ar: { unavailable: "تعذّر التحقق", checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
+  en: { discardTitle: "Discard test changes?", discardMessage: "Your edits to this test have not been applied.", keepEditing: "Keep editing", discardChanges: "Discard changes", unavailable: "Check unavailable", checking: "Running test…", run: "Run test", stop: "Cancel run", interrupted: "Reference checking stopped before it finished. The generated tests were kept.", min: "Minimum new tests", max: "Maximum new tests", directions: "Directions for the AI (optional)", range: "Choose a range from 1 to {n}.", edit: "Edit test case", apply: "Apply changes", submit: "Generate tests", badRange: "The minimum cannot exceed the maximum." },
+  fr: { discardTitle: "Abandonner les modifications du test ?", discardMessage: "Vos modifications à ce test n’ont pas été appliquées.", keepEditing: "Continuer la modification", discardChanges: "Abandonner les modifications", unavailable: "Vérification indisponible", checking: "Exécution du test…", run: "Exécuter le test", stop: "Annuler l’exécution", interrupted: "La vérification de la solution a été interrompue. Les tests générés ont été conservés.", min: "Nombre minimal de nouveaux tests", max: "Nombre maximal de nouveaux tests", directions: "Consignes pour l’IA (facultatif)", range: "Choisissez un intervalle entre 1 et {n}.", edit: "Modifier le cas de test", apply: "Appliquer les modifications", submit: "Générer les tests", badRange: "Le minimum ne peut pas dépasser le maximum." },
+  zh: { discardTitle: "放弃测试更改？", discardMessage: "对此测试的编辑尚未应用。", keepEditing: "继续编辑", discardChanges: "放弃更改", unavailable: "无法检查", checking: "正在运行测试…", run: "运行测试", stop: "取消运行", interrupted: "参考验证中断。生成的测试已保留。", min: "最少新增测试数", max: "最多新增测试数", directions: "给 AI 的指导（可选）", range: "请选择 1 至 {n} 之间的范围。", edit: "编辑测试用例", apply: "应用更改", submit: "生成测试", badRange: "最小值不能大于最大值。" },
+  ar: { discardTitle: "تجاهل تغييرات الاختبار؟", discardMessage: "لم تُطبّق تعديلاتك على هذا الاختبار بعد.", keepEditing: "متابعة التحرير", discardChanges: "تجاهل التغييرات", unavailable: "تعذّر التحقق", checking: "جارٍ تشغيل الاختبار…", run: "تشغيل الاختبار", stop: "إلغاء التشغيل", interrupted: "توقف التحقق من الحل المرجعي. تم الاحتفاظ بالاختبارات المولّدة.", min: "الحد الأدنى للاختبارات الجديدة", max: "الحد الأقصى للاختبارات الجديدة", directions: "توجيهات للذكاء الاصطناعي (اختياري)", range: "اختر نطاقًا بين 1 و{n}.", edit: "تعديل حالة الاختبار", apply: "تطبيق التغييرات", submit: "توليد الاختبارات", badRange: "لا يمكن أن يتجاوز الحد الأدنى الحد الأقصى." }
 };
+type CaseEditor = { index: number | null; initial: HomeworkFunctionCase; draft: HomeworkFunctionCase; error?: string; confirmDiscard?: boolean };
+
+function hasCaseEdits({ initial, draft }: CaseEditor) {
+  return initial.title !== draft.title || initial.code !== draft.code || initial.stdin !== draft.stdin
+    || initial.expectedOutput !== draft.expectedOutput || (initial.outputMatchMode ?? "exact") !== (draft.outputMatchMode ?? "exact")
+    || Boolean(initial.containsLinesOrderMatters) !== Boolean(draft.containsLinesOrderMatters);
+}
+
 type Target = Pick<HomeworkFunctionSuite, "filePath" | "name">;
 const key = (target: Target) => target.filePath + ":" + target.name;
 
@@ -116,7 +124,7 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const [catalog, setCatalog] = useState<(TeacherSolutionSelection & { revision: string }) | null>(null);
   const t = testCopy[locale], dialog = dialogCopy[locale], id = useId();
   const [filter, setFilter] = useState("");
-  const [editor, setEditor] = useState<{ index: number | null; draft: HomeworkFunctionCase; error?: string } | null>(null);
+  const [editor, setEditor] = useState<CaseEditor | null>(null);
   const [generation, setGeneration] = useState<{ min: string; max: string; directives: string } | null>(null);
   const [selected, setSelected] = useState(""), [busy, setBusy] = useState("");
   const active = useRef<AbortController | null>(null);
@@ -152,7 +160,8 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
   const validRange = options?.success && options.data.maxTests <= remaining;
   function open(index: number | null) {
     if (!suite) return;
-    setEditor({ index, draft: index === null ? { title: "", code: "", stdin: "", expectedOutput: "" } : { ...suite.cases[index] } });
+    const initial = index === null ? { title: "", code: "", stdin: "", expectedOutput: "" } : suite.cases[index];
+    setEditor({ index, initial, draft: initial });
   }
   const write = (next: HomeworkFunctionSuite) => {
     if (!next.cases.length) onChange(suites.filter(item => key(item) !== key(next)));
@@ -165,6 +174,16 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
     setBusy("");
   }
   function dismissEditor() {
+    if (editor && hasCaseEdits(editor)) {
+      setEditor(previous => previous && ({ ...previous, confirmDiscard: true }));
+      return;
+    }
+    closeEditor();
+  }
+  function keepEditing() {
+    setEditor(previous => previous && ({ ...previous, confirmDiscard: false }));
+  }
+  function closeEditor() {
     if (active.current) cancelRun();
     setEditor(null);
   }
@@ -184,7 +203,7 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         controller.signal.throwIfAborted();
         write({ ...suite, cases: [...suite.cases, ...cases] });
         const first = Math.max(0, cases.findIndex(test => test.referenceCheck?.passed === false));
-        setEditor({ index: suite.cases.length + first, draft: { ...cases[first] } });
+        setEditor({ index: suite.cases.length + first, initial: cases[first], draft: cases[first] });
         if (verificationInterrupted) notifyWarning(dialog.interrupted);
       } else {
         const tests = operation.kind === "suite" ? suite.cases : operation.kind === "row" ? [suite.cases[operation.index]] : runnableDraft ? [runnableDraft] : [];
@@ -295,6 +314,17 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
               write({ ...suite, cases: editing === null ? [...suite.cases, current] : suite.cases.map((item, index) => index === editing ? current : item) });
               setEditor(null);
             }}><ActionIcon name="check" />{editing === null ? add : dialog.apply}</button>
+          </div>
+        </HomeworkTestDialog>}
+        {editor?.confirmDiscard && <HomeworkTestDialog title={dialog.discardTitle} context={target.name + " · " + target.filePath} locale={locale} onDismiss={keepEditing}>
+          <p>{dialog.discardMessage}</p>
+          <div className="dialog-actions">
+            <button type="button" data-initial-focus onClick={keepEditing}>{dialog.keepEditing}</button>
+            <button type="button" className="danger" onClick={event => {
+              // Release the top modal before the editor restores focus to the list.
+              event.currentTarget.closest("dialog")?.close();
+              closeEditor();
+            }}>{dialog.discardChanges}</button>
           </div>
         </HomeworkTestDialog>}
         <section className="hw-test-panel">
