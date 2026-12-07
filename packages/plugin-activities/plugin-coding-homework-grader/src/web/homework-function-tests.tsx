@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { HomeworkTestDialog } from "./homework-test-dialog";
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionIcon, AuthoringSection, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
+import { ActionIcon, AuthoringSection, CodeEditor, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
 import { isProvided, type ProvidedTargets } from "../provided-targets";
 import { functionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkReferenceDiagnostic } from "../function-tests";
 import type { TeacherSolutionSelection } from "../teacher-solution-selection";
@@ -210,7 +210,13 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
             <div className="settings-grid"><label className="field"><span>{testName}</span><input id={id + "-name"} data-initial-focus value={current.title} maxLength={160} disabled={disabled} onChange={e => change({ title: e.target.value })} /></label>
               <label className="field"><span>{t.mode}</span><select aria-label={t.mode} disabled={disabled} value={current.outputMatchMode ?? "exact"} onChange={e => change({ outputMatchMode: e.target.value as HomeworkFunctionCase["outputMatchMode"] })}>
                 {(["exact","contains_lines","regex"] as const).map(mode => <option key={mode} value={mode}>{t[mode]}</option>)}</select></label></div>
-            <label className="field"><span>{code} · {language}</span><small>{help}</small><textarea translate="no" dir="ltr" spellCheck={false} rows={4} value={current.code} maxLength={8000} disabled={disabled} onChange={e => change({ code: e.target.value })} /></label>
+            <div className="field hw-test-code">
+              <label htmlFor={id + "-code"}>{code} · {language}</label><small>{help}</small>
+              <div className="hw-test-editor" dir="ltr">
+                <CodeEditor id={id + "-code"} ariaLabel={code} value={current.code} language={language}
+                  height="100%" minHeight={144} disabled={disabled} onChange={value => change({ code: value.slice(0, 8000) })} />
+              </div>
+            </div>
             <div className="settings-grid"><label className="field"><span>{stdin}</span><textarea aria-label={stdin} translate="no" dir="ltr" spellCheck={false} rows={4} maxLength={8000} value={current.stdin} disabled={disabled} onChange={e => change({ stdin: e.target.value })} /></label>
               <label className="field"><span>{current.outputMatchMode === "regex" ? t.pattern : output}</span><textarea aria-label={current.outputMatchMode === "regex" ? t.pattern : output} translate="no" dir="ltr" spellCheck={false} rows={4} value={current.expectedOutput} maxLength={current.outputMatchMode === "regex" ? 4000 : 8000} disabled={disabled} onChange={e => change({ expectedOutput: e.target.value })} /></label></div>
             {current.outputMatchMode === "contains_lines" && <><small>{t.literalHelp}</small><label className="hw-test-order"><input type="checkbox" disabled={disabled} checked={!!current.containsLinesOrderMatters} onChange={e => change({ containsLinesOrderMatters: e.target.checked })} />{t.ordered}</label></>}

@@ -64,11 +64,22 @@ for (const language of ["c", "python"] as const) {
 
       await addButton.click();
       await newCase.getByLabel("Test name").fill("Manual test");
-      await newCase.locator(".hw-test-fields textarea").first().fill(code);
+      const comment = language === "c" ? "// Check the target" : "# Check the target";
+      await newCase.getByRole("textbox", { name: "Test code", exact: true }).fill(comment + "\n" + code);
+      const highlighted = newCase.locator(".code-editor-overlay");
+      await expect(highlighted.locator(".code-renderer-line-number")).toHaveText(["1", "2"]);
+      await expect(highlighted.locator(".token.comment")).toHaveText(comment);
+      const size = await newCase.evaluate(el => ({
+        width: el.getBoundingClientRect().width / window.innerWidth,
+        height: el.getBoundingClientRect().height / window.innerHeight
+      }));
+      expect(size.width).toBeCloseTo(0.8, 2);
+      expect(size.height).toBeCloseTo(0.8, 2);
       await newCase.getByRole("button", { name: "Add test", exact: true }).click();
       await page.getByRole("button", { name: /Manual test/ }).click();
       const manual = page.getByRole("dialog", { name: "Edit test case" });
       await expect(manual.getByLabel("Test name")).toHaveValue("Manual test");
+      await expect(manual.getByRole("textbox", { name: "Test code", exact: true })).toHaveValue(comment + "\n" + code);
       await manual.getByRole("button", { name: "Remove test" }).click();
       await expect(picker.getByRole("option", { name: "target · 0 tests" })).toHaveCount(1);
 
