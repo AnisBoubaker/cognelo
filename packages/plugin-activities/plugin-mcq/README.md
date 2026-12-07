@@ -2,6 +2,8 @@
 
 `@cognelo/plugin-mcq` provides a text-first multiple-choice and multiple-select activity. Teachers author one portable Markdown-like source document; learners receive accessible choice controls and deterministic answer-key grading.
 
+Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts.
+
 New MCQs intentionally retain the source syntax example; their separate introductory prompt starts empty. See [authoring defaults](docs/REFERENCE.md#authoring-model).
 
 Teachers can [inspect saved work in progress](../../../docs/WORK_IN_PROGRESS_INSPECTION.md) from the Student results menu, independently of submitted-attempt history.

@@ -122,6 +122,10 @@ Summative submissions do not show correctness feedback during the activity. When
 
 ## UX Notes
 
+The teacher editor uses [shared authoring sections](../../../../docs/ACTIVITY_AUTHORING_UI.md) around its existing controls and draft workflow.
+
+The group-annotation gutter appears when the first group is created, leaving the solution's editing width available while there are no groups.
+
 Fresh course, bank and Test-child activities start with empty descriptions, prompts and reference solutions, plus empty group/rule lists. `defaultParsonsConfig` is shared by the definition and parser fallback, so missing or cleared authoring fields never restore demonstration code. Exactly empty prompt/solution strings are valid drafts; populated fields retain their existing length bounds. Existing authored activities and copies keep their content.
 
 Teacher background guidance is attached to its heading or label through shared contextual help. The circled question mark follows the text on the same line; hover/focus reveals the explanation and click/tap pins it. Preserve input/heading accessible names, description associations and draft/save behavior. Errors and warnings continue through existing notifications. See [the shared contract](../../../../docs/CONTEXTUAL_HELP.md).

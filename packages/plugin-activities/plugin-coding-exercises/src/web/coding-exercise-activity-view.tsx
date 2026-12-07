@@ -10,7 +10,7 @@ import { CodeBlanksAuthoring } from "./code-blanks-authoring";
 import { CodeBlanksEditor } from "./code-blanks-editor";
 import { HelpLabel, SideNavigation, MonacoModelGroup, MonacoModelScope, useDialogs } from "@cognelo/activity-ui";
 import { CodingTestManager, type TestSelection, type HiddenTest, type ReferenceValidationTestResult } from "./coding-test-manager";
-import { CodingAuthoringSection } from "./coding-authoring-section";
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { CodingExerciseGradingGeneral } from "./coding-exercise-grading-general";
 
 import { DialogCloseButton, DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
@@ -1507,7 +1507,7 @@ export function CodingExerciseActivityView({
         <form className="stack" onSubmit={saveActivityAndHiddenTests}>
           <h2>{t("authoringTitle")}</h2>
 
-          <CodingAuthoringSection title={t("exerciseDetails")} icon="settings">
+          <AuthoringSection title={t("exerciseDetails")} icon="settings">
           <div className="coding-authoring-details-grid">
           <div className="field">
             <label htmlFor="coding-title">{t("title")}</label>
@@ -1564,9 +1564,9 @@ export function CodingExerciseActivityView({
             />
           </div>
 
-          </CodingAuthoringSection>
+          </AuthoringSection>
 
-          <CodingAuthoringSection title={t("prompt")} icon="edit" actions={aiGenerationClient ? (
+          <AuthoringSection title={t("prompt")} icon="edit" actions={aiGenerationClient ? (
             <button className="secondary" type="button"
               disabled={!config.language || generatingPrompt || description.trim().length < 10}
               onClick={requestPromptGeneration}>
@@ -1589,10 +1589,10 @@ export function CodingExerciseActivityView({
             />
           </div>
 
-          </CodingAuthoringSection>
+          </AuthoringSection>
 
           {renderAuthoringSolution(<div className="section stack coding-solution-authoring">
-          <CodingAuthoringSection title={t("sourceFiles")} icon="extract" tone="violet" className="coding-authoring-files"
+          <AuthoringSection title={t("sourceFiles")} icon="extract" tone="violet" className="coding-authoring-files"
             actions={aiGenerationClient ? (
             <button
               className="secondary"
@@ -1752,7 +1752,7 @@ export function CodingExerciseActivityView({
             ]} tabs={{ idPrefix: "coding-file-editor", panelId: "coding-file-editor-panel", onSelect: id => setFileEditorSection(id as "starter" | "reference" | "template") }} />
             <div className="coding-file-editor-panels" id="coding-file-editor-panel" role="tabpanel" aria-labelledby={`coding-file-editor-${activeEditorSection}`}>
           <div hidden={activeEditorSection !== "starter"}>
-          <CodingAuthoringSection title={t(isBlanks ? "blankTemplate" : "starterCode")} icon="visible" help={isBlanks ? t("blankTemplateHelp") : undefined}>
+          <AuthoringSection title={t(isBlanks ? "blankTemplate" : "starterCode")} icon="visible" help={isBlanks ? t("blankTemplateHelp") : undefined}>
           {isBlanks ? <CodeBlanksAuthoring key={activeFile.id} documentId={`coding-blank-template-${activeFile.id}`} template={activeFile.blankTemplate ?? ""}
             history={blankAuthoringHistory(activeFile.id)} numberOffset={blankNumberOffset} answers={privateConfig.blankReferenceAnswers ?? {}} language={config.language} locale={pluginLocale}
             onChange={(blankTemplate, answers) => {
@@ -1765,11 +1765,11 @@ export function CodingExerciseActivityView({
             <CodeEditor key={`starter:${activeFile.id}`} id={`coding-starter-${activeFile.id}`} ariaLabel={t("starterCode")} value={activeFile.starterCode}
               onChange={value => updateAuthorFile(activeFile.id, { starterCode: value })} language={config.language} minHeight={220} />
           </div>}
-          </CodingAuthoringSection>
+          </AuthoringSection>
           </div>
 
           {!isBlanks ? <div className="stack" hidden={activeEditorSection !== "reference"}>
-            <CodingAuthoringSection title={t("referenceSolution")} icon="hidden" tone="violet" help={t("referenceSolutionHelp")}>
+            <AuthoringSection title={t("referenceSolution")} icon="hidden" tone="violet" help={t("referenceSolutionHelp")}>
 
             <CodeEditor
               key={`reference:${activeFile.id}`} id={`coding-reference-${activeFile.id}`} ariaLabel={t("referenceSolution")}
@@ -1790,11 +1790,11 @@ export function CodingExerciseActivityView({
                 })}
               </p>
             ) : null}
-            </CodingAuthoringSection>
+            </AuthoringSection>
           </div> : null}
 
           <div className="stack" hidden={activeEditorSection !== "template"}>
-            <CodingAuthoringSection title={t("templateSource")} icon="settings" help={<><p>{t("templateSourceHelp")}</p><p>{t("templateVisibleLinesHelp")}</p></>}>
+            <AuthoringSection title={t("templateSource")} icon="settings" help={<><p>{t("templateSourceHelp")}</p><p>{t("templateVisibleLinesHelp")}</p></>}>
             <div className="row">
               <button type="button" className="secondary" onMouseDown={event => event.preventDefault()} onClick={() => placeTemplateMarker(codingExerciseTemplateInsertionToken)}><ActionIcon name="add" />{t("placeStudentCode")}</button>
               <button type="button" className="secondary" onMouseDown={event => event.preventDefault()} onClick={() => placeTemplateMarker(codingExerciseTestInsertionToken)}><ActionIcon name="add" />{t("placeTestCode")}</button>
@@ -1824,11 +1824,11 @@ export function CodingExerciseActivityView({
               leftRailWidth={20}
               minHeight={260}
             />
-            </CodingAuthoringSection>
+            </AuthoringSection>
           </div>
             </div>
           </div>
-          </CodingAuthoringSection>
+          </AuthoringSection>
 
           {authoringSolutionPortalTarget !== undefined ? <EditActionBar
             isDirty={hasUnsavedChanges} isSaving={saving}
@@ -1866,7 +1866,7 @@ export function CodingExerciseActivityView({
                 hidden={gradingSection !== "rubric" || (!privateConfig.aiFeedback.gradingEnabled && !privateConfig.aiFeedback.enabled)}
                 id="coding-exercise-rubric-panel"
               >
-            <CodingAuthoringSection title={t("rubricTitle")} icon="review" tone="violet" help={t("rubricHelp")} actions={<>
+            <AuthoringSection title={t("rubricTitle")} icon="review" tone="violet" help={t("rubricHelp")} actions={<>
                   {aiGenerationClient ? (
                     <button
                       className="button secondary"
@@ -1949,7 +1949,7 @@ export function CodingExerciseActivityView({
                   </div>
                 </section>
               ))}
-            </CodingAuthoringSection>
+            </AuthoringSection>
 
               </div>
               <div

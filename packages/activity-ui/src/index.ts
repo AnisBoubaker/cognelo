@@ -1,3 +1,4 @@
+export { AuthoringSection, getAuthoringCopy } from "./authoring-section";
 export { ActionIcon, type ActionIconName } from "./action-icon";
 export * from "./code-editor";
 export { codeInputProtectionAttributes } from "./code-input-protection";

@@ -1,5 +1,7 @@
 # Placeholder Plugin Memory
 
+- [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
+
 This file is for placeholder-plugin memory only.
 
 ## Current Decisions

@@ -154,7 +154,7 @@ With tests enabled, saving uses incremental reference validation. Each passing v
 
 ### Authoring sections
 
-The programming-exercise editor uses bordered sections with tinted headers, semantic icons and grouped controls across Activity, Solution and Grading. The shared Concepts panel receives the same scoped colors and clear selection areas.
+The programming-exercise editor uses bordered sections with tinted headers, semantic icons and grouped controls across Activity, Solution and Grading. The shared Concepts panel receives the same colors and clear selection areas. Sections use the [common authoring primitive](../../../../docs/ACTIVITY_AUTHORING_UI.md).
 
 - **Activity** groups title, programming language, answer format and description under Exercise details. A separate Prompt section keeps generation in its header, knowledge alignment beside its editor and the existing visual/Markdown editing tools.
 - **Solution** places file navigation and solution generation in a Source files workspace. Reference solution, Starter code and Template retain their left navigation and separate editor sections. The blanks editor's guidance sits in its section header. Code still grows with content and preserves file-specific drafts.

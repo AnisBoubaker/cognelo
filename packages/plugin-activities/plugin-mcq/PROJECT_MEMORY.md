@@ -1,5 +1,7 @@
 # MCQ Memory
 
+- [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
+
 - Keep the initial source syntax example: MCQ is the intentional exception to blank new-activity content. The separate introductory prompt starts empty. See [authoring defaults](docs/REFERENCE.md#authoring-model).
 
 - [Saved-work inspection](../../../docs/WORK_IN_PROGRESS_INSPECTION.md): Inspection projects saved selections and authored prompts/choices only. Ignore unknown answer IDs and omit correctness, answer keys, feedback and grading evidence. It performs no answer evaluation or attempt creation.

@@ -1,4 +1,5 @@
 "use client";
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 
 import { AppIcon } from "@/components/app-icon";
@@ -162,10 +163,9 @@ export default function BankActivityAuthoringPage() {
     }
 
     return (
-      <section className="section stack">
-        <h2>{t("bankActivityPage.unsupportedTitle")}</h2>
+      <AuthoringSection title={t("bankActivityPage.unsupportedTitle")} icon="help" headingLevel={2}>
         <p className="muted">{t("bankActivityPage.unsupportedText")}</p>
-      </section>
+      </AuthoringSection>
     );
   }
 

@@ -1,4 +1,5 @@
 "use client";
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 
 import { useEffect, useId, useRef, useState } from "react";
@@ -63,8 +64,7 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
     if (input.kind === "all" && !await dialogs.confirm({ title: copy.clearSolution, message: copy.clearSolutionDetail, confirmLabel: copy.clearSolution, confirmVariant: "danger" })) return;
     await run(async signal => apply(await request<Solution>("teacher-solution", body("DELETE", { ...input, expectedRevision: current.current?.revision }, signal))));
   }
-  return <section className="stack homework-solution-selector">
-    <HelpLabel help={<><p>{copy.solutionHelp}</p><p>{copy.solutionFilesHelp}</p>{solution?.locked && <p>{copy.solutionLocked}</p>}</>}><h3>{copy.solution}</h3></HelpLabel>
+  return <AuthoringSection title={copy.solution} icon="hidden" tone="violet" help={<><p>{copy.solutionHelp}</p><p>{copy.solutionFilesHelp}</p>{solution?.locked && <p>{copy.solutionLocked}</p>}</>} className="homework-solution-selector">
     <div className="row wrap">
       <label className="button secondary" aria-disabled={disabled}><ActionIcon name="upload" /> {copy.upload}<input disabled={disabled} type="file" accept=".c,.h" multiple hidden onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files, false); }} /></label>
       <label className="button secondary" aria-disabled={disabled}><ActionIcon name="upload" /> {copy.solutionZip}<input disabled={disabled} type="file" accept=".zip" hidden onChange={event => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files, true); }} /></label>
@@ -92,5 +92,5 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
       </div>
     </> : solution && <p className="muted">{copy.solutionEmpty}</p>}
     <ProgressDialog open={busy} title={copy.solution} progressLabel={copy.loading} cancelLabel={copy.cancel} onCancel={() => controller.current?.abort()} />
-  </section>;
+  </AuthoringSection>;
 }

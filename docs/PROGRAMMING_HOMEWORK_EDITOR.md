@@ -4,6 +4,8 @@ Status: implemented and locally validated, November 9, 2026.
 
 ## Approved layout
 
+Teacher panels use the [shared activity-authoring sections](ACTIVITY_AUTHORING_UI.md), including assignment resources, requirements, generation, simulation and rubric controls.
+
 The core top tabs are Activity, Concepts, Reference materials and Grading. The [rubric grading delivery](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md) provides General component switches and all contribution points together with their 100-point total, plus conditional Code rubric / Challenge questions left sections. The component sections own their rubrics and directions; Challenge questions also owns its default-off warning threshold and average/any-answer rule, including zero-point assessment. Assessment selection is separate from Activity's question-generation mode. Disabled drafts/preferences are retained, and one authoring Save/Cancel covers the sections. Deferred tests have no placeholder tab. Reference materials stays core-owned for embedding/RAG-capable course activities. Activity contains the shared left navigation:
 
 - Activity: title, description, programming language, assignment text in the shared WYSIWYG editor, assignment PDF with a collapsed preview, and provided files. Remove the separate rendered assignment preview and student-submission management from authoring; actions live in Student results row menus and history in the shared Logs tab.

@@ -1,5 +1,6 @@
 "use client";
 
+import { AuthoringSection, ToggleSwitch } from "@cognelo/activity-ui";
 import { type CSSProperties, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ActivityExecutionStateHost, TimedActivityAutoSubmit } from "@cognelo/activity-sdk";
 import { ActionIcon, EditActionBar, MarkdownRenderer, MonacoCodeEditor, ProgressDialog, getEditActionBarCopy, useDialogs, useNotifications, useUnsavedChangesGuard } from "@cognelo/activity-ui";
@@ -758,8 +759,15 @@ export function WebDesignCodingExerciseActivityView({
         description,
         config: nextConfig
       });
-      await saveSolutionAndTests(undefined, Boolean((savedActivity as { liveChangeConfirmed?: boolean }).liveChangeConfirmed));
-      setSavedSnapshot(currentSnapshot);
+      const savedTests = await saveSolutionAndTests(undefined, Boolean((savedActivity as { liveChangeConfirmed?: boolean }).liveChangeConfirmed));
+      const savedSolutionFiles = normalizeWorkspaceFiles(savedTests?.referenceBundle?.files.length
+        ? savedTests.referenceBundle.files : normalizedSolutionFiles);
+      setSavedSnapshot(buildWebDesignAuthoringSnapshot({
+        ...currentSnapshot,
+        starterFiles: normalizeWorkspaceFiles(alignStarterFilesToSolutionFiles(nextConfig.files, savedSolutionFiles)),
+        solutionFiles: savedSolutionFiles,
+        authoringTests: savedTests?.tests ?? currentSnapshot.authoringTests
+      }));
       notifications.success(copy.saved);
     } catch (err) {
       if (err && typeof err === "object" && "code" in err && err.code === "ACTION_CANCELLED") throw err;
@@ -771,7 +779,7 @@ export function WebDesignCodingExerciseActivityView({
       setSaving(false);
       setValidatingTests(false);
     }
-  }, [copy, currentSnapshot, description, normalizedStarterFiles, notifications, onSave, prompt, title]);
+  }, [copy, currentSnapshot, description, normalizedSolutionFiles, normalizedStarterFiles, notifications, onSave, prompt, title]);
 
   useUnsavedChangesGuard(
     useMemo(
@@ -1020,12 +1028,12 @@ export function WebDesignCodingExerciseActivityView({
 
     return (
       <>
-      <form className="section stack" onSubmit={saveExercise}>
+      <form className="section stack activity-authoring-form" onSubmit={saveExercise}>
         <div className="stack">
           <h2>{copy.authoringTitle}</h2>
         </div>
 
-        <div className="row" role="tablist" aria-label={copy.authoringTitle} style={{ gap: 8 }}>
+        <div className="activity-authoring-tabs" role="tablist" aria-label={copy.authoringTitle}>
           {authoringTabs.map((tab) => (
             <button
               key={tab.id}
@@ -1042,6 +1050,7 @@ export function WebDesignCodingExerciseActivityView({
 
         {activeAuthoringTab === "setup" ? (
           <section className="stack" role="tabpanel">
+            <AuthoringSection title={copy.setupTab} icon="settings">
             <div className="field">
               <label htmlFor="web-design-title">{copy.title}</label>
               <input id="web-design-title" value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -1052,16 +1061,19 @@ export function WebDesignCodingExerciseActivityView({
               <textarea id="web-design-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} />
             </div>
 
+            </AuthoringSection>
+            <AuthoringSection title={copy.prompt} icon="edit">
             <div className="field">
-              <label htmlFor="web-design-prompt">{copy.prompt}</label>
+              <label className="sr-only" htmlFor="web-design-prompt">{copy.prompt}</label>
               <textarea id="web-design-prompt" rows={5} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
             </div>
+            </AuthoringSection>
           </section>
         ) : null}
 
         {activeAuthoringTab === "solution" ? (
           <section className="stack" role="tabpanel">
-            <AuthoringFileTabs
+            <AuthoringFileTabs locale={copyLocale}
               activeFile={activeSolutionFile}
               activePath={activeSolutionPath}
               codeLabel={copy.solutionCode}
@@ -1076,17 +1088,16 @@ export function WebDesignCodingExerciseActivityView({
               showFileSettings
             />
 
-            <section className="stack">
-              <h3 style={{ margin: 0 }}>{copy.previewSolution}</h3>
+            <AuthoringSection title={copy.previewSolution} icon="visible">
               <PreviewPane copy={copy} previewDocument={solutionPreviewDocument} />
               <ExpectedResultImage copy={copy} imageDataUrl={expectedResultImageDataUrl} prompt={prompt} />
-            </section>
+            </AuthoringSection>
           </section>
         ) : null}
 
         {activeAuthoringTab === "starter" ? (
           <section className="stack" role="tabpanel">
-            <AuthoringFileTabs
+            <AuthoringFileTabs locale={copyLocale}
               activeFile={activeStarterFile}
               activePath={activeStarterPath}
               codeLabel={copy.starterCode}
@@ -1104,7 +1115,7 @@ export function WebDesignCodingExerciseActivityView({
         ) : null}
 
         {activeAuthoringTab === "tests" ? (
-          <WebDesignTestsPanel
+          <WebDesignTestsPanel locale={copyLocale}
             activityId={activity.id}
             copy={copy}
             courseId={course?.id ?? ""}
@@ -1216,6 +1227,7 @@ export function WebDesignCodingExerciseActivityView({
 }
 
 function AuthoringFileTabs({
+  locale,
   activeFile,
   activePath,
   codeLabel,
@@ -1230,6 +1242,7 @@ function AuthoringFileTabs({
   showEditableToggle = false,
   showFileSettings = false
 }: {
+  locale: string;
   activeFile: WebDesignExerciseFile | undefined;
   activePath: string;
   codeLabel: string;
@@ -1245,17 +1258,9 @@ function AuthoringFileTabs({
   showFileSettings?: boolean;
 }) {
   return (
-    <section className="stack" style={{ border: "1px solid rgba(13, 27, 71, 0.12)", borderRadius: 8, padding: 14 }}>
-      <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-        <h3 style={{ margin: 0 }}>{heading}</h3>
-        {onAddFile ? (
-          <button type="button" className="secondary" onClick={onAddFile}>
-            <ActionIcon name="add" />
-            {copy.addFile}
-          </button>
-        ) : null}
-      </div>
-
+    <AuthoringSection title={heading} icon={showEditableToggle ? "visible" : "hidden"} tone={showEditableToggle ? "teal" : "violet"} actions={onAddFile ? (
+      <button type="button" className="secondary" onClick={onAddFile}><ActionIcon name="add" />{copy.addFile}</button>
+    ) : undefined}>
       <div className="row" role="tablist" aria-label={heading} style={{ gap: 8 }}>
         {files.map((file) => (
           <button
@@ -1308,14 +1313,8 @@ function AuthoringFileTabs({
           ) : null}
 
           {showEditableToggle ? (
-            <label className="checkbox-row" style={{ alignSelf: "start", flexWrap: "nowrap", whiteSpace: "nowrap" }}>
-              <input
-                type="checkbox"
-                checked={activeFile.isEditable}
-                onChange={(event) => onUpdateFile(activeFile.path, { isEditable: event.target.checked })}
-              />
-              {copy.editable}
-            </label>
+            <ToggleSwitch locale={locale} label={copy.editable} checked={activeFile.isEditable}
+              onChange={isEditable => onUpdateFile(activeFile.path, { isEditable })} />
           ) : null}
 
           <div className="stack">
@@ -1330,7 +1329,7 @@ function AuthoringFileTabs({
           </div>
         </>
       ) : null}
-    </section>
+    </AuthoringSection>
   );
 }
 
@@ -1583,6 +1582,7 @@ function StudentTestResultPanel({
 }
 
 function WebDesignTestsPanel({
+  locale,
   activityId,
   copy,
   courseId,
@@ -1594,6 +1594,7 @@ function WebDesignTestsPanel({
   testsLoaded,
   webDesignClient
 }: {
+  locale: string;
   activityId: string;
   copy: StudentWorkspaceCopy;
   courseId: string;
@@ -1742,7 +1743,7 @@ function WebDesignTestsPanel({
         {copy.referenceBundle}: {referenceFiles.map((file) => file.path).join(", ")}
       </p>
 
-      <WebDesignTestSection
+      <WebDesignTestSection locale={locale}
         copy={copy}
         expandedTestIds={expandedTestIds}
         kind="sample"
@@ -1754,7 +1755,7 @@ function WebDesignTestsPanel({
         tests={tests.filter((test) => test.kind === "sample")}
       />
 
-      <WebDesignTestSection
+      <WebDesignTestSection locale={locale}
         copy={copy}
         expandedTestIds={expandedTestIds}
         kind="hidden"
@@ -1776,6 +1777,7 @@ function WebDesignTestsPanel({
 }
 
 function WebDesignTestSection({
+  locale,
   copy,
   expandedTestIds,
   kind,
@@ -1786,6 +1788,7 @@ function WebDesignTestSection({
   onUpdateTest,
   tests
 }: {
+  locale: string;
   copy: StudentWorkspaceCopy;
   expandedTestIds: string[];
   kind: WebDesignExerciseTestKind;
@@ -1797,20 +1800,16 @@ function WebDesignTestSection({
   tests: WebDesignExerciseTestRecord[];
 }) {
   return (
-    <section className="stack" style={{ gap: 10 }}>
-      <div className="row" style={{ alignItems: "center", justifyContent: "space-between" }}>
-        <h4 style={{ margin: 0 }}>{kind === "sample" ? copy.sample : copy.hidden}</h4>
-        <button type="button" className="secondary icon-button" onClick={onAddTest} title={copy.addTest} aria-label={copy.addTest}>
-          <WebDesignActionIcon name="add" />
-        </button>
-      </div>
-
+    <AuthoringSection title={kind === "sample" ? copy.sample : copy.hidden} icon={kind === "sample" ? "visible" : "hidden"}
+      tone={kind === "sample" ? "teal" : "violet"} actions={
+        <button type="button" className="secondary" onClick={onAddTest}><ActionIcon name="add" />{copy.addTest}</button>
+      }>
       {tests.map((test) => (
         <section key={test.id} className="stack" style={{ border: "1px solid rgba(13, 27, 71, 0.12)", borderRadius: 8, padding: 14 }}>
           <button type="button" onClick={() => onToggleTest(test.id)} style={webDesignCollapsibleHeaderStyle}>
             <span style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
               <span>{expandedTestIds.includes(test.id) ? "▾" : "▸"}</span>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{test.name || test.id}</span>
+              <span style={{ overflowWrap: "anywhere" }}>{test.name || test.id}</span>
             </span>
             <WebDesignValidationBadge copy={copy} loading={saving && test.isEnabled} summary={test.validationSummary} />
           </button>
@@ -1836,10 +1835,8 @@ function WebDesignTestSection({
                     onChange={(event) => onUpdateTest(test.id, { weight: Number(event.target.value) || 0 })}
                   />
                 </div>
-                <label className="row" style={{ gap: 8, minHeight: 42 }}>
-                  <input type="checkbox" checked={test.isEnabled} onChange={(event) => onUpdateTest(test.id, { isEnabled: event.target.checked })} />
-                  {copy.enabled}
-                </label>
+                <ToggleSwitch locale={locale} label={copy.enabled} checked={test.isEnabled}
+                  onChange={isEnabled => onUpdateTest(test.id, { isEnabled })} />
                 <button type="button" className="danger icon-button" onClick={() => void onRemoveTest(test.id)} title={copy.remove} aria-label={copy.remove}>
                   <WebDesignActionIcon name="remove" />
                 </button>
@@ -1859,7 +1856,7 @@ function WebDesignTestSection({
           ) : null}
         </section>
       ))}
-    </section>
+    </AuthoringSection>
   );
 }
 
@@ -2151,7 +2148,19 @@ function consoleLevelColor(level: PreviewConsoleMessage["level"]) {
 }
 
 function buildWebDesignAuthoringSnapshot(snapshot: WebDesignAuthoringSnapshot): WebDesignAuthoringSnapshot {
-  return JSON.parse(JSON.stringify(snapshot)) as WebDesignAuthoringSnapshot;
+  const canonicalFiles = (files: WebDesignExerciseFile[]) => files.map((file, index) => ({
+    id: file.id,
+    path: file.path,
+    language: file.language,
+    starterCode: file.starterCode,
+    isEditable: file.isEditable ?? true,
+    orderIndex: index
+  }));
+  return JSON.parse(JSON.stringify({
+    ...snapshot,
+    starterFiles: canonicalFiles(snapshot.starterFiles),
+    solutionFiles: canonicalFiles(snapshot.solutionFiles)
+  })) as WebDesignAuthoringSnapshot;
 }
 
 function webDesignAuthoringSnapshotsEqual(left: WebDesignAuthoringSnapshot, right: WebDesignAuthoringSnapshot) {

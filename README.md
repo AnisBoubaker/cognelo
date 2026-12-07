@@ -6,6 +6,7 @@ For the public project overview, visit [cognelo.org](https://cognelo.org/).
 
 ## Start Here
 
+- [Activity authoring UI](docs/ACTIVITY_AUTHORING_UI.md): shared teacher editing sections and responsive layouts.
 - [Documentation index](docs/README.md): choose only the documents relevant to the task.
 - [Architecture](docs/ARCHITECTURE.md): stable system boundaries and repository layout.
 - [Project memory](docs/PROJECT_MEMORY.md): short cross-cutting invariants and easy-to-miss constraints.

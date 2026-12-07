@@ -2,7 +2,7 @@
 
 import { HelpLabel, ToggleSwitch } from "@cognelo/activity-ui";
 import { getCodingExerciseCpuTimeLimit, getCodingExerciseMaxTestRuns, type CodingExerciseConfig, type CodingExercisePrivateConfig } from "../coding-exercises";
-import { CodingAuthoringSection } from "./coding-authoring-section";
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { formatCodingExercisesMessage, type CodingExercisesLocale } from "./messages";
 
 type FeedbackConfig = CodingExercisePrivateConfig["aiFeedback"];
@@ -20,7 +20,7 @@ export function CodingExerciseGradingGeneral({ config, feedback, onConfigChange,
     id: "correctness", title: t("defaultCriterionTitle"), description: t("defaultCriterionDescription"), weightPercent: 100
   }] };
   return <div className="stack coding-grading-general">
-    <CodingAuthoringSection title={t("gradeComposition")} icon="review" tone="violet">
+    <AuthoringSection title={t("gradeComposition")} icon="review" tone="violet">
       <div className="coding-grade-components">
         <div className="coding-grade-component is-tests">
           <ToggleSwitch label={t("enableTests")} locale={locale} checked={tests} onChange={enabled => {
@@ -62,9 +62,9 @@ export function CodingExerciseGradingGeneral({ config, feedback, onConfigChange,
           <span>{t("rubricSectionTab")}</span><strong>{tests ? feedback.aiWeightPercent : 100}%</strong>
         </div> : null}
       </div> : null}
-    </CodingAuthoringSection>
+    </AuthoringSection>
 
-    <CodingAuthoringSection title={t("practiceRunsTitle")} icon="run" help={t("practiceRunsHelp")}>
+    <AuthoringSection title={t("practiceRunsTitle")} icon="run" help={t("practiceRunsHelp")}>
       <div className="coding-authoring-two-columns">
         <div className="field">
           <label htmlFor="coding-test-run-limit-mode">{t("practiceRunLimitMode")}</label>
@@ -86,9 +86,9 @@ export function CodingExerciseGradingGeneral({ config, feedback, onConfigChange,
           value={getCodingExerciseCpuTimeLimit(config.maxEditorSeconds)}
           onChange={event => onConfigChange({ maxEditorSeconds: Number(event.target.value || "1") * 60 })} />
       </div>
-    </CodingAuthoringSection>
+    </AuthoringSection>
 
-    <CodingAuthoringSection title={t("aiFeedbackTitle")} icon="messages" tone="violet" help={t("aiFeedbackHelp")}>
+    <AuthoringSection title={t("aiFeedbackTitle")} icon="messages" tone="violet" help={t("aiFeedbackHelp")}>
       <ToggleSwitch label={t("aiFeedbackEnabled")} checked={feedback.enabled} locale={locale} onChange={enabled => {
         const value = { ...feedback, enabled };
         onFeedbackChange(enabled ? withCriterion(value) : value);
@@ -98,7 +98,7 @@ export function CodingExerciseGradingGeneral({ config, feedback, onConfigChange,
         <textarea id="coding-ai-instructions" maxLength={8000} required rows={5} value={feedback.instructions}
           onChange={event => onFeedbackChange({ ...feedback, instructions: event.target.value })} />
       </div> : null}
-    </CodingAuthoringSection>
+    </AuthoringSection>
     {validationMessages.length ? <div className="error" role="alert"><ul>{validationMessages.map(message => <li key={message}>{message}</li>)}</ul></div> : null}
   </div>;
 }

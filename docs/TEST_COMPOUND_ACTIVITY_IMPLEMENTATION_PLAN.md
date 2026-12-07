@@ -411,6 +411,8 @@ AI feedback and manual child grading call the separate aggregate-only operation,
 
 ## Authoring UX
 
+Course and reusable-bank editors use [shared authoring sections](ACTIVITY_AUTHORING_UI.md) for assessment details and question/page composition, with the same save and composition operations.
+
 The course content picker receives an explicit **Test** action separate from installable plugin activities.
 
 The Test editor includes:

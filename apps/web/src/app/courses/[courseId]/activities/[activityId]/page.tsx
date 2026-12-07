@@ -1,5 +1,6 @@
 "use client";
 
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { AppIcon } from "@/components/app-icon";
 
 import Link from "next/link";
@@ -162,10 +163,9 @@ export default function ActivityPage() {
             showGradingTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.gradingTab === true}
             showSolutionTab={activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.solutionTab === true}
           >
-            <section className="section stack">
-              <h2>{t("parsons.unsupportedTitle")}</h2>
+            <AuthoringSection title={t("parsons.unsupportedTitle")} icon="help" headingLevel={2}>
               <p className="muted">{t("parsons.unsupportedText")}</p>
-            </section>
+            </AuthoringSection>
           </ActivityEditorTabs>
         ) : activity ? (
           <section className="section stack">

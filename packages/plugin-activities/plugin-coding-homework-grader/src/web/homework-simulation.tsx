@@ -1,5 +1,5 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
+import { AuthoringSection } from "@cognelo/activity-ui";
 
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -36,7 +36,7 @@ export function HomeworkSimulation({ request, locale, hasUnsavedChanges, questio
     catch (error) { if (!pending.signal.aborted && version.current === current) notifications.error(error instanceof Error ? error.message : copy.error); }
     finally { if (controller.current === pending) { controller.current = null; setBusy(false); } }
   }
-  return <div className="stack homework-simulation"><HelpLabel help={<>{copy.help}</>}><h2>{copy.title}</h2></HelpLabel>
+  return <AuthoringSection title={copy.title} icon="run" headingLevel={2} help={copy.help} className="homework-simulation">
     {preflight}
     {dirty && <p role="status">{copy.saveFirst}</p>}{missingReferences && <p role="status">{copy.prepareFirst}</p>}
     {!preflightResult && <p>{copy.empty}</p>}
@@ -52,5 +52,5 @@ export function HomeworkSimulation({ request, locale, hasUnsavedChanges, questio
       <div className="homework-challenge-body"><QuestionCodeContext context={question.context} locale={locale} label={copy.context} /></div>
     </section>)}</div>}
     {busy && createPortal(<ProgressDialog open title={copy.progress} progressLabel={copy.progress} cancelLabel={workflow.cancel} onCancel={() => controller.current?.abort()} />, document.body)}
-  </div>;
+  </AuthoringSection>;
 }

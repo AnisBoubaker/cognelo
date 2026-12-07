@@ -1,5 +1,7 @@
 # Homework rubric grading
 
+Rubric authoring uses [shared activity sections](../../../../docs/ACTIVITY_AUTHORING_UI.md) for General, component rubrics and question-warning controls, retaining the same grading draft.
+
 ## Plugin independence
 
 Programming Homework and Programming Exercises are independent plugins. Homework owns its grading and execution implementation. Useful exercise code may be copied into this plugin and maintained independently, but must not create cross-plugin imports, runtime dependencies or a common grading/execution module shared between the two plugins.

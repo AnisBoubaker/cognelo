@@ -1,7 +1,8 @@
 "use client";
+import { AuthoringSection } from "@cognelo/activity-ui";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, HelpLabel, ProgressDialog, useDialogs, useNotifications } from "@cognelo/activity-ui";
+import { ActionIcon, ProgressDialog, useDialogs, useNotifications } from "@cognelo/activity-ui";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
 import { providedFilesCopy } from "./provided-files-copy";
 import { codingHomeworkMessages, type CodingHomeworkLocale } from "./messages";
@@ -63,8 +64,7 @@ export function HomeworkProvidedFiles({ request, locale, disabled }: { request: 
   }
   const remove = async (filePath?: string) => change(() => dialogs.confirm({ title: filePath ? copy.removeTitle : common.removeAllFiles, confirmLabel: filePath ? common.removeFile : common.removeAllFiles, confirmVariant: "danger", message: filePath ? copy.removeFile.replace("{path}", filePath) : copy.removeAll }), signal => request<Workspace>(route, body("DELETE", { expectedRevision: workspace!.revision, ...(filePath ? { path: filePath } : { all: true }) }, signal)));
   const blocked = disabled || busy || !workspace;
-  return <section className="stack homework-provided-files">
-    <HelpLabel help={copy.help}><h3>{activityCopy.providedFiles}</h3></HelpLabel>
+  return <AuthoringSection title={activityCopy.providedFiles} icon="folder" help={copy.help} className="homework-provided-files">
     <div className="inline-actions">
       <label className="button secondary" aria-disabled={blocked}><ActionIcon name="upload" />{common.upload}<input multiple hidden type="file" disabled={blocked} onChange={event => upload(event, false)} /></label>
       <label className="button secondary" aria-disabled={blocked}><ActionIcon name="upload" />{common.zip}<input accept=".zip,application/zip" hidden type="file" disabled={blocked} onChange={event => upload(event, true)} /></label>
@@ -74,5 +74,5 @@ export function HomeworkProvidedFiles({ request, locale, disabled }: { request: 
     {!workspace && !loadFailed && <p role="status">{common.loading}</p>}
     {workspace && (workspace.files.length ? <HomeworkFileViewer files={workspace.files} readFile={readFile} locale={locale} submitted={false} revision={workspace.revision} onDelete={remove} busy={blocked} ariaLabel={activityCopy.providedFiles} previewUnavailableLabel={copy.previewUnavailable} /> : <p className="muted">{copy.empty}</p>)}
     {typeof document !== "undefined" && createPortal(<ProgressDialog open={running} title={activityCopy.providedFiles} progressLabel={common.loading} cancelLabel={common.cancel} onCancel={() => operation.current?.abort()} />, document.body)}
-  </section>;
+  </AuthoringSection>;
 }

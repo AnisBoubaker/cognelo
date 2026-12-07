@@ -1,5 +1,5 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
+import { AuthoringSection, getAuthoringCopy, ToggleSwitch, HelpLabel } from "@cognelo/activity-ui";
 
 import { DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
 
@@ -777,12 +777,14 @@ export function ParsonsActivityView({
       {error ? <p className="error">{error}</p> : null}
 
       {canManage ? (
-        <section className="section stack">
+        <section className="section stack activity-authoring-form">
           <div>
             <p className="eyebrow">{t("parsons.authoringEyebrow")}</p>
             <h2>{t("parsons.authoringTitle")}</h2>
           </div>
           <form className="form" onSubmit={saveParsonsProblem}>
+            <AuthoringSection title={getAuthoringCopy(locale).details} icon="settings">
+            <div className="authoring-two-columns">
             <div className="field">
               <label htmlFor="activity-title">{t("parsons.activityTitle")}</label>
               <input id="activity-title" minLength={2} required value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -797,21 +799,28 @@ export function ParsonsActivityView({
                 ))}
               </select>
             </div>
+            </div>
             <div className="field">
               <HelpLabel help={<>{t("parsons.generateHelp")}</>}><label htmlFor="activity-description">{t("parsons.activityDescription")}</label></HelpLabel>
               <textarea id="activity-description" value={description} onChange={(event) => setDescription(event.target.value)} />
             </div>
+            </AuthoringSection>
+            <AuthoringSection title={t("parsons.prompt")} icon="edit" actions={aiGenerationClient ? (
+              <button className="secondary" disabled={generating || description.trim().length < 10} type="button" onClick={requestParsonsGeneration}>
+                <ActionIcon name="generate" />{generating ? t("parsons.generating") : t("parsons.generate")}
+              </button>
+            ) : undefined}>
             {aiGenerationClient ? (
               <div className="stack" style={{ gap: 8 }}>
                 <KnowledgeGenerationModeField locale={locale} />
-                <button className="secondary" disabled={generating || description.trim().length < 10} type="button" onClick={requestParsonsGeneration}>
-                  <ActionIcon name="generate" />
-                  {generating ? t("parsons.generating") : t("parsons.generate")}
-                </button>
-
               </div>
             ) : null}
 
+            <div className="field">
+              <label className="sr-only" htmlFor="parsons-prompt">{t("parsons.prompt")}</label>
+              <textarea id="parsons-prompt" required value={prompt} onChange={(event) => setPrompt(event.target.value)} />
+            </div>
+            </AuthoringSection>
             {showReplaceGenerationDialog ? (
               <div className="dialog-backdrop" role="presentation">
                 <div aria-modal="true" className="dialog-panel" role="dialog" aria-labelledby="parsons-ai-replace-title">
@@ -833,12 +842,9 @@ export function ParsonsActivityView({
                 </div>
               </div>
             ) : null}
+            <AuthoringSection title={t("parsons.solution")} icon="hidden" tone="violet">
             <div className="field">
-              <label htmlFor="parsons-prompt">{t("parsons.prompt")}</label>
-              <textarea id="parsons-prompt" required value={prompt} onChange={(event) => setPrompt(event.target.value)} />
-            </div>
-            <div className="field">
-              <label htmlFor="parsons-solution">{t("parsons.solution")}</label>
+              <label className="sr-only" htmlFor="parsons-solution">{t("parsons.solution")}</label>
               <CodeEditor
                 id="parsons-solution"
                 language={language}
@@ -846,21 +852,15 @@ export function ParsonsActivityView({
                 leftRailWidth={26}
                 minHeight={260}
                 onChange={handleSolutionChange}
-                rightRail={renderGroupRail(solutionLines, groups, selectedGroupId, setSelectedGroupId)}
-                rightRailWidth={180}
+                rightRail={groups.length ? renderGroupRail(solutionLines, groups, selectedGroupId, setSelectedGroupId) : undefined}
+                rightRailWidth={groups.length ? 180 : 0}
                 value={solution}
               />
             </div>
-            <label className="checkbox-row">
-              <input checked={stripIndentation} type="checkbox" onChange={(event) => setStripIndentation(event.target.checked)} />
-              <span>{t("parsons.stripIndentation")}</span>
-            </label>
-            <section className="inline-panel stack">
+            <ToggleSwitch locale={locale} label={t("parsons.stripIndentation")} checked={stripIndentation} onChange={setStripIndentation} />
+            </AuthoringSection>
+            <AuthoringSection title={t("parsons.groupsTitle")} icon="arrange" help={<><p>{t("parsons.groupsText")}</p><p>{t("parsons.groupSelectionHint")}</p></>}>
               <div className="row wrap parsons-group-toolbar">
-                <div className="stack stack-tight">
-                  <p className="eyebrow">{t("parsons.groupsEyebrow")}</p>
-                  <HelpLabel help={<><p>{t("parsons.groupsText")}</p><p>{t("parsons.groupSelectionHint")}</p></>}><h3>{t("parsons.groupsTitle")}</h3></HelpLabel>
-                </div>
                 <div className="row wrap">
                   <button className="secondary" type="button" onClick={createGroupFromSelection}>
                     <ActionIcon name="add" />
@@ -980,7 +980,7 @@ export function ParsonsActivityView({
                   <p className="muted">{t("parsons.noPrecedenceRules")}</p>
                 )}
               </div>
-            </section>
+            </AuthoringSection>
             <EditActionBar
               isDirty={hasUnsavedChanges}
               isSaving={saving}

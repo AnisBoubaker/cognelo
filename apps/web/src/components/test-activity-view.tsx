@@ -1,4 +1,5 @@
 "use client";
+import { AuthoringSection, getAuthoringCopy, ToggleSwitch } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 
 import { TestAiGradingInstructionsAction } from "./test-ai-grading-instructions";
@@ -243,11 +244,7 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
   const settings = test.settings;
   return (
     <div className="stack">
-      <section className="section stack">
-        <div>
-          <p className="eyebrow">Test settings</p>
-          <h2>Assessment details</h2>
-        </div>
+      <AuthoringSection title={getAuthoringCopy(locale).assessmentDetails} icon="settings" headingLevel={2}>
         <div className="field">
           <label htmlFor="test-title">Title</label>
           <input id="test-title" value={title} disabled={!canManage || busy} onChange={(event) => setTitle(event.target.value)} />
@@ -282,14 +279,8 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
             </select>
           </div>
         </div>
-        <label className="checkbox-row">
-          <input type="checkbox" checked={settings.randomizeItems} disabled={!canManage || busy} onChange={(event) => setTest({ ...test, settings: { ...settings, randomizeItems: event.target.checked } })} />
-          <span>{t("testComposition.randomize")}</span>
-        </label>
-        <label className="checkbox-row">
-          <input type="checkbox" checked={settings.allowResume} disabled={!canManage || busy} onChange={(event) => setTest({ ...test, settings: { ...settings, allowResume: event.target.checked } })} />
-          <span>Allow students to resume an unfinished attempt</span>
-        </label>
+        <ToggleSwitch locale={locale} label={t("testComposition.randomize")} checked={settings.randomizeItems} disabled={!canManage || busy} onChange={randomizeItems => setTest({ ...test, settings: { ...settings, randomizeItems } })} />
+        <ToggleSwitch locale={locale} label={"Allow students to resume an unfinished attempt"} checked={settings.allowResume} disabled={!canManage || busy} onChange={allowResume => setTest({ ...test, settings: { ...settings, allowResume } })} />
         {canManage ? (
           <EditActionBar
             isDirty={hasUnsavedSettings}
@@ -326,13 +317,9 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
             )}
           />
         ) : null}
-      </section>
+      </AuthoringSection>
 
-      <section className="section stack">
-        <div>
-          <p className="eyebrow">{t("testComposition.composition")}</p>
-          <h2>{t("testComposition.heading")}</h2>
-        </div>
+      <AuthoringSection title={t("testComposition.heading")} icon="assign" tone="violet" headingLevel={2}>
         {canManage ? <div className="row wrap"><TestAiGradingInstructionsAction scope="course" ownerId={courseId}
           activityId={activity.id} disabled={busy || hasUnsavedSettings} onApplied={refresh} /></div> : null}
         <TestCompositionEditor scope="course" ownerId={courseId} activityId={activity.id} items={test.items}
@@ -344,7 +331,7 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
           picker={{ activityTypes, activityDefinitions: definitions, activityBanks: banks, disabled: busy,
             eyebrow: t("testComposition.composition"), title: t("testComposition.picker"),
             onClose: () => setShowActivityPicker(false), onSelectActivityType: createTestActivity, onSelectBankActivity: addBankActivityToTest }} />
-      </section>
+      </AuthoringSection>
       <ConfirmationDialog
         open={Boolean(itemPendingRemoval)}
         eyebrow="Remove Test activity"

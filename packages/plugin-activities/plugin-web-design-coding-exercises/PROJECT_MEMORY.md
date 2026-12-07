@@ -1,5 +1,7 @@
 # Web Design Coding Exercises Memory
 
+- [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
+
 - Default/fallback editor files retain their HTML/CSS/JavaScript paths but contain no example code; the prompt is empty. Never restore the profile-card demonstration on creation or parsing. See [authoring defaults](docs/REFERENCE.md#authoring-ux).
 
 - [Saved-work inspection](../../../docs/WORK_IN_PROGRESS_INSPECTION.md): Inspection displays the generic saved file bundle as escaped source. Never mount an iframe preview, run JavaScript or call the execution runner. Embedded Tests use their supplied saved file state.
@@ -20,7 +22,7 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) only for the area being changed.
 - Student starter files are public config; solution files, tests, screenshots, and grading artifacts are private plugin data.
 - The learner browser may run only its own bundle in a sandboxed iframe. Graded execution goes through Cognelo to the external Playwright runner. Browser modal APIs are allowed only inside that learner-authored preview; Cognelo teacher UI uses the platform shared dialog provider.
 - The endpoint and required authentication token are admin-managed core runner settings, not plugin environment variables. Resolve them through core so later round-robin pooling remains a platform concern.
-- Saving enabled tests is reference-validation dependent and atomic; failed validation leaves prior tests unchanged.
+- Saving enabled tests is reference-validation dependent and atomic; failed validation leaves prior tests unchanged. The saved authoring baseline uses the returned private bundle/tests and canonical file fields, so response key ordering and default fields cannot create false unsaved status.
 - Expected-result prompt tokens expose only generated PNG artifacts, never solution source.
 - Standalone drafts use `ActivityResponseDraft`; embedded Test drafts use `TestItemAttempt`.
 - Standalone time limits are core assignment policy. Draft/run writes stop at expiry, and `TimedActivityAutoSubmit` uses the ordinary hidden Playwright submit path so the result attaches to the already-started timed core attempt. Until submission, core refreshes the effective deadline from the original start; keep response state intact during policy refresh. Core resolves [team/student exceptions](../../../docs/ACTIVITY_ASSIGNMENT_EXCEPTIONS.md); reuse its effective context and grading services rather than querying team policy inside the plugin.

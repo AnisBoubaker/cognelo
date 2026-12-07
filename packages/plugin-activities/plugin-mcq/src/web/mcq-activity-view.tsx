@@ -1,5 +1,5 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
+import { AuthoringSection, getAuthoringCopy, ToggleSwitch, HelpLabel } from "@cognelo/activity-ui";
 
 import { DialogHeader, getDialogCloseLabel } from "@cognelo/activity-ui";
 
@@ -704,12 +704,13 @@ export function McqActivityView({
   if (canManage) {
     return (
       <>
-      <form className="section stack" onSubmit={saveMcq}>
+      <form className="section stack activity-authoring-form" onSubmit={saveMcq}>
         <div className="stack">
           <HelpLabel help={<>{copy.authoringHelp}</>}><h2>{copy.authoringTitle}</h2></HelpLabel>
 
         </div>
 
+        <AuthoringSection title={getAuthoringCopy(locale).details} icon="settings">
         <div className="field">
           <label htmlFor="mcq-title">{copy.title}</label>
           <input id="mcq-title" value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -727,10 +728,12 @@ export function McqActivityView({
           />
         </div>
 
+        </AuthoringSection>
+
         {aiGenerationClient ? (
-          <details style={{ border: "1px solid rgba(13, 27, 71, 0.12)", borderRadius: 12, padding: "14px 16px" }}>
-            <summary style={{ cursor: "pointer", fontWeight: 800 }}>{copy.generateSection}</summary>
-            <div className="stack" style={{ marginTop: 16 }}>
+          <details className="authoring-disclosure">
+            <summary><ActionIcon name="generate" />{copy.generateSection}<ActionIcon name="chevronDown" /></summary>
+            <div className="stack authoring-disclosure-body">
               <KnowledgeGenerationModeField locale={locale} />
               <div className="field">
                 <HelpLabel help={copy.generateHelp}><label htmlFor="mcq-ai-instructions">{copy.aiInstructions}</label></HelpLabel>
@@ -800,25 +803,12 @@ export function McqActivityView({
           </div>
         ) : null}
 
-        <HelpLabel help={copy.randomizeChoicesHelp}><label style={{ alignItems: "flex-start", display: "flex", gap: 12 }}>
-          <input
-            checked={randomizeChoices}
-            type="checkbox"
-            style={{ flex: "0 0 auto", marginTop: 4, minHeight: 0, width: "auto" }}
-            onChange={(event) => setRandomizeChoices(event.target.checked)}
-          />
-          <span>{copy.randomizeChoices}</span>
-        </label></HelpLabel>
-
-        <section className="inline-panel stack">
-          <div>
-            <HelpLabel help={<>{copy.aiFeedbackHelp}</>}><h3>{copy.aiFeedbackSection}</h3></HelpLabel>
-
-          </div>
-          <label className="checkbox-row">
-            <input checked={aiFeedbackEnabled} type="checkbox" onChange={(event) => setAiFeedbackEnabled(event.target.checked)} />
-            <span>{copy.aiFeedbackEnabled}</span>
-          </label>
+        <AuthoringSection title={getAuthoringCopy(locale).settings} icon="settings">
+          <ToggleSwitch locale={locale} label={copy.randomizeChoices} help={copy.randomizeChoicesHelp}
+            checked={randomizeChoices} onChange={setRandomizeChoices} />
+        </AuthoringSection>
+        <AuthoringSection title={copy.aiFeedbackSection} icon="messages" tone="violet" help={copy.aiFeedbackHelp}>
+          <ToggleSwitch locale={locale} label={copy.aiFeedbackEnabled} checked={aiFeedbackEnabled} onChange={setAiFeedbackEnabled} />
           {aiFeedbackEnabled ? (
             <div className="field">
               <label htmlFor="mcq-ai-feedback-instructions">{copy.aiFeedbackInstructions}</label>
@@ -832,23 +822,14 @@ export function McqActivityView({
               />
             </div>
           ) : null}
-        </section>
+        </AuthoringSection>
 
         <div className="mcq-authoring-grid">
-          <section className="stack mcq-authoring-preview-prompt">
-            <h3>{copy.studentPreview}</h3>
-            <div className="mcq-student-preview-placeholder">
-              <strong>{copy.studentPreviewPlaceholder}</strong>
-            </div>
-          </section>
+          <AuthoringSection title={copy.source} icon="edit" className="mcq-authoring-source">
+            <CodeEditor id="mcq-source" ariaLabel={copy.source} value={source} onChange={setSource} language="markdown" minHeight={620} />
+          </AuthoringSection>
 
-          <div className="stack mcq-authoring-source">
-            <h3>{copy.source}</h3>
-            <CodeEditor id="mcq-source" value={source} onChange={setSource} language="markdown" minHeight={620} />
-          </div>
-
-          <section className="stack mcq-authoring-preview">
-            <h3 aria-hidden="true" className="mcq-preview-alignment-heading">{copy.source}</h3>
+          <AuthoringSection title={copy.studentPreview} icon="visible" tone="violet" className="mcq-authoring-preview">
             <div className="mcq-preview-editor-inset">
               <McqStudentView
                 studentPrompt=""
@@ -877,7 +858,7 @@ export function McqActivityView({
                 randomizeChoices={randomizeChoices}
               />
             </div>
-          </section>
+          </AuthoringSection>
         </div>
 
         {parsedMcq.errors.length ? (

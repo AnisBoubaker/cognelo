@@ -1,5 +1,7 @@
 # Browser user flows
 
+`activity-authoring-sections.spec.ts` checks shared sections across MCQ, Parsons, Web Design, Programming Homework, Test and generic activity shells, including Save/Cancel/reload and desktop/mobile navigation.
+
 `automatic-activity-targets.spec.ts` checks concepts/skills selected from saved descriptions and private solutions in course and bank editors, legacy titles and stable IDs, review before persistence, Save/Cancel, overwrite confirmation, cancelled late responses and rejected unauthorized/forged requests. It uses an isolated local model fixture and disposable owner preferences.
 
 `student-course-export-rights.spec.ts` covers site-wide terms and teacher edit locks, teacher overrides/inheritance and watermark Save/Cancel, stale/direct write denial, translated first rights files, copyright and watermark checks on every generated PDF page, unchanged original PDFs/academic records, and mobile containment. It restores its temporary site policy and uses only an isolated local/preprod database.

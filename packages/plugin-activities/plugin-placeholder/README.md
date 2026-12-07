@@ -2,6 +2,8 @@
 
 This README is for the placeholder plugin only.
 
+Its generic teacher information panel and Concepts tab use the [shared activity presentation](../../../docs/ACTIVITY_AUTHORING_UI.md).
+
 The placeholder plugin exists as a minimal activity shell while a real pedagogical activity is still being designed.
 
 ## Purpose

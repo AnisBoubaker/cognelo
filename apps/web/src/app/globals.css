@@ -7569,15 +7569,16 @@ button.coding-authoring-blank-remove [data-action-icon] {
   .coding-test-io { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Programming exercise authoring shares the test overview's section hierarchy. */
+/* Shared activity authoring sections. */
 .coding-exercise-authoring.section,
-.coding-solution-authoring.section {
+.coding-solution-authoring.section,
+.activity-authoring-form.section {
   background: transparent;
   border: 0;
   box-shadow: none;
   padding: 0;
 }
-.coding-authoring-card {
+.authoring-section {
   --authoring-ink: #16596c;
   --authoring-tint: #eef8f8;
   --authoring-icon: #d8eeef;
@@ -7587,20 +7588,20 @@ button.coding-authoring-blank-remove [data-action-icon] {
   border: 1px solid var(--line);
   border-radius: 10px;
 }
-.coding-authoring-card.is-violet {
+.authoring-section.is-violet {
   --authoring-ink: #543a86;
   --authoring-tint: #f4f1fa;
   --authoring-icon: #e8e1f6;
 }
-.coding-authoring-card-header,
-.coding-authoring-card-heading,
-.coding-authoring-card-actions {
+.authoring-section-header,
+.authoring-section-heading,
+.authoring-section-actions {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
 }
-.coding-authoring-card-header {
+.authoring-section-header {
   justify-content: space-between;
   flex-wrap: wrap;
   padding: 12px 16px;
@@ -7608,15 +7609,15 @@ button.coding-authoring-blank-remove [data-action-icon] {
   border-radius: 9px 9px 0 0;
   background: var(--authoring-tint);
 }
-.coding-authoring-card-heading {
+.authoring-section-heading {
   flex: 1 1 auto;
 }
-.coding-authoring-card-heading h3 {
+.authoring-section-heading :is(h2, h3) {
   font-size: 1rem;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.coding-authoring-card-icon {
+.authoring-section-icon {
   display: grid;
   flex: 0 0 34px;
   height: 34px;
@@ -7625,9 +7626,9 @@ button.coding-authoring-blank-remove [data-action-icon] {
   color: var(--authoring-ink);
   background: var(--authoring-icon);
 }
-.coding-authoring-card-actions { flex-wrap: wrap; max-width: 100%; }
-.coding-authoring-card-body { display: grid; gap: 16px; padding: 16px; min-width: 0; }
-.coding-authoring-card-body > *, .coding-authoring-card-body .field { min-width: 0; }
+.authoring-section-actions { flex-wrap: wrap; max-width: 100%; }
+.authoring-section-body { display: grid; gap: 16px; padding: 16px; min-width: 0; }
+.authoring-section-body > *, .authoring-section-body .field { min-width: 0; }
 .coding-authoring-details-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
@@ -7640,7 +7641,7 @@ button.coding-authoring-blank-remove [data-action-icon] {
   border-radius: 8px;
 }
 .coding-authoring-generation-options > .field { max-width: 360px; }
-.coding-authoring-files > .coding-authoring-card-body { gap: 12px; }
+.coding-authoring-files > .authoring-section-body { gap: 12px; }
 .coding-solution-authoring .coding-file-tabs { padding: 0 0 6px; }
 .coding-solution-authoring .coding-file-editor-layout {
   grid-template-columns: minmax(170px, 0.23fr) minmax(0, 1fr);
@@ -7654,7 +7655,7 @@ button.coding-authoring-blank-remove [data-action-icon] {
   color: #16596c;
   box-shadow: inset 3px 0 #428b9c;
 }
-.coding-authoring-card .parsons-editor-shell { min-width: 0; }
+.authoring-section .parsons-editor-shell { min-width: 0; }
 .coding-authoring-two-columns,
 .coding-grade-components {
   display: grid;
@@ -7728,51 +7729,51 @@ button.coding-authoring-blank-remove [data-action-icon] {
 }
 .coding-rubric-criterion-header .field:first-child input { font-weight: 650; }
 .coding-rubric-criterion-body { padding: 14px; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concepts-panel {
+.activity-editor-tabs .activity-concepts-panel {
   padding: 0;
   gap: 0;
   box-shadow: none;
   border-radius: 10px;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concepts-heading {
+.activity-editor-tabs .activity-concepts-heading {
   padding: 16px;
   background: #eef8f8;
   border-bottom: 1px solid var(--line);
   border-radius: 9px 9px 0 0;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concepts-panel > :is(.row, .field) {
+.activity-editor-tabs .activity-concepts-panel > :is(.row, .field) {
   margin: 16px 16px 0;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-selector {
+.activity-editor-tabs .activity-concept-selector {
   margin: 16px;
   height: clamp(430px, 60vh, 660px);
   grid-template-columns: minmax(200px, 0.65fr) minmax(0, 1.35fr);
   border-radius: 8px;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-list { padding: 8px; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-row { border-radius: 6px; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-row > button { flex-wrap: wrap; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-row.is-active {
+.activity-editor-tabs .activity-concept-list { padding: 8px; }
+.activity-editor-tabs .activity-concept-row { border-radius: 6px; }
+.activity-editor-tabs .activity-concept-row > button { flex-wrap: wrap; }
+.activity-editor-tabs .activity-concept-row.is-active {
   background: #e5f4f4;
   box-shadow: inset 3px 0 #428b9c;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-skills { padding: 16px; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-skills > div:has(.eyebrow) {
+.activity-editor-tabs .activity-concept-skills { padding: 16px; }
+.activity-editor-tabs .activity-concept-skills > div:has(.eyebrow) {
   padding: 12px;
   background: #f4f1fa;
   border: 1px solid #e0d8ef;
   border-radius: 7px;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-skills h3 { font-size: 1rem; line-height: 1.4; }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-skill-row {
+.activity-editor-tabs .activity-concept-skills h3 { font-size: 1rem; line-height: 1.4; }
+.activity-editor-tabs .activity-skill-row {
   border-radius: 6px;
   font-size: 0.9rem;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-skill-row:has(input:checked) {
+.activity-editor-tabs .activity-skill-row:has(input:checked) {
   border-color: #b9a6da;
   background: #f4f1fa;
 }
-.activity-editor-tabs:has(.coding-exercise-authoring) .activity-concepts-panel > :is(.edit-action-bar, p) { margin: 16px; }
+.activity-editor-tabs .activity-concepts-panel > :is(.edit-action-bar, p) { margin: 16px; }
 @container (max-width: 620px) {
   .coding-authoring-details-grid { grid-template-columns: minmax(0, 1fr); }
   .coding-authoring-two-columns, .coding-grade-components { grid-template-columns: minmax(0, 1fr); }
@@ -7785,11 +7786,43 @@ button.coding-authoring-blank-remove [data-action-icon] {
 }
 @media (max-width: 760px) {
   .coding-solution-authoring .coding-file-editor-layout { grid-template-columns: minmax(0, 1fr); }
-  .coding-authoring-card-header, .coding-authoring-card-body { padding: 12px; }
-  .coding-authoring-card-actions { width: 100%; }
-  .coding-authoring-card-actions > button { max-width: 100%; }
-  .activity-editor-tabs:has(.coding-exercise-authoring) .activity-concept-selector {
+  .authoring-section-header, .authoring-section-body { padding: 12px; }
+  .authoring-section-actions { width: 100%; }
+  .authoring-section-actions > button { max-width: 100%; }
+  .activity-editor-tabs .activity-concept-selector {
     grid-template-columns: minmax(0, 1fr);
     height: auto;
   }
 }
+
+
+.authoring-two-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.activity-authoring-form { min-width: 0; }
+.activity-authoring-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.activity-authoring-tabs > [role="tab"] { background: transparent; border-color: transparent; }
+.activity-authoring-tabs > [role="tab"][aria-selected="true"] { background: #eef8f8; border-color: #b1d6dc; color: #16596c; }
+.authoring-section .inline-panel { box-shadow: none; }
+@container (max-width: 620px) {
+  .authoring-two-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
+.authoring-disclosure { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.authoring-disclosure > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 14px 16px; font-weight: 700; background: #f4f1fa; border-radius: 9px; }
+.authoring-disclosure[open] > summary { border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; }
+.authoring-disclosure-body { padding: 16px; }
+.activity-authoring-form .mcq-authoring-grid { grid-template-areas: "source questions"; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.activity-authoring-form .mcq-preview-editor-inset { padding-top: 0; }
+.activity-editor-tabs .settings-nav button.is-active { background: #eef8f8; border-color: #b1d6dc; color: #16596c; box-shadow: inset 3px 0 #428b9c; }
+.homework-rubric-criterion { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; padding: 14px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); }
+.homework-rubric-criterion > .row, .homework-rubric-criterion > .field:last-child { grid-column: 1 / -1; }
+.homework-rubric-criterion > .row { justify-content: space-between; }
+.homework-rubric-criterion > .field:first-of-type input { font-weight: 650; }
+.authoring-section .homework-solution-browser { gap: 16px; }
+@media (max-width: 900px) {
+  .activity-authoring-form .mcq-authoring-grid { grid-template-areas: "source" "questions"; grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 430px) {
+  .homework-rubric-criterion { grid-template-columns: minmax(0, 1fr); }
+}
+.authoring-disclosure > summary > svg:last-child { margin-inline-start: auto; }
+.authoring-disclosure[open] > summary > svg:last-child { transform: rotate(180deg); }

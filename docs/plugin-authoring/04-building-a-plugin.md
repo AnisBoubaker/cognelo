@@ -65,6 +65,8 @@ This is what makes the activity type visible to the platform.
 
 ## Step 3: Add A Renderer
 
+Group teacher editing controls with `AuthoringSection` from `@cognelo/activity-ui` for [shared section headers and grouped controls](../ACTIVITY_AUTHORING_UI.md). Keep the draft, validation, generation actions and save boundary in the owning editor.
+
 Create a React component in your plugin package, for example:
 
 ```text

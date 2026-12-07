@@ -1,5 +1,7 @@
 # Shared activity references and homework simulation
 
+The teacher panel uses the [shared activity-authoring section](ACTIVITY_AUTHORING_UI.md), retaining its independent selection Save/Cancel and explicit preparation actions.
+
 Status: implemented and locally validated, November 6, 2026.
 
 ## Requested behavior

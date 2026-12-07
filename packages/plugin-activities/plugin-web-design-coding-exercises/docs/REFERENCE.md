@@ -80,11 +80,13 @@ Reusable bank Tests dispatch that same lifecycle per owned web-design child. A c
 
 ## Authoring UX
 
+The teacher editor uses [shared authoring sections](../../../../docs/ACTIVITY_AUTHORING_UI.md) around its existing controls and draft workflow.
+
 Fresh course, bank and Test-child activities have empty descriptions/prompts and empty `index.html`, `styles.css` and `script.js` file contents. Paths, languages, ordering, editability and preview entry remain configured so the editors work immediately. Private reference editing starts from those empty files and test lists start empty. The same blank defaults are used for invalid/missing-config fallback; saved authored content and copied activities are preserved.
 
 Code fields use the shared first-party Monaco loader. See [frontend decisions](../../../../docs/reference/PLATFORM_DECISIONS.md#frontend-platform-decisions) for the absolute-URL worker requirement. The `monaco-workers.spec.ts` browser regression executes HTML/CSS formatting and JavaScript diagnostics for learner use and teacher inspection of an expired assignment without running a grader. It also checks actual empty JavaScript solution/starter models while switching files/panels and leaving the editor. Shared [model identity](../../../../docs/EDITOR_UNDO.md#lifetime-and-isolation) omits empty group URI segments so TypeScript source lookup matches those models.
 
-The teacher authoring UI is tabbed, but it still behaves as one guarded form. Keep it registered with `useUnsavedChangesGuard` from `@cognelo/activity-ui`, and register any future web-design authoring/settings panels with the same dirty/save/discard pattern. Test removal uses the shared promise-based dialog provider rather than a native browser confirmation; browser modal APIs remain available only to learner-authored code in the sandboxed preview.
+The teacher authoring UI is tabbed, but it still behaves as one guarded form. Successful saves establish their baseline from the returned private bundle and tests; canonical file-field ordering keeps loading or switching panels from creating false unsaved changes. Keep it registered with `useUnsavedChangesGuard` from `@cognelo/activity-ui`, and register any future web-design authoring/settings panels with the same dirty/save/discard pattern. Test removal uses the shared promise-based dialog provider rather than a native browser confirmation; browser modal APIs remain available only to learner-authored code in the sandboxed preview.
 
 Saving the combined authoring draft is a long-running operation whenever it validates enabled tests or captures an expected-result screenshot. It and learner Playwright run/submit requests use the shared blocking progress dialog with an indeterminate bar. Activity-bank variations instead expose the host background job's measured progress.
 

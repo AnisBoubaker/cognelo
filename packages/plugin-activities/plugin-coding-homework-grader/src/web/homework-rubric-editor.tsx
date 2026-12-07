@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, ConfirmationDialog, HelpLabel, ProgressDialog, SideNavigation, ToggleSwitch, useActivityKnowledgeGeneration, useNotifications } from "@cognelo/activity-ui";
+import { AuthoringSection, ActionIcon, ConfirmationDialog, HelpLabel, ProgressDialog, SideNavigation, ToggleSwitch, useActivityKnowledgeGeneration, useNotifications } from "@cognelo/activity-ui";
 import { homeworkGradingSchema, defaultHomeworkGrading, type HomeworkGradingPolicy, type HomeworkCriterion } from "../rubric";
 import { homeworkRubricCopy } from "./rubric-copy";
 import type { HomeworkRequest } from "./workflow-types";
@@ -43,26 +43,25 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
     ...(policy.enabled && assessQuestions ? [{ id: "questions", label: copy.challengeQuestions }] : [])];
   const activeTab = tabs.some(item => item.id === tab) ? tab : "general";
   useEffect(() => { if (tab !== activeTab) setTab(activeTab); }, [tab, activeTab]);
-  const rubricEditor = (kind: "code" | "questions") => <section className="stack">
-    <h3>{kind === "code" ? copy.code : copy.questions}</h3>
+  const rubricEditor = (kind: "code" | "questions") => <AuthoringSection title={kind === "code" ? copy.code : copy.questions} icon="review" tone="violet">
     <div className="row wrap">
       <button type="button" disabled={disabled || policy[kind].criteria.length >= 20} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute([...policy[kind].criteria, { id: crypto.randomUUID(), title: copy.criterion, description: "", weightPercent: 1 }]) } })}><ActionIcon name="add" />{copy.add}</button>
       {request && <button type="button" disabled={disabled || busy || !title.trim()} onClick={() => { setGuidanceDraft(typeof guidance[kind] === "string" ? guidance[kind] as string : ""); setDialog(kind); }}><ActionIcon name="generate" />{copy.generate}</button>}
     </div>
-    {policy[kind].criteria.map((criterion, index) => <section key={criterion.id} className="inline-panel stack stack-tight">
+    {policy[kind].criteria.map((criterion, index) => <section key={criterion.id} className="homework-rubric-criterion">
       <div className="row wrap"><strong>{copy.criterion} {index + 1}</strong><button type="button" aria-label={`${copy.remove} ${index + 1}`} disabled={disabled} onClick={() => onChange({ ...policy, [kind]: { ...policy[kind], criteria: redistribute(policy[kind].criteria.filter(item => item.id !== criterion.id)) } })}><ActionIcon name="remove" />{copy.remove}</button></div>
-      {(["title", "description", "weightPercent"] as const).map(field => <label className="field" key={field}><span>{field === "title" ? copy.title : field === "description" ? copy.description : copy.weight}</span>
+      {(["title", "weightPercent", "description"] as const).map(field => <label className="field" key={field}><span>{field === "title" ? copy.title : field === "description" ? copy.description : copy.weight}</span>
         {field === "description" ? <textarea maxLength={4000} rows={3} disabled={disabled} value={criterion.description} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, description: value } : item) } }); }} /> :
           <input type={field === "weightPercent" ? "number" : "text"} min={1} max={100} maxLength={200} disabled={disabled} value={criterion[field]} onChange={event => { const value = field === "weightPercent" ? Number(event.target.value) : event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], criteria: policy[kind].criteria.map(item => item.id === criterion.id ? { ...item, [field]: value } : item) } }); }} />}</label>)}
     </section>)}
     <div className="field"><HelpLabel help={copy.directionsHelp}><label htmlFor={`${id}-${kind}-directions`}>{copy.directions}</label></HelpLabel><textarea id={`${id}-${kind}-directions`} rows={5} maxLength={8000} disabled={disabled} value={policy[kind].instructions} onChange={event => { const value = event.target.value; onChange({ ...policy, [kind]: { ...policy[kind], instructions: value } }); }} /></div>
-  </section>;
+  </AuthoringSection>;
   return <>
     <div className="settings-layout">
       <SideNavigation ariaLabel={copy.grading} items={tabs.map(item => ({ ...item, isActive: activeTab === item.id }))}
         tabs={{ idPrefix: id, panelId: `${id}-panel`, onSelect: setTab }} />
       <section id={`${id}-panel`} role="tabpanel" className="settings-content stack">
-        {activeTab === "general" && <>
+        {activeTab === "general" && <AuthoringSection title={copy.general} icon="review" tone="violet">
           <ToggleSwitch locale={locale} label={copy.enabled} checked={policy.enabled} disabled={disabled} onChange={enabled => { setTab("general"); onChange({ ...policy, enabled }); }} />
           {policy.enabled && <>
             <HelpLabel label={copy.useCodeRubric} help={copy.codeRequiredHelp}><ToggleSwitch locale={locale} label={copy.useCodeRubric} checked={policy.codeWeightPercent > 0} disabled={disabled || !assessQuestions} onChange={enabled => { setTab("general"); onChange({ ...policy, codeWeightPercent: enabled ? 70 : 0, questionsWeightPercent: enabled ? 30 : 100 }); }} /></HelpLabel>
@@ -79,11 +78,10 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
             </div>
             <p>{copy.total}: {policy.codeWeightPercent + policy.questionsWeightPercent}</p>
           </>}
-        </>}
+        </AuthoringSection>}
         {activeTab === "code" && rubricEditor("code")}
         {activeTab === "questions" && <>
-          <section className="inline-panel stack">
-            <HelpLabel help={copy.warningHelp}><h3>{copy.warningTitle}</h3></HelpLabel>
+          <AuthoringSection title={copy.warningTitle} icon="alert" help={copy.warningHelp}>
             <ToggleSwitch locale={locale} label={copy.warningEnabled} checked={warningPolicy.enabled} disabled={disabled} onChange={enabled => onChange({ ...policy, questionWarning: { ...warningPolicy, enabled } })} />
             {warningPolicy.enabled && <div className="settings-grid">
               <label className="field"><span>{copy.warningThreshold}</span><input type="number" min={0} max={100} step="0.01" disabled={disabled} value={warningPolicy.thresholdPercent} onChange={event => onChange({ ...policy, questionWarning: { ...warningPolicy, thresholdPercent: Number(event.target.value) } })} /></label>
@@ -91,7 +89,7 @@ export function HomeworkRubricEditor({ policy, onChange, questionsEnabled, local
                 <option value="mean">{copy.warningMean}</option><option value="any">{copy.warningAny}</option>
               </select></label>
             </div>}
-          </section>
+          </AuthoringSection>
           {rubricEditor("questions")}
         </>}
         {!valid && <p role="alert" className="error">{copy.invalid}</p>}

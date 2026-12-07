@@ -1,4 +1,5 @@
 "use client";
+import { AuthoringSection, getAuthoringCopy } from "@cognelo/activity-ui";
 import { HelpLabel } from "@cognelo/activity-ui";
 import { HomeworkRubricEditor } from "./homework-rubric-editor";
 import { defaultHomeworkGrading, homeworkGradingSchema, objectRecord, type HomeworkGradingPolicy } from "../rubric";
@@ -775,8 +776,9 @@ function LegacyCodingHomeworkActivityView({
       <SideNavigation ariaLabel={editor.navigation} items={authoringTabs.map(id => ({ id, label: editor[id], isActive: authoringTab === id }))}
         tabs={{ idPrefix: "homework-editor", panelId: "homework-authoring-panel", onSelect: id => setAuthoringTab(id as typeof authoringTab) }} />
       <div id="homework-authoring-panel" role="tabpanel" aria-labelledby={sideNavigationItemId("homework-editor", authoringTab)} className="settings-content homework-authoring-panel">
-        <form className="section stack" onSubmit={saveForm}>
+        <form className="section stack activity-authoring-form" onSubmit={saveForm}>
           <section className="stack" hidden={authoringTab !== "activity"}><h2>{editor.activity}</h2>
+          <AuthoringSection title={getAuthoringCopy(locale).details} icon="settings">
           <div className="field">
             <label htmlFor="coding-homework-title">{copy.title}</label>
             <input id="coding-homework-title" value={title} onChange={(event) => setTitle(event.target.value)} />
@@ -805,12 +807,15 @@ function LegacyCodingHomeworkActivityView({
                 <option value="c">C</option>
               </select>
             </div>
+          </AuthoringSection>
+          <AuthoringSection title={copy.prompt} icon="edit">
           <div className="field">
-            <label htmlFor="coding-homework-prompt">{copy.prompt}</label>
+            <label className="sr-only" htmlFor="coding-homework-prompt">{copy.prompt}</label>
             <RichTextEditor id="coding-homework-prompt" ariaLabel={copy.prompt} locale={locale} value={assignment.promptMarkdown} minHeight={260} disabled={saving} onChange={promptMarkdown => setAssignment(current => ({ ...current, promptMarkdown }))} />
           </div>
+          </AuthoringSection>
+          <AuthoringSection title={copy.assignmentPdf} icon="extract">
           <div className="field">
-            <label>{copy.assignmentPdf}</label>
             <div className="inline-actions">
               <label className="button secondary">
                 {uploadingPdf ? "..." : copy.uploadPdf}
@@ -827,20 +832,21 @@ function LegacyCodingHomeworkActivityView({
               </figure></details>
             ) : null}
           </div>
+          </AuthoringSection>
           {(solutionRequest ?? workflowRequest) && <HomeworkProvidedFiles key={activity.id} request={(solutionRequest ?? workflowRequest)!} locale={locale} disabled={saving} />}
           </section>
           <section className="stack" hidden={authoringTab !== "solution"}><h2>{editor.solution}</h2>
           {(solutionRequest ?? workflowRequest) && <HomeworkSolutionSelector request={(solutionRequest ?? workflowRequest)!} locale={locale} onSolutionChanged={reconcileSolution} requirements={draftToRequirements(requirementDraft, assignment.languageKey)} onChange={requirements => setRequirementDraft(requirementsToDraft(requirements))} />}
           </section>
           <section className="stack" hidden={authoringTab !== "requirements"}>
-          <div className="section-subheading">
-            <h2>{editor.requirements}</h2>
+          <AuthoringSection title={editor.requirements} headingLevel={2} icon="assign" tone="violet" actions={
             <label className="button secondary">
               {importingRequirements ? "..." : copy.importRequirements}
               <input accept="application/json,.json" hidden type="file" onChange={importRequirements} />
             </label>
-          </div>
+          }>
           {requirementsUpload ? <p className="muted">{requirementsUpload.originalName}</p> : null}
+          <div className="authoring-two-columns">
           <TextAreaField
             id="coding-homework-required-files"
             label={copy.requiredFiles}
@@ -865,6 +871,7 @@ function LegacyCodingHomeworkActivityView({
             value={requirementDraft.ignoredPathsText}
             onChange={(ignoredPathsText) => setRequirementDraft((current) => ({ ...current, ignoredPathsText }))}
           />
+          </div>
           <div className="field">
             <label htmlFor="coding-homework-allowed-extensions">{copy.allowedExtensions}</label>
             <input
@@ -873,8 +880,9 @@ function LegacyCodingHomeworkActivityView({
               onChange={(event) => setRequirementDraft((current) => ({ ...current, allowedExtensionsText: event.target.value }))}
             />
           </div>
+          </AuthoringSection>
           </section>
-          <section className="stack" hidden={authoringTab !== "questions"}><HelpLabel help={questionPolicyLocked ? editor.locked : questionsEnabled ? editor.modeChange : editor.disabledHelp}><h2>{editor.questions}</h2></HelpLabel>
+          <section className="stack" hidden={authoringTab !== "questions"}><AuthoringSection title={editor.questions} headingLevel={2} icon="generate" tone="violet" help={questionPolicyLocked ? editor.locked : questionsEnabled ? editor.modeChange : editor.disabledHelp}>
             <ToggleSwitch locale={locale} label={editor.enabled} checked={questionsEnabled} disabled={loading || saving || questionPolicyLocked} onChange={questionGenerationEnabled => { setAssignment(current => ({ ...current, settings: { ...current.settings, questionGenerationEnabled,
               ...(!questionGenerationEnabled && current.settings.grading ? { grading: { ...objectRecord(current.settings.grading), codeWeightPercent: 100, questionsWeightPercent: 0, questionWarning: { ...objectRecord(objectRecord(current.settings.grading).questionWarning), enabled: false } } } : {}) } })); }} />
 
@@ -908,8 +916,9 @@ function LegacyCodingHomeworkActivityView({
               {!workflowRequest && generationSettings(false)}
               <div ref={setQuestionPortalTarget} />
             </div>
+          </AuthoringSection>
           </section>
-          <section className="stack" hidden={authoringTab !== "submission"}><h2>{editor.submission}</h2>
+          <section className="stack" hidden={authoringTab !== "submission"}><AuthoringSection title={editor.submission} headingLevel={2} icon="upload">
           <div className="settings-grid">
             <div className="field">
               <label htmlFor="coding-homework-max-file-count">{copy.maxFileCount}</label>
@@ -935,6 +944,7 @@ function LegacyCodingHomeworkActivityView({
 
             {!workflowRequest && <p className="muted">{editor.courseOnly}</p>}
             <div ref={setSubmissionPortalTarget} />
+          </AuthoringSection>
           </section>
           {workflowRequest && preflightClient && <section hidden={authoringTab !== "simulation"}>
             <HomeworkSimulation key={activity.id} request={workflowRequest} locale={locale} questionsEnabled={questionsEnabled} hasUnsavedChanges={hasUnsavedChanges} preflightResult={preflightResult}
