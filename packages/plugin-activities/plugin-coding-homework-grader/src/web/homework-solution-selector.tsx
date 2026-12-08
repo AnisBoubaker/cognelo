@@ -1,24 +1,31 @@
 "use client";
 import { isProvided } from "../provided-targets";
-import { AuthoringSection } from "@cognelo/activity-ui";
-import { HelpLabel } from "@cognelo/activity-ui";
-
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionIcon, ProgressDialog, SideNavigation, sideNavigationItemId, useDialogs } from "@cognelo/activity-ui";
+import { ActionIcon, AuthoringSection, CodeEditor, CodeRenderer, HelpLabel, ProgressDialog, SideNavigation, sideNavigationItemId, useDialogs } from "@cognelo/activity-ui";
 import type { CodingHomeworkLocale } from "./messages";
 import type { CodingHomeworkAuthoringSubmissionRequirements } from "./client";
 import type { TeacherSolutionSelection } from "../teacher-solution-selection";
 import { homeworkWorkflowCopy } from "./workflow-copy";
 import { body, homeworkFileBase64, type HomeworkRequest } from "./workflow-types";
+import { HomeworkTestDialog } from "./homework-test-dialog";
 
 type Solution = TeacherSolutionSelection & { revision: string; locked: boolean };
+type EditableFunction = { key: string; name: string; filePath: string; language: string; declaration: string; body: string; revision: string };
+type FunctionEditor = { original: EditableFunction; draft: string; error?: string; confirmDiscard?: boolean };
+const editLabels = {
+  en: { edit: "Edit function", declaration: "Fixed declaration", body: "Function body", save: "Save function", discardTitle: "Discard function changes?", discard: "Discard changes", keep: "Keep editing" },
+  fr: { edit: "Modifier la fonction", declaration: "Déclaration fixe", body: "Corps de la fonction", save: "Enregistrer la fonction", discardTitle: "Abandonner les modifications de la fonction ?", discard: "Abandonner les modifications", keep: "Continuer la modification" },
+  zh: { edit: "编辑函数", declaration: "固定声明", body: "函数体", save: "保存函数", discardTitle: "放弃函数更改？", discard: "放弃更改", keep: "继续编辑" },
+  ar: { edit: "تعديل الدالة", declaration: "التصريح الثابت", body: "جسم الدالة", save: "حفظ الدالة", discardTitle: "تجاهل تغييرات الدالة؟", discard: "تجاهل التغييرات", keep: "متابعة التحرير" }
+};
 export function HomeworkSolutionSelector({ request, locale, requirements, onChange, onSolutionChanged }: {
   request: HomeworkRequest; locale: CodingHomeworkLocale; requirements: CodingHomeworkAuthoringSubmissionRequirements;
   onChange: (value: CodingHomeworkAuthoringSubmissionRequirements) => void;
-  onSolutionChanged: (previous: TeacherSolutionSelection, next: TeacherSolutionSelection) => void;
+  onSolutionChanged: (previous: TeacherSolutionSelection, next: TeacherSolutionSelection, bodyEdit?: boolean) => void;
 }) {
-  const copy = homeworkWorkflowCopy(locale), dialogs = useDialogs();
+  const copy = homeworkWorkflowCopy(locale), edit = editLabels[locale], dialogs = useDialogs();
   const [solution, setSolution] = useState<Solution | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const [editor, setEditor] = useState<FunctionEditor | null>(null);
   const controller = useRef<AbortController | null>(null), current = useRef(solution), onChanged = useRef(onSolutionChanged);
   current.current = solution; onChanged.current = onSolutionChanged;
   const [selectedPath, setSelectedPath] = useState<string | null>(null), navigationId = useId();
@@ -48,13 +55,13 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
     });
     onChange({ ...requirements, ...rules, requiredFunctions });
   }
-  function apply(next: Solution) {
-    if (current.current && current.current.revision !== next.revision) onChanged.current(current.current, next);
+  function apply(next: Solution, bodyEdit = false) {
+    if (current.current && current.current.revision !== next.revision) onChanged.current(current.current, next, bodyEdit);
     current.current = next; setSolution(next);
     setSelectedPath(previous => next.files.some(file => file.path === previous) ? previous : next.files[0]?.path ?? null);
   }
   useEffect(() => {
-    const pending = new AbortController(); setSolution(null); setSelectedPath(null); current.current = null;
+    const pending = new AbortController(); setSolution(null); setSelectedPath(null); setEditor(null); current.current = null;
     void request<Solution>("teacher-solution", { signal: pending.signal }).then(next => { if (!pending.signal.aborted) apply(next); })
       .catch(reason => { if (!pending.signal.aborted) setError(reason.message); });
     return () => { pending.abort(); controller.current?.abort(); };
@@ -64,12 +71,37 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
     const unrelated = requirements.requiredFunctions.filter(fn => !known.has(`${fn.filePath}:${fn.name}`));
     onChange({ ...requirements, requiredFunctions: [...unrelated, ...(solution?.functions.filter(fn => keys.includes(fn.key) && !isProvided(requirements, fn.sourcePath, fn.functionName)).map(fn => ({ name: fn.functionName, filePath: fn.sourcePath, required: true, ...fn.signature })) ?? [])] });
   }
-  async function run(action: (signal: AbortSignal) => Promise<void>) {
+  async function run(action: (signal: AbortSignal) => Promise<void>, onError: (message: string) => void = setError) {
     if (controller.current) return;
     const pending = new AbortController(); controller.current = pending; setBusy(true); setError("");
     try { await action(pending.signal); }
-    catch (reason) { if (!pending.signal.aborted) setError(reason instanceof Error ? reason.message : copy.error); }
+    catch (reason) { if (!pending.signal.aborted) onError(reason instanceof Error ? reason.message : copy.error); }
     finally { if (controller.current === pending) { setBusy(false); controller.current = null; } }
+  }
+  function openFunction(key: string) {
+    void run(async signal => {
+      const original = await request<EditableFunction>(`teacher-solution?function=${encodeURIComponent(key)}`, { signal });
+      signal.throwIfAborted();
+      const normalized = original.body.replace(/\r\n?/g, "\n");
+      setEditor({ original: { ...original, body: normalized }, draft: normalized });
+    });
+  }
+  function dismissFunction() {
+    if (busy || !editor) return;
+    if (editor.draft === editor.original.body) setEditor(null);
+    else setEditor({ ...editor, confirmDiscard: true });
+  }
+  function saveFunction() {
+    if (!editor || editor.draft === editor.original.body) return;
+    setEditor({ ...editor, error: undefined });
+    void run(async signal => {
+      const next = await request<Solution>("teacher-solution", body("PATCH", {
+        key: editor.original.key, body: editor.draft, expectedRevision: editor.original.revision
+      }, signal));
+      signal.throwIfAborted();
+      apply(next, true);
+      setEditor(null);
+    }, message => setEditor(previous => previous && { ...previous, error: message }));
   }
   async function upload(files: File[], zip: boolean) {
     if (!files.length || !solution) return;
@@ -111,6 +143,7 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
           <p className="muted">{roleCopy.help}</p>
           <HelpLabel help={copy.solutionNoFunctions}><h4>{copy.requiredFunctions}</h4></HelpLabel>
           {visibleFunctions.length ? <ul className="homework-solution-list">{visibleFunctions.map(fn => <li className="homework-solution-row" key={fn.key}>
+            <button type="button" className="secondary icon-button" disabled={busy} aria-label={`${edit.edit}: ${fn.key}`} title={edit.edit} onClick={() => openFunction(fn.key)}><ActionIcon name="edit" /></button>
             <div className="hw-function-identity"><code>{signatureLabel(fn)}</code>
               <div className="hw-role-options"><label><input type="checkbox" aria-label={signatureLabel(fn) + " " + fn.sourcePath} disabled={disabled || isProvided(requirements, fn.sourcePath, fn.functionName)} checked={selected.has(fn.key) && !isProvided(requirements, fn.sourcePath, fn.functionName)} onChange={event => select(event.target.checked ? [...selected, fn.key] : [...selected].filter(key => key !== fn.key))} />{roleCopy.required}</label>
                 <label><input type="checkbox" aria-label={roleCopy.provided + " · " + fn.key} disabled={disabled || providedFile} checked={isProvided(requirements, fn.sourcePath, fn.functionName)} onChange={event => changeProvided(fn.sourcePath, fn.functionName, event.target.checked)} />{roleCopy.provided}</label></div>
@@ -120,6 +153,36 @@ export function HomeworkSolutionSelector({ request, locale, requirements, onChan
         </div>
       </div>
     </> : solution && <p className="muted">{copy.solutionEmpty}</p>}
-    <ProgressDialog open={busy} title={copy.solution} progressLabel={copy.loading} cancelLabel={copy.cancel} onCancel={() => controller.current?.abort()} />
+    {editor && <HomeworkTestDialog title={edit.edit} context={editor.original.name + " · " + editor.original.filePath} locale={locale} wide onDismiss={dismissFunction}>
+      <div className="hw-test-fields">
+        <div className="field">
+          <span>{edit.declaration}</span>
+          <div dir="ltr"><CodeRenderer code={editor.original.declaration} language={editor.original.language} /></div>
+        </div>
+        {editor.error && <p className="error" role="alert">{editor.error}</p>}
+        <div className="field hw-test-code">
+          <label htmlFor={navigationId + "-function-body"}>{edit.body}</label>
+          <div className="hw-test-editor" dir="ltr">
+            <CodeEditor id={navigationId + "-function-body"} value={editor.draft} language={editor.original.language} height="100%" minHeight={144} disabled={busy}
+              onChange={draft => setEditor({ ...editor, draft, error: undefined })} />
+          </div>
+        </div>
+      </div>
+      <div className="dialog-actions">
+        <button type="button" disabled={busy} onClick={dismissFunction}>{copy.cancel}</button>
+        <button type="button" disabled={busy || editor.draft === editor.original.body} onClick={saveFunction}><ActionIcon name="check" />{busy ? copy.loading : edit.save}</button>
+      </div>
+    </HomeworkTestDialog>}
+    {editor?.confirmDiscard && <HomeworkTestDialog title={edit.discardTitle} context={editor.original.name} locale={locale}
+      onDismiss={() => setEditor({ ...editor, confirmDiscard: false })}>
+      <div className="dialog-actions">
+        <button type="button" data-initial-focus onClick={() => setEditor({ ...editor, confirmDiscard: false })}>{edit.keep}</button>
+        <button type="button" className="danger" onClick={event => {
+          event.currentTarget.closest("dialog")?.close();
+          setEditor(null);
+        }}>{edit.discard}</button>
+      </div>
+    </HomeworkTestDialog>}
+    <ProgressDialog open={busy && !editor} title={copy.solution} progressLabel={copy.loading} cancelLabel={copy.cancel} onCancel={() => controller.current?.abort()} />
   </AuthoringSection>;
 }

@@ -405,8 +405,9 @@ function LegacyCodingHomeworkActivityView({
     setTitle(snapshot.title);
   }, [discardWorkflow]);
 
-  function reconcileSolution(previous: TeacherSolutionSelection, next: TeacherSolutionSelection) {
+  function reconcileSolution(previous: TeacherSolutionSelection, next: TeacherSolutionSelection, bodyEdit = false) {
     setSolutionRevision(revision => revision + 1);
+    if (bodyEdit) return;
     const reconcileDraft = (draft: RequirementDraft, languageKey: string) => requirementsToDraft(
       reconcileTeacherSolutionRequirements(draftToRequirements(draft, languageKey), previous, next)
     );

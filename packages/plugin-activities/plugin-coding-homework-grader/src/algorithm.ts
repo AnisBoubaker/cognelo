@@ -109,6 +109,8 @@ export type CodingHomeworkParsedFunction = {
   astText: string;
   startOffset?: number;
   endOffset?: number;
+  bodyStartOffset?: number;
+  bodyEndOffset?: number;
   endLine?: number;
   functionCode: string;
   functionName: string;

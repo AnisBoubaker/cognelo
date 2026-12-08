@@ -21,8 +21,10 @@ export const pythonHomeworkParser: CodingHomeworkParserAdapter = {
         line += file.content.slice(offset, node.from).split("\n").length - 1;
         offset = node.from;
         const code = file.content.slice(node.from, node.to).trimEnd();
+        const bodyStartOffset = fn.getChild("Body")?.getChild(":")?.to;
+        const endOffset = node.from + code.length;
         result.functions.push({ functionName: file.content.slice(name.from, name.to), functionCode: code, astText: fn.toString(),
-          sourcePath: file.path, languageKey: "python", startOffset: node.from, endOffset: node.from + code.length,
+          sourcePath: file.path, languageKey: "python", startOffset: node.from, endOffset, bodyStartOffset, bodyEndOffset: endOffset,
           startLine: line, endLine: line + code.split("\n").length - 1 });
       }
     }

@@ -1,6 +1,6 @@
 import type { PluginRouteDefinition } from "@cognelo/activity-sdk/server";
 import { getHomeworkPreparation, uploadHomeworkPreparation, removeHomeworkPreparedFile, getHomeworkPreparedFile } from "./file-preparation";
-import { getHomeworkTeacherSolution, saveHomeworkTeacherSolution, removeHomeworkTeacherSolution, selectHomeworkFunctionsWithAi } from "./teacher-solution";
+import { editHomeworkTeacherFunction, getHomeworkTeacherFunction, getHomeworkTeacherSolution, saveHomeworkTeacherSolution, removeHomeworkTeacherSolution, selectHomeworkFunctionsWithAi } from "./teacher-solution";
 import { resolveOwner, resolveStudentSubmissionScope } from "./routes";
 
 export const homeworkPreparationRoute: PluginRouteDefinition = {
@@ -17,7 +17,12 @@ export const homeworkPreparedFileRoute: PluginRouteDefinition = {
 };
 export const homeworkTeacherSolutionRoute: PluginRouteDefinition = {
   path: "coding-homework-grader/teacher-solution", activityTypeKeys: ["coding-homework-grader"],
-  methods: { GET: async ({ context }) => getHomeworkTeacherSolution(await resolveOwner(context)),
+  methods: { GET: async ({ context, request }) => {
+    const owner = await resolveOwner(context);
+    const key = new URL(request.url).searchParams.get("function");
+    return key === null ? getHomeworkTeacherSolution(owner) : getHomeworkTeacherFunction(owner, key);
+  },
+    PATCH: async ({ context, readJson, request }) => editHomeworkTeacherFunction(await resolveOwner(context), await readJson(), request.signal),
     PUT: async ({ context, readJson, request }) => saveHomeworkTeacherSolution(await resolveOwner(context), await readJson(), request.signal),
     DELETE: async ({ context, readJson, request }) => removeHomeworkTeacherSolution(await resolveOwner(context), await readJson(), request.signal) }
 };

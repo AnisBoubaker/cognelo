@@ -194,7 +194,7 @@ function parseCFile(file: CodingHomeworkSourceFile): CodingHomeworkParseResult {
       const sourceEnd = closeIndex + 1;
       const functionCode = file.content.slice(sourceStart, sourceEnd).trim();
       functions.push({
-        startOffset: sourceStart, endOffset: sourceEnd,
+        startOffset: sourceStart, endOffset: sourceEnd, bodyStartOffset: index + 1, bodyEndOffset: closeIndex,
         signature: normalizeCSignature(signature.returnType, signature.parameters),
         astText: serializeCFunctionAst(signature, file.content.slice(index + 1, closeIndex)),
         endLine: sourceLine(closeIndex),
@@ -277,6 +277,23 @@ function serializeCFunctionAst(signature: ParsedCSignature, body: string) {
 }
 
 export function tokenizeCSourceIdentity(source: string) { return tokenizeC(source, true); }
+
+const logicalCSource = (source: string) => source.replace(/(?:\\|\?\?\/)[\t ]*\r?\n/g, "");
+
+export function cPreprocessorDirectives(source: string) {
+  const logical = logicalCSource(source);
+  return [...maskCNonCode(logical).matchAll(/^[^\S\r\n]*(?:#|%:|\?\?=)[^\r\n]*/gm)]
+    .map(match => logical.slice(match.index, match.index + match[0].length).trim());
+}
+
+export function cFunctionBodyBoundariesMatch(source: string, bodyStart: number, bodyEnd: number) {
+  const opening = logicalCSource(source.slice(0, bodyStart)).length - 1;
+  const closing = logicalCSource(source.slice(0, bodyEnd)).length;
+  const logical = maskCNonCode(logicalCSource(source))
+    .replace(/<%|\?\?</g, token => "{".padEnd(token.length))
+    .replace(/%>|\?\?>/g, token => "}".padEnd(token.length));
+  return logical[opening] === "{" && findMatchingBrace(logical, opening) === closing;
+}
 
 function tokenizeC(source: string, preserveValues = false) {
   const tokens: string[] = [];

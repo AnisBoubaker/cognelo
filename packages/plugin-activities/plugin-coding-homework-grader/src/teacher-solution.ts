@@ -12,12 +12,18 @@ import { readCodingHomeworkZip } from "./zip";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { decodeHomeworkUpload, normalizeHomeworkPath, json, record } from "./file-preparation";
 import type { CodingHomeworkParsedFunction } from "./algorithm";
+import { inspectSolutionFunction, replaceSolutionFunctionBody } from "./solution-function-edit";
 export type HomeworkOwner = { ownerKind: "course_activity" | "bank_activity"; ownerId: string };
 type SolutionFile = { path: string; text: string; sha256: string };
 export type SolutionFunction = CodingHomeworkParsedFunction & { key: string };
 
 const solutionUploadSchema = z.object({
   fileName: z.string().min(1).max(240), base64: z.string().min(1), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).optional()
+}).strict();
+const solutionFunctionEditSchema = z.object({
+  key: z.string().min(1).max(700),
+  body: z.string().max(2_000_000),
+  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/)
 }).strict();
 const solutionRemovalSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("file"), path: z.string().min(1).max(500), expectedRevision: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
@@ -45,7 +51,12 @@ export async function lockHomeworkTeacherSolution(tx: Prisma.TransactionClient, 
 async function solutionLocked(database: Prisma.TransactionClient | typeof prisma, owner: HomeworkOwner) {
   if (owner.ownerKind !== "course_activity") return false;
   const assignment = await database.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: owner.ownerId } });
-  return record(assignment?.settings).submissionsEnabled === true;
+  if (record(assignment?.settings).submissionsEnabled === true) return true;
+  const [active] = await database.$queryRaw<Array<{ present: boolean }>>`
+    SELECT EXISTS(SELECT 1 FROM "PluginCodingHomeworkSubmission"
+      WHERE "activityId"=${owner.ownerId} AND kind IN ('final','team_source')
+      AND status NOT IN ('cancelled','invalid_structure') AND NOT metadata ? 'deletion') AS present`;
+  return active.present;
 }
 export async function getHomeworkTeacherSolution(owner: HomeworkOwner) {
   const [row, locked] = await Promise.all([
@@ -70,29 +81,68 @@ function sourceFile(filePath: string, bytes: Buffer): SolutionFile {
   return { path: safePath, text: decodeHomeworkSolutionText(bytes, safePath), sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-async function mutateSolution(owner: HomeworkOwner, expectedRevision: string | undefined, update: (previous: SolutionContents) => SolutionContents, signal?: AbortSignal) {
+async function mutateSolution(owner: HomeworkOwner, expectedRevision: string | undefined,
+  update: (previous: SolutionContents) => SolutionContents | Promise<SolutionContents>, signal?: AbortSignal, bodyEdit = false) {
   return prisma.$transaction(async tx => {
     await lockHomeworkTeacherSolution(tx, owner);
-    if (await solutionLocked(tx, owner)) throw new AppError(409, "HOMEWORK_REQUIREMENTS_LOCKED", "Disable final submissions before changing the teacher solution or its requirements.");
+    const locked = await solutionLocked(tx, owner);
+    if (locked && !bodyEdit) throw new AppError(409, "HOMEWORK_REQUIREMENTS_LOCKED", "The solution files and function catalog are locked while final submissions are open or hand-ins exist. You can still edit function bodies.");
     const row = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
     const previous = contents(row);
     if (expectedRevision && expectedRevision !== revision(previous)) throw new AppError(409, "HOMEWORK_SOLUTION_CONFLICT", "The teacher solution changed in another tab. Refresh the solution before trying again.");
-    const next = update(previous);
+    const next = await update(previous);
+    if (next === previous) return projectSolution(previous, row?.updatedAt ?? null, locked);
     if (next.files.reduce((sum, file) => sum + Buffer.byteLength(file.text), 0) > 2_000_000) throw new AppError(413, "HOMEWORK_SOLUTION_LIMIT", "Solution source files exceed the 2 MB analysis limit.");
     signal?.throwIfAborted();
     const saved = await tx.pluginCodingHomeworkTeacherSolution.upsert({ where: { ownerKind_ownerId: owner },
       create: { ...owner, files: json(next.files), functions: json(next.functions) }, update: { files: json(next.files), functions: json(next.functions) } });
-    const requirements = owner.ownerKind === "course_activity"
-      ? await tx.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId: owner.ownerId } })
-      : await tx.pluginBankCodingHomeworkSubmissionRequirementSet.findUnique({ where: { bankActivityId: owner.ownerId } });
-    if (requirements) {
-      const reconciled = reconcileTeacherSolutionRequirements(normalizeCodingHomeworkSubmissionRequirements(requirements.requirements), previous, next);
-      if (owner.ownerKind === "course_activity") await tx.pluginCodingHomeworkSubmissionRequirementSet.update({ where: { id: requirements.id }, data: { requirements: json(reconciled) } });
-      else await tx.pluginBankCodingHomeworkSubmissionRequirementSet.update({ where: { id: requirements.id }, data: { requirements: json(reconciled) } });
+    if (!bodyEdit) {
+      const requirements = owner.ownerKind === "course_activity"
+        ? await tx.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId: owner.ownerId } })
+        : await tx.pluginBankCodingHomeworkSubmissionRequirementSet.findUnique({ where: { bankActivityId: owner.ownerId } });
+      if (requirements) {
+        const reconciled = reconcileTeacherSolutionRequirements(normalizeCodingHomeworkSubmissionRequirements(requirements.requirements), previous, next);
+        if (owner.ownerKind === "course_activity") await tx.pluginCodingHomeworkSubmissionRequirementSet.update({ where: { id: requirements.id }, data: { requirements: json(reconciled) } });
+        else await tx.pluginBankCodingHomeworkSubmissionRequirementSet.update({ where: { id: requirements.id }, data: { requirements: json(reconciled) } });
+      }
     }
     signal?.throwIfAborted();
-    return projectSolution(next, saved.updatedAt, false);
+    return projectSolution(next, saved.updatedAt, locked);
   }, { timeout: 30_000 });
+}
+
+function editableFunction(value: SolutionContents, key: string) {
+  const matches = value.functions.filter(fn => fn.key === key);
+  const [fn] = matches;
+  if (!fn) throw new AppError(404, "HOMEWORK_SOLUTION_FUNCTION_NOT_FOUND", "The solution function was not found. Refresh the list.");
+  const file = value.files.find(file => file.path === fn.sourcePath);
+  if (matches.length !== 1 || !file) throw new AppError(409, "HOMEWORK_SOLUTION_FUNCTION_UNAVAILABLE", "Only a function with a single identifiable definition can be edited.");
+  return { fn, file };
+}
+
+export async function getHomeworkTeacherFunction(owner: HomeworkOwner, key: string) {
+  const row = await prisma.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
+  const value = contents(row), { fn, file } = editableFunction(value, key);
+  const { language, declaration, body } = await inspectSolutionFunction(file, fn.functionName);
+  return { key, name: fn.functionName, filePath: file.path, language, declaration, body, revision: revision(value) };
+}
+
+export async function editHomeworkTeacherFunction(owner: HomeworkOwner, input: unknown, signal?: AbortSignal) {
+  const data = solutionFunctionEditSchema.parse(input);
+  return mutateSolution(owner, data.expectedRevision, async previous => {
+    const { fn, file } = editableFunction(previous, data.key);
+    const { text, before, after } = await replaceSolutionFunctionBody(file, fn.functionName, data.body);
+    if (text === file.text) return previous;
+    const updated = sourceFile(file.path, Buffer.from(text));
+    const functions = previous.functions.map(stored => {
+      if (stored.sourcePath !== file.path) return stored;
+      const index = before.findIndex(original => original.functionName === stored.functionName &&
+        (stored.startOffset === undefined || original.startOffset === stored.startOffset));
+      if (index === -1) throw new AppError(409, "HOMEWORK_SOLUTION_FUNCTION_UNAVAILABLE", "The saved function catalog does not match the source file.");
+      return { ...after[index], key: stored.key };
+    });
+    return { files: previous.files.map(original => original === file ? updated : original), functions };
+  }, signal, true);
 }
 export async function saveHomeworkTeacherSolution(owner: HomeworkOwner, input: unknown, signal?: AbortSignal) {
   const data = solutionUploadSchema.parse(input);
