@@ -294,10 +294,11 @@ async function validateTestTargets(tx: Prisma.TransactionClient, owner: OwnerCon
   const active = (policy.functionTests ?? []).filter(suite => !isProvided(requirements, suite.filePath, suite.name));
   // A checked failure can be saved for teacher review. Grading independently validates and executes the reference.
   for (const suite of active) assertValidTestMatchers(suite.cases.filter(test => test.referenceCheck?.passed !== false && test.conformance?.status !== "needs_review"));
-  if (!policy.testWeightPercent || !active.length) return;
+  const runnable = active.filter(suite => policy.testWeightPercent > 0 || suite.weight === 0);
+  if (!runnable.length) return;
   const solution = await tx.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: owner } });
   const functions = Array.isArray(solution?.functions) ? solution.functions.map(normalizeObject) : [];
-  for (const suite of active) {
+  for (const suite of runnable) {
     const required = requirements.requiredFunctions.some(fn => fn.required !== false && fn.name === suite.name && (!fn.filePath || fn.filePath === suite.filePath));
     const matches = functions.filter(fn => fn.sourcePath === suite.filePath && fn.functionName === suite.name && fn.languageKey === assignment.languageKey);
     if (!required || matches.length !== 1) throw new AppError(400, "HOMEWORK_TEST_TARGET", `Select ${suite.filePath}: ${suite.name} as a required reference function or remove its tests.`);

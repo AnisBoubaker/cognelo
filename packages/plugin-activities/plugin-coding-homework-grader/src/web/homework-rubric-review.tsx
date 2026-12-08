@@ -7,7 +7,24 @@ import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-vie
 import { homeworkRubricCopy } from "./rubric-copy";
 import { QuestionCodeContext } from "./question-code-context";
 import type { StudentQuestionContext } from "../question-context";
+import type { HomeworkFunctionResult, HomeworkTestResult } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
+
+const testReportLabels = {
+  en: { unscored: "Unscored", unscoredRun: "Latest unscored test run", referenceFailed: "Teacher solution failed" },
+  fr: { unscored: "Non noté", unscoredRun: "Dernière exécution des tests non notés", referenceFailed: "Échec de la solution enseignante" },
+  zh: { unscored: "不计分", unscoredRun: "最近一次不计分测试", referenceFailed: "教师解答未通过" },
+  ar: { unscored: "بلا درجة", unscoredRun: "آخر تشغيل للاختبارات غير المحتسبة", referenceFailed: "أخفق حل المدرّس" }
+};
+
+function TestCaseResults({ tests, title, locale }: { tests?: HomeworkTestResult[]; title: string; locale: CodingHomeworkLocale }) {
+  const copy = homeworkRubricCopy(locale), labels = testReportLabels[locale];
+  if (!tests?.length) return null;
+  return <details><summary>{title}</summary><ul>{tests.map((test, i) =>
+    <li key={i}><span aria-hidden="true">{test.passed ? "✓" : "✗"}</span> <code>{test.name}</code> · {test.title} · {test.passed ? copy.passed : copy.failed}
+      {test.weight === 0 && <> · {labels.unscored}</>}
+      {test.referencePassed === false && <> · {labels.referenceFailed}</>}</li>)}</ul></details>;
+}
 
 export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile }: {
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
@@ -22,6 +39,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const excluded = [...provided.providedFiles ?? [], ...provided.providedFunctions?.map(fn => fn.filePath + " · " + fn.name) ?? []];
   const providedLabel = { en: "Provided code excluded from grading", fr: "Code fourni exclu de la notation", zh: "不参与评分的已提供代码", ar: "كود مقدّم مستبعد من التقييم" }[locale];
   const change = (next: HomeworkRubricFeedback) => onFeedbackChange(calculateHomeworkFeedback(next));
+  const lastUnscored = objectRecord(submission.unscoredTestRun).privateTestCases;
   return <div className="stack">
     {submission.teamSubmission === true && <p className="inline-panel muted">{copy.team}</p>}
     <div className="tabs" role="tablist" aria-label={copy.grading}>
@@ -43,8 +61,8 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       </section>;
     })}</div>}
     <HomeworkRubricBreakdown feedback={feedback} locale={locale} />
-    {Boolean(feedback.privateTestCases?.length) && <details><summary>{copy.tests}</summary><ul>{feedback.privateTestCases?.map((test, i) =>
-      <li key={i}><span aria-hidden="true">{test.passed ? "✓" : "✗"}</span> <code>{test.name}</code> · {test.title} · {test.passed ? copy.passed : copy.failed}</li>)}</ul></details>}
+    <TestCaseResults tests={feedback.privateTestCases} title={copy.tests} locale={locale} />
+    {Array.isArray(lastUnscored) && <TestCaseResults tests={lastUnscored} title={testReportLabels[locale].unscoredRun} locale={locale} />}
     <label className="field"><span>{copy.summary}</span><textarea rows={4} maxLength={3000} value={feedback.summary} readOnly={readOnly} onChange={event => change({ ...feedback, summary: event.target.value })} /></label>
     {(["strengths", "improvements"] as const).map(field => <label className="field" key={field}><span>{copy[field]}</span><textarea rows={4} maxLength={10000} value={feedback[field].join("\n\n")} readOnly={readOnly} onChange={event => change({ ...feedback, [field]: [event.target.value] })} /></label>)}
   </div>;
@@ -65,10 +83,18 @@ export function HomeworkRubricFields({ rubric, title, locale, readOnly, onChange
     </section>)}
   </section>;
 }
+function FunctionTestCounts({ results, locale }: { results?: HomeworkFunctionResult[]; locale: string }) {
+  const { unscored } = testReportLabels[locale as keyof typeof testReportLabels] ?? testReportLabels.en;
+  return results?.map(fn => <p key={fn.filePath + ":" + fn.name}><code>{fn.name}</code> · {fn.passed}/{fn.total}{fn.weight === 0 && <> · {unscored}</>}</p>);
+}
+
 export function HomeworkRubricBreakdown({ feedback, locale, maxScore = 100 }: { feedback: HomeworkRubricFeedback; locale: string; maxScore?: number }) {
   const copy = homeworkRubricCopy(locale), format = (value: number | null, weight = 100) => value === null ? copy.pending : Number((value * weight / 100 * maxScore / 100).toFixed(2));
   return <div className="inline-panel grading-breakdown-grid">
-    {feedback.testWeightPercent > 0 && <div><p>{copy.tests}: {format(feedback.testScore ?? null, feedback.testWeightPercent)} / {feedback.testWeightPercent * maxScore / 100}</p>{feedback.testResults?.map(fn => <p key={fn.filePath + ":" + fn.name}><code>{fn.name}</code> · {fn.passed}/{fn.total}</p>)}</div>}
+    {(feedback.testWeightPercent > 0 || Boolean(feedback.testResults?.length)) && <div>
+      <p>{copy.tests}{feedback.testWeightPercent > 0 && <>: {format(feedback.testScore ?? null, feedback.testWeightPercent)} / {feedback.testWeightPercent * maxScore / 100}</>}</p>
+      <FunctionTestCounts results={feedback.testResults} locale={locale} />
+    </div>}
     {feedback.codeWeightPercent > 0 && <p>{copy.codeScore}: {format(feedback.codeScore, feedback.codeWeightPercent)} / {feedback.codeWeightPercent * maxScore / 100}</p>}
     {feedback.questionsWeightPercent > 0 && <p>{copy.questionScore}: {format(feedback.questionsScore, feedback.questionsWeightPercent)} / {feedback.questionsWeightPercent * maxScore / 100}</p>}
     <p>{copy.calculated}: {format(feedback.combinedScore)} / {maxScore}</p>
@@ -79,11 +105,15 @@ export function HomeworkStudentRubricReport({ feedback: value, report, locale = 
   feedback: { kind: string; feedbackText?: string | null; details?: Record<string, unknown> } | null;
   report?: Record<string, unknown>; locale?: string; maxScore?: number;
 }) {
-  if (value?.kind !== "homework_rubric" || !isHomeworkFeedback({ ...value.details, kind: value.kind })) return value?.feedbackText ? <p>{value.feedbackText}</p> : null;
+  const lastUnscored = Array.isArray(report?.unscoredTestResults) && report.unscoredTestResults.length > 0
+    ? <section className="inline-panel"><strong>{testReportLabels[locale as keyof typeof testReportLabels]?.unscoredRun ?? testReportLabels.en.unscoredRun}</strong>
+      <FunctionTestCounts results={report.unscoredTestResults} locale={locale} /></section> : null;
+  if (value?.kind !== "homework_rubric" || !isHomeworkFeedback({ ...value.details, kind: value.kind })) return <>{value?.feedbackText && <p>{value.feedbackText}</p>}{lastUnscored}</>;
   const feedback = { ...value.details, kind: value.kind } as HomeworkRubricFeedback, copy = homeworkRubricCopy(locale);
   const questions = Array.isArray(report?.questions) ? report.questions.map(objectRecord) : [];
   return <div className="stack">
     <HomeworkRubricBreakdown feedback={feedback} locale={locale} maxScore={maxScore} />
+    {lastUnscored}
     {value.feedbackText && <p style={{ whiteSpace: "pre-wrap" }}>{value.feedbackText}</p>}
     {feedback.summary && <p style={{ whiteSpace: "pre-wrap" }}>{feedback.summary}</p>}
     {(["strengths", "improvements"] as const).map(field => feedback[field]?.some(text => text.trim()) ? <section key={field}><strong>{copy[field]}</strong>{feedback[field].filter(text => text.trim()).map((text, index) => <p key={index} style={{ whiteSpace: "pre-wrap" }}>{text}</p>)}</section> : null)}

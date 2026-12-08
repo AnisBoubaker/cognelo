@@ -198,7 +198,7 @@ for (const language of ["c", "python"] as const) {
       await discard.getByRole("button", { name: "Discard changes" }).click();
       await expect(editor).toHaveCount(0);
       await inspectTarget(2, 1);
-      await page.getByLabel("Function weight").fill("3");
+      await page.getByRole("spinbutton", { name: "Function weight", exact: true }).fill("3");
       await inspectTarget(2, 3);
       const row = (title: string) => page.locator(".hw-test-list li").filter({ has: page.getByRole("button", { name: new RegExp("^" + title) }) });
       const titles = page.locator(".hw-test-list .hw-test-edit strong");
@@ -312,6 +312,42 @@ for (const language of ["c", "python"] as const) {
       expect(released).not.toContain("Depends on reference helper");
       expect(released).not.toContain("privateTestCases");
       expect(released).not.toContain("expectedOutput");
+      await page.getByRole("tab", { name: "Tests", exact: true }).click();
+      await picker.click();
+      await chooser.getByRole("option", { name: "dep, Tests 1, Weight 1", exact: true }).click();
+      await page.getByRole("spinbutton", { name: "Function weight", exact: true }).fill("0");
+      await picker.click();
+      await expect(chooser.getByRole("option", { name: "dep, Tests 1, Weight 0", exact: true })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      async function waitForWeight(name: string, weight: number) {
+        await expect.poll(async () => (await (await api.get(apiBase + "/authoring")).json()).assignment.settings.grading.functionTests
+          .find((item: { name: string }) => item.name === name)?.weight).toBe(weight);
+      }
+      await waitForWeight("dep", 0);
+      await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Grade with an unscored function" } }));
+      const scoredGrade = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
+      expect(scoredGrade.rawScore).toBe(100);
+      const unscoredReview = await responseJson<{ review: { feedback: { privateTestCases: unknown[] } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`));
+      expect(unscoredReview.review.feedback.privateTestCases).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: "dep", title: "Dependency", weight: 0, passed: false, referencePassed: true })
+      ]));
+      await picker.click();
+      await option(2, 3).click();
+      await page.getByRole("spinbutton", { name: "Function weight", exact: true }).fill("0");
+      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await waitForWeight("target", 0);
+      const reportOnly = await responseJson<{ deferred: string }>(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Report all unscored tests" } }));
+      expect(reportOnly.deferred).toContain("Unscored function test results");
+      const report = await responseJson<{ review: { submission: { unscoredTestRun: { testResults: unknown[] } } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`));
+      expect(report.review.submission.unscoredTestRun.testResults).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: "dep", weight: 0, passed: 0, total: 1 }),
+        expect.objectContaining({ name: "target", weight: 0, passed: 1, total: 1 })
+      ]));
+      expect(await prisma.grade.findUnique({ where: { id: scoredGrade.id } })).toEqual(scoredGrade);
+      const releasedUnscored = JSON.stringify(await responseJson(await student.get(`${course}/groups/${data.groupId}/grades`)));
+      expect(releasedUnscored).toContain("unscoredTestResults");
+      expect(releasedUnscored).not.toContain("privateTestCases");
       // The original hand-in contains a working private helper that is absent from the hybrid.
       // A scoped, persisted review must protect the existing grade from an automatic zero.
       const saved = await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> }; requirements: { requirements: unknown } }>(await api.get(apiBase + "/authoring"));
@@ -323,7 +359,7 @@ for (const language of ["c", "python"] as const) {
       const deferred = await responseJson<{ deferred: string }>(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Verify isolation" } }));
       expect(deferred.deferred).toContain("isolating lab_afficher_grille");
       expect(await prisma.activityGradingReview.count({ where: { attemptId, reasonCode: "coding-homework-grader.isolation" } })).toBe(1);
-      expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(75);
+      expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(100);
     } finally { await model.close(); await student.dispose(); }
   });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { evaluateFunctionTests, functionTestArchive } from "./function-test-runner";
+import { functionSuiteSchema } from "./function-tests";
 import { calculateHomeworkFeedback, defaultHomeworkGrading, homeworkFeedbackDraft } from "./rubric";
 
 const testCase = { title: "Example", code: "print(f(2))", stdin: "", expectedOutput: "3" };
@@ -25,6 +26,24 @@ describe("isolated homework function tests", () => {
   it("aborts a grade for a failing reference case or runner outage", async () => {
     await expect(evaluateFunctionTests(teacher, [], [suite], async () => false)).rejects.toMatchObject({ code: "HOMEWORK_TEST_SETUP" });
     await expect(evaluateFunctionTests(teacher, teacher, [suite], vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("runner unavailable")))).rejects.toThrow("runner unavailable");
+  });
+  it("defaults a function to weight one and accepts an explicit zero", () => {
+    const { weight: _weight, ...fields } = suite;
+    expect(functionSuiteSchema.parse(fields).weight).toBe(1);
+    expect(functionSuiteSchema.parse({ ...fields, weight: 0 }).weight).toBe(0);
+    expect(functionSuiteSchema.safeParse({ ...fields, weight: -1 }).success).toBe(false);
+  });
+  it("runs and reports zero-weight tests even when their reference fails", async () => {
+    const unscored = { ...suite, name: "helper", weight: 0 };
+    const execute = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+    const result = await evaluateFunctionTests(teacher, teacher, [unscored, suite], execute);
+    expect(execute).toHaveBeenCalledTimes(4);
+    expect(result).toMatchObject({ testScore: 100,
+      testResults: [{ name: "helper", weight: 0, passed: 0, total: 1 }, { name: "f", weight: 1, passed: 1, total: 1 }],
+      privateTestCases: [{ name: "helper", weight: 0, passed: false, referencePassed: false }, { name: "f", weight: 1, passed: true, referencePassed: true }]
+    });
+    const report = await evaluateFunctionTests(teacher, teacher, [unscored], async () => true);
+    expect(report).toMatchObject({ testScore: null, testResults: [{ name: "helper", weight: 0, passed: 1, total: 1 }] });
   });
   it("packages project files separately from infrastructure and refuses traversal", () => {
     const js = functionTestArchive("python", "/bin/python3", teacher, suite, testCase);

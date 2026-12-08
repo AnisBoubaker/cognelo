@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { HomeworkFunctionPicker } from "./homework-function-picker";
 import { HomeworkTestDialog } from "./homework-test-dialog";
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionIcon, AuthoringSection, CodeEditor, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
+import { ActionIcon, AuthoringSection, CodeEditor, HelpLabel, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
 import { isProvided, type ProvidedTargets } from "../provided-targets";
 import { usesGenerationReview, authoredFunctionCaseSchema, functionSuiteSchema, homeworkGenerationOptions, homeworkTestGenerationTimeoutMs, type HomeworkTestGenerationProgress, maxHomeworkCases, maxHomeworkCasesPerFunction, maxHomeworkSuites, maxHomeworkTestDirectivesLength, type HomeworkGenerationOptions, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkConformance, type HomeworkReferenceCheck } from "../function-tests";
 import type { TeacherSolutionSelection } from "../teacher-solution-selection";
@@ -15,6 +15,7 @@ const labels = {
     targetLabel: "Required function",
     empty: "Select required functions from the teacher solution to add tests.",
     weight: "Function weight",
+    weightHint: "Weight 0 runs and reports the tests without affecting the grade.",
     optionWeight: "Weight",
     noWeight: "No weight",
     functionName: "Function",
@@ -38,6 +39,7 @@ const labels = {
     targetLabel: "Fonction obligatoire",
     empty: "Sélectionnez des fonctions obligatoires dans la solution enseignante pour ajouter des tests.",
     weight: "Poids de la fonction",
+    weightHint: "Avec un poids de 0, les tests sont exécutés et leurs résultats sont affichés sans effet sur la note.",
     optionWeight: "Poids",
     noWeight: "Sans poids",
     functionName: "Fonction",
@@ -61,6 +63,7 @@ const labels = {
     targetLabel: "必需函数",
     empty: "请先在教师解答中选择必需函数。",
     weight: "函数权重",
+    weightHint: "权重为 0 时仍运行测试并显示结果，但不计入成绩。",
     optionWeight: "权重",
     noWeight: "无权重",
     functionName: "函数",
@@ -84,6 +87,7 @@ const labels = {
     targetLabel: "الدالة المطلوبة",
     empty: "اختر الدوال المطلوبة من حل المدرّس لإضافة الاختبارات.",
     weight: "وزن الدالة",
+    weightHint: "عندما يكون الوزن 0، تُشغّل الاختبارات وتُعرض نتائجها دون التأثير على الدرجة.",
     optionWeight: "الوزن",
     noWeight: "بلا وزن",
     functionName: "الدالة",
@@ -310,7 +314,13 @@ export function HomeworkFunctionTests({ locale, suites, onChange, required, excl
         <HomeworkFunctionPicker choices={choices} current={target} onSelect={setSelected}
           copy={{ label: targetLabel, search: t.search, empty: t.noMatches, name: labels[locale].functionName,
             tests: labels[locale].testCount, weight: labels[locale].optionWeight, noWeight: labels[locale].noWeight }} />
-        {suite && suite.cases.length > 0 && <label className="field hw-test-weight"><span>{weight}</span><input type="number" min={1} max={100} disabled={disabled} value={suite.weight} onChange={e => write({ ...suite, weight: Number(e.target.value) })} /></label>}
+        {suite && suite.cases.length > 0 && <div className="field hw-test-weight">
+          <HelpLabel help={labels[locale].weightHint}><label htmlFor={id + "-weight"}>{weight}</label></HelpLabel>
+          <input id={id + "-weight"} type="number" min={0} max={100} step={1} required disabled={disabled}
+            value={suite.weight} onChange={event => {
+              if (event.currentTarget.validity.valid) write({ ...suite, weight: event.currentTarget.valueAsNumber });
+            }} />
+        </div>}
       </div>
       {target && suite && <>
         <div className="row wrap hw-test-actions">

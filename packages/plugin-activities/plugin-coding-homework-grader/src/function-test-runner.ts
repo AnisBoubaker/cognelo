@@ -1,4 +1,4 @@
-import { isolationTools } from "./function-isolation";
+import { HomeworkIsolationReview, isolationTools } from "./function-isolation";
 import type { CodingHomeworkParsedFunction } from "./algorithm";
 import { matchesHomeworkOutput } from "./output-matcher";
 import { AppError, readExecutionServiceJson, resolveExecutionRunner, runJudge0Job } from "@cognelo/core";
@@ -6,7 +6,7 @@ import { zipSync, strToU8 } from "fflate";
 import { dirname } from "node:path/posix";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { homeworkSourceLanguage } from "./source-language";
-import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult } from "./function-tests";
+import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkTestResult } from "./function-tests";
 
 export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
@@ -24,7 +24,7 @@ async function parseFiles(files: HomeworkTestFile[]) {
 export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student: HomeworkTestFile[], suites: HomeworkFunctionSuite[], execute: Execute, prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>) {
   const reference = await parseFiles(teacher), submitted = await parseFiles(student);
   const results: HomeworkFunctionResult[] = [];
-  const privateTestCases: Array<{ filePath: string; name: string; title: string; passed: boolean }> = [];
+  const privateTestCases: HomeworkTestResult[] = [];
   for (const suite of suites) {
     const matches = (fn: (typeof reference)[number]) => fn.sourcePath === suite.filePath && fn.functionName === suite.name;
     const target = reference.filter(matches), candidate = submitted.filter(matches);
@@ -33,22 +33,30 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       throw setupError(`Select a unique reference definition for ${suite.filePath}: ${suite.name}.`);
     }
     const start = original.startOffset, end = original.endOffset;
-    const replacement = candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature) ? (prepare ? await prepare(student, candidate[0], teacher) : candidate[0].functionCode) : null;
+    let replacement: string | null = null;
+    if (candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature)) {
+      replacement = candidate[0].functionCode;
+      try {
+        if (prepare) replacement = await prepare(student, candidate[0], teacher);
+      } catch (error) {
+        if (suite.weight > 0 || !(error instanceof HomeworkIsolationReview)) throw error;
+      }
+    }
     const hybrid = replacement === null ? null : teacher.map(file => file.path === suite.filePath
       ? { ...file, text: file.text.slice(0, start) + replacement + file.text.slice(end) } : file);
     let passed = 0;
     for (const test of suite.cases) {
-      if (!await execute(language, teacher, suite, test)) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
+      const referencePassed = await execute(language, teacher, suite, test);
+      if (!referencePassed && suite.weight > 0) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
       const ok = hybrid !== null && await execute(language, hybrid, suite, test);
-      privateTestCases.push({ filePath: suite.filePath, name: suite.name, title: test.title, passed: ok });
+      privateTestCases.push({ filePath: suite.filePath, name: suite.name, title: test.title, passed: ok, weight: suite.weight, referencePassed });
       if (ok) passed++;
     }
     results.push({ filePath: suite.filePath, name: suite.name, weight: suite.weight, passed, total: suite.cases.length });
   }
   const weight = results.reduce((sum, fn) => sum + fn.weight, 0);
-  if (!weight) throw setupError("Add at least one function test.");
-  const score = results.reduce((sum, fn) => sum + fn.weight * fn.passed / fn.total, 0) * 100 / weight;
-  return { testScore: Math.round(score * 10000) / 10000, testResults: results, privateTestCases };
+  const score = weight ? results.reduce((sum, fn) => sum + fn.weight * fn.passed / fn.total, 0) * 100 / weight : null;
+  return { testScore: score === null ? null : Math.round(score * 10000) / 10000, testResults: results, privateTestCases };
 }
 
 /** Uploaded paths stay below project/. Only this service creates Judge0 entry scripts. */

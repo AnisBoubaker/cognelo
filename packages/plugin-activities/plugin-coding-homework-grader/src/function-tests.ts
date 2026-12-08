@@ -46,7 +46,7 @@ export const authoredFunctionCaseSchema = functionCaseSchema.safeExtend({ origin
 export const functionSuiteSchema = z.object({
   filePath: z.string().min(1).max(500),
   name: z.string().regex(/^[\p{L}_][\p{L}\p{N}_]*$/u).max(160),
-  weight: z.number().int().min(1).max(100),
+  weight: z.number().int().min(0).max(100).default(1),
   cases: z.array(authoredFunctionCaseSchema).min(1).max(maxHomeworkCasesPerFunction)
 }).strict();
 export type HomeworkFunctionSuite = z.infer<typeof functionSuiteSchema>;
@@ -56,6 +56,9 @@ export function usesGenerationReview(test: HomeworkFunctionCase) {
   return test.origin === "ai" || (test.origin === undefined && test.conformance !== undefined);
 }
 export type HomeworkFunctionResult = { filePath: string; name: string; weight: number; passed: number; total: number };
+export type HomeworkTestResult = {
+  filePath: string; name: string; title: string; passed: boolean; weight?: number; referencePassed?: boolean;
+};
 
 
 export type HomeworkTestGenerationProgress =

@@ -1,5 +1,5 @@
 import { selectedComponents } from "./grading-components";
-import { functionSuiteSchema, maxHomeworkCases, maxHomeworkSuites, type HomeworkFunctionResult } from "./function-tests";
+import { functionSuiteSchema, maxHomeworkCases, maxHomeworkSuites, type HomeworkFunctionResult, type HomeworkTestResult } from "./function-tests";
 import { z } from "zod";
 
 export const HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH = 50_000;
@@ -53,7 +53,7 @@ export type HomeworkRubricFeedback = {
   reviewEnabled: boolean;
   privateCodePolicyHash?: string;
   codeWeightPercent: number; questionsWeightPercent: number; testWeightPercent: number;
-  privateTestCases?: Array<{ filePath: string; name: string; title: string; passed: boolean }>;
+  privateTestCases?: HomeworkTestResult[];
   testScore?: number | null; testResults?: HomeworkFunctionResult[];
   code: HomeworkRubricScore; questions: Array<HomeworkRubricScore & { id: string }>;
   privateSharedCodeRevision: string | null;

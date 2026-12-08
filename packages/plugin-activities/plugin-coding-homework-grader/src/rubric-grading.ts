@@ -17,7 +17,7 @@ import { getCodingHomeworkActivityAttachment } from "./authoring";
 import { readFrozenHomeworkFile } from "./hand-in";
 import { studentQuestionContext as retainedQuestionContext, studentQuestionContextInclude } from "./question-context";
 import { record, json } from "./file-preparation";
-import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, homeworkRubricReady, homeworkFeedbackDraft, homeworkGradingPolicy, homeworkPartialScore, isHomeworkFeedback, reviseHomeworkFeedback, type HomeworkRubricFeedback, type HomeworkRubricScore } from "./rubric";
+import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, homeworkRubricReady, homeworkFeedbackDraft, homeworkGradingPolicy, homeworkPartialScore, isHomeworkFeedback, reviseHomeworkFeedback, type HomeworkGradingPolicy, type HomeworkRubricFeedback, type HomeworkRubricScore } from "./rubric";
 import { homeworkQuestionWarning, homeworkQuestionWarningMessages } from "./question-warning";
 import { homeworkQuestionsEnabled } from "./question-policy";
 import { homeworkRubricCopy } from "./web/rubric-copy";
@@ -96,7 +96,8 @@ export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeac
   return { kind: "coding-homework-grader", provided: await savedProvidedTargets(context.activityId), courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
     files: submission.files.map(file => ({ path: file.path, sizeBytes: Number(file.sizeBytes) })),
     questions: submission.questions.map(question => ({ id: question.id, questionText: question.questionText, studentAnswer: question.studentAnswer ?? "", context: retainedQuestionContext(question) })),
-    submittedAt: submission.createdAt.toISOString(), submissionTiming: record(submission.metadata).submissionTiming ?? null };
+    submittedAt: submission.createdAt.toISOString(), submissionTiming: record(submission.metadata).submissionTiming ?? null,
+    unscoredTestRun: record(submission.metadata).unscoredTestRun ?? null };
 }
 
 export function homeworkRubricGradingResult(feedback: HomeworkRubricFeedback): PluginGradingResult | undefined {
@@ -206,8 +207,15 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
     const files = questionContext?.filePath ? numberedSources.filter(file => file.path === questionContext.filePath) : numberedSources;
     feedback.questions[index] = { ...await assess("questions", feedback.questions[index], { question: question.questionText, answer: question.studentAnswer ?? "", context: questionContext, files }, !question.studentAnswer?.trim()), id: question.id };
   }
-  if (!questionsOnly && policy.testWeightPercent > 0) {
-    try { Object.assign(feedback, await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files)); }
+  const testSuites = questionsOnly ? [] : suitesToRun(policy);
+  if (testSuites.length) {
+    try {
+      const result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, testSuites, submission.files);
+      if (policy.testWeightPercent > 0 && result.testScore === null) {
+        throw new AppError(409, "HOMEWORK_TESTS_INCOMPLETE", "Assign a positive weight to an eligible function to award test points. Use Rerun automatic grading for unscored results.");
+      }
+      Object.assign(feedback, result);
+    }
     catch (error) {
       if (error instanceof HomeworkIsolationReview) await requestActivityGradingReview(context.user, { attemptId: context.coreAttemptId, review: isolationReview(error, submission.id) });
       throw error;
@@ -257,23 +265,32 @@ function isolationReview(error: HomeworkIsolationReview, submissionId: string) {
   return { reasonCode: "coding-homework-grader.isolation", evidenceRef: hashAiFeedbackValue([submissionId, error.functionName, error.message]), message: error.message };
 }
 
+function suitesToRun(policy: HomeworkGradingPolicy) {
+  const suites = policy.functionTests ?? [];
+  if (policy.testWeightPercent > 0) return suites;
+  return policy.testsEnabled === false ? [] : suites.filter(suite => suite.weight === 0);
+}
+
 /** Run the deterministic component through the ordinary staff regrade action. */
 export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherReviewContext) {
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
   const policy = homeworkGradingPolicy(assignment?.settings);
-  if (!assignment || !policy.enabled || !policy.testWeightPercent) {
+  const suites = suitesToRun(policy);
+  if (!assignment || !policy.enabled || (!policy.testWeightPercent && !suites.length)) {
     return { deferred: true as const, reason: "Assign points to function tests in Grading to run automatic grading for this homework." };
   }
   const { attempt, submission } = await homeworkReviewSubmission(context);
   const grade = await coreDb.grade.findUnique({
     where: { gradebookItemId_participantId: { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId } }
   });
-  if (grade?.isActive && ["override", "manual"].includes(grade.source)) throw new AppError(409, "HOMEWORK_FINAL_OVERRIDE", "The final grade was set by a teacher. Review it before rerunning automatic grading.");
+  const overridden = grade?.isActive && ["override", "manual"].includes(grade.source);
+  if (overridden && suites.some(suite => suite.weight > 0)) {
+    throw new AppError(409, "HOMEWORK_FINAL_OVERRIDE", "The final grade was set by a teacher. Review it before rerunning automatic grading.");
+  }
   const prior = grade?.isActive && grade.selectedAttemptId === attempt.id ? record(grade.normalizedResult).studentFeedback : undefined;
   const previous = isHomeworkFeedback(prior) ? prior : record(attempt.metadata).teacherFeedback;
-  const draft = await createHomeworkFeedbackDraft(context);
   let result: Awaited<ReturnType<typeof runSavedHomeworkTests>>;
-  try { result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, policy.functionTests ?? [], submission.files); }
+  try { result = await runSavedHomeworkTests(context.activityId, assignment.languageKey, suites, submission.files); }
   catch (error) {
     if (error instanceof HomeworkIsolationReview) return { deferred: true as const, reason: error.message, reviewRequired: isolationReview(error, submission.id) };
     throw error;
@@ -283,6 +300,18 @@ export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherRev
     throw new AppError(409, "HOMEWORK_GRADING_CONFLICT", "Grading changed during the test run. Refresh and retry.");
   }
   await homeworkReviewSubmission(context);
+  if (result.testScore === null) {
+    // Keep this report separate from the grade and its feedback snapshot.
+    const saved = await prisma.pluginCodingHomeworkSubmission.updateMany({
+      where: { id: submission.id, coreAttemptId: attempt.id, updatedAt: submission.updatedAt },
+      data: { metadata: json({ ...record(submission.metadata), unscoredTestRun: {
+        testResults: result.testResults, privateTestCases: result.privateTestCases
+      } }) }
+    });
+    if (saved.count !== 1) throw new AppError(409, "HOMEWORK_GRADING_CONFLICT", "The submission changed while tests were running. Refresh and retry.");
+    return { deferred: true as const, reason: "Unscored function test results are available in Review and grade." };
+  }
+  const draft = await createHomeworkFeedbackDraft(context);
   // Keep scores only for the same criteria; a newly completed or changed rubric starts pending.
   function compatible(current: HomeworkRubricScore, previous: HomeworkRubricScore) {
     return homeworkRubricReady(current.criteria) && current.criteria.length === previous.criteria.length

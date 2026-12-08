@@ -16,6 +16,11 @@ export const getHomeworkStudentGradeReport: PluginStudentGradeReportHandler = as
     groupId: input.groupId, userId: input.user.id, kind: "final", status: { not: "cancelled" } },
     include: { questions: { orderBy: { orderIndex: "asc" }, include: studentQuestionContextInclude } } });
   if (!submission || record(submission.metadata).deletion) return null;
+  const unscored = record(record(submission.metadata).unscoredTestRun).testResults;
   return { kind: "coding-homework-grader", questions: submission.questions.map(question => ({ id: question.id, questionText: question.questionText,
-    studentAnswer: question.studentAnswer ?? "", context: studentQuestionContext(question) })) };
+    studentAnswer: question.studentAnswer ?? "", context: studentQuestionContext(question) })),
+    unscoredTestResults: Array.isArray(unscored) ? unscored.map(item => {
+      const { filePath, name, passed, total } = record(item);
+      return { filePath, name, weight: 0, passed, total };
+    }) : [] };
 };

@@ -186,7 +186,7 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   let originalBuild: boolean | undefined;
   const result = await evaluateFunctionTests(reference.files, student, suites, async (lang, project, suite, test) => {
     const run = await execute(lang, project, suite, test);
-    if (!run.passed && project !== reference.files && run.diagnostic) {
+    if (suite.weight > 0 && !run.passed && project !== reference.files && run.diagnostic) {
       if (language === "c" && run.diagnostic.status === "Compilation Error") {
         originalBuild ??= await execute.originalCBuilds(student);
         if (originalBuild) throw new HomeworkIsolationReview(suite.name, "original-build", run.diagnostic.error.match(/['‘]([A-Za-z_]\w{0,100})['’] undeclared/)?.[1]);
