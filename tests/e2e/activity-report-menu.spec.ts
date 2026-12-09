@@ -44,7 +44,7 @@ test("all available activity reports share one actions menu and keep contextual 
     expect(box!.y).toBeGreaterThanOrEqual(7); expect(box!.y + box!.height).toBeLessThanOrEqual(601);
     if (type === "test") {
       await page.screenshot({ path: info.outputPath("report-menu-mobile.png") });
-      await page.setViewportSize({ width: 390, height: 280 });
+      await page.setViewportSize({ width: 390, height: 180 });
       await expect(menu).toBeHidden();
       await openActivityReportActions(page);
       await expect(menu.getByRole("menuitem", { name: "Edit activity", exact: true })).toBeFocused();
