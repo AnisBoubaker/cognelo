@@ -25,6 +25,12 @@ Standalone activities without a stored prompt snapshot use their current authore
 
 Exports are bounded to 500 selected enrollments and 1,000 attempts. Two per-process slots cover preparation through rendering; authorization precedes bounded 2 MiB request parsing. A SQL size preflight caps stored metadata/revisions/results at 32 MB before loading; incremental projected text and PDF attachments share 64 MB. HTML is capped at 64 MB before and during image substitution, including repeated cached images; substitution assembles fragments without repeated full-document replacement. Output files share 128 MB. Each export admits 100 unique images, 20 MB of total image bytes, and 30 seconds of image work. Remote images additionally have a 10 MB per-image ceiling and five-second deadline per hop including DNS, within the shared redirect budget; failed transfers still consume budget. Inline and authorized `/api/media-assets/` images share the same byte allowance. Larger selections fail with guidance to select fewer students; no answer is silently truncated.
 
+## Individual grading reports
+
+Programming Homework offers **Download grading report (PDF)** in each teacher result row and in **Review and grade**. A teacher can download the saved state before release, including an ungraded submission. The review dialog uses the submission being viewed. A student can download their own report from the Grades tab or the graded activity after release, subject to the same content-access policy as the released details.
+
+Page one shows the recorded grade, any override or late adjustment, and the points from each grading component. Subsequent pages show recorded test outcomes and per-function points, rubric criterion titles and comments, and the saved questions, answers and evaluations. Private runner output, model artifacts and grading directions stay out of the PDF. Reports use the existing offline PDF renderer and revalidate the authorized grade and submission before delivering the file.
+
 ## Runtime installation
 
 The API uses pinned Playwright Chromium for **trusted, escaped, script-disabled print HTML**. This runs in the API environment and is separate from the Web Design execution runner. Install the API's Chromium before using this feature on a new machine:

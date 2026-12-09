@@ -483,6 +483,7 @@ export const enMessages = {
       }
     },
     gradebookActions: { preparing: "Preparing download…", failed: "The download could not be completed.", loadFailed: "The activity’s download actions could not be loaded." },
+    gradingReport: { download: "Download grading report (PDF)", preparing: "Preparing grading report…", failed: "The grading report could not be downloaded." },
     login: {
       title: "Sign in",
       subtitle: "Use the seeded teacher account to create courses and activities.",

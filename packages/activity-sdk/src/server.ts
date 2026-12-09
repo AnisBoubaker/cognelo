@@ -1,6 +1,6 @@
 import type { GradebookActionService } from "./gradebook-actions";
 export * from "./gradebook-actions";
-import type { SubmissionExportHandler, StudentActivityExportHandler } from "./submission-export";
+import type { GradingReportExportHandler, SubmissionExportHandler, StudentActivityExportHandler } from "./submission-export";
 export * from "./submission-export";
 import type { ActivityStudentProgress, CurrentUser, AiGradingAction, EvaluationFlag } from "@cognelo/contracts";
 import type { GradingReviewRequest } from "@cognelo/contracts";
@@ -489,6 +489,7 @@ export type ServerActivityPlugin = {
   /** Read-only projection of a host-authorized submitted attempt. */
   gradebookActions?: GradebookActionService;
   submissionExport?: { activityTypeKeys: readonly string[]; getContent: SubmissionExportHandler };
+  gradingReportExport?: { activityTypeKeys: readonly string[]; getContent: GradingReportExportHandler };
   /** Explicit learner-safe projection; teacher export handlers are never a fallback. */
   studentExport?: { activityTypeKeys: readonly string[]; getContent: StudentActivityExportHandler };
   studentSolution?: {
@@ -1008,6 +1009,10 @@ export async function runActivityAttemptDeletedHooksForPlugins(
 
 export function getSubmissionExportHandler(activityTypeKey: string): SubmissionExportHandler | null {
   return currentServerPlugins().find((plugin) => plugin.submissionExport?.activityTypeKeys.includes(activityTypeKey))?.submissionExport?.getContent ?? null;
+}
+
+export function getGradingReportExportHandler(activityTypeKey: string): GradingReportExportHandler | null {
+  return currentServerPlugins().find(plugin => plugin.gradingReportExport?.activityTypeKeys.includes(activityTypeKey))?.gradingReportExport?.getContent ?? null;
 }
 
 export function getStudentActivityExportHandler(activityTypeKey: string): StudentActivityExportHandler | null {

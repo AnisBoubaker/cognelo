@@ -12,6 +12,7 @@ import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { ActivityLogs } from "@/components/activity-logs";
 import type { ActivityStudentAction, AiGradingAction } from "@cognelo/contracts";
 import { useGradebookPluginActions } from "@/lib/use-gradebook-plugin-actions";
+import { useGradingReportDownload } from "@/components/grading-report-download";
 import type { GradebookPluginAction } from "@/lib/api";
 import { useAiGradingRun } from "@/lib/use-ai-grading-run";
 import { AiGradingRunDialog } from "@/components/ai-grading-run-dialog";
@@ -261,6 +262,7 @@ export default function GradebookActivityResultsPage() {
   const activityTypeKey = rows[0]?.activityTypeKey ?? gradebook?.items[0]?.activityTypeKey ?? reportActivity?.activityType.key ?? "";
   const activityActions = getGradebookActivityActions(activityTypeKey);
   const pluginActions = useGradebookPluginActions(courseId, activityId, activityTypeKey, groupId, gradebook);
+  const gradingReport = useGradingReportDownload();
   const studentActions = useActivityStudentActions(courseId, activityId, groupId, refresh);
   const batchActions = useActivityBatchActions(courseId, activityId, groupId, refresh);
   const isSummativeActivity = (rows[0]?.assessmentMode ?? gradebook?.items[0]?.assessmentMode) === "summative";
@@ -944,6 +946,9 @@ export default function GradebookActivityResultsPage() {
         pluginActions={pluginActions.actions.filter(action => action.scope === "participant" && action.participantIds.includes(row.participantId))}
         pluginActionBusy={pluginActions.busy}
         onPluginAction={(action) => void pluginActions.download(action, row.participantId)}
+        onDownloadGradingReport={getActivityDefinition(row.activityTypeKey)?.grading?.supportsGradingReport ? () => void gradingReport.download({
+          courseId, activityId, groupId: row.groupId, participantId: row.participantId
+        }) : undefined}
         studentActions={studentActions.actions.filter(action => action.participantId === row.participantId && action.groupId === row.groupId)}
         studentActionBusy={studentActions.busy}
         onStudentAction={action => void studentActions.execute(action)}
@@ -1243,6 +1248,7 @@ export default function GradebookActivityResultsPage() {
         ) : null}
 
         {pluginActions.progress}
+        {gradingReport.progress}
         {studentActions.progress}
         {batchActions.progress}
         {answerExportTarget ? <AnswerExportDialog courseId={courseId} activityId={activityId} activityTitle={activityTitle} groupId={groupId} participantId={answerExportTarget.participantId} onClose={() => setAnswerExportTarget(null)} /> : null}
@@ -1434,6 +1440,7 @@ function GradebookStudentRow({
   pluginActions,
   pluginActionBusy,
   onPluginAction,
+  onDownloadGradingReport,
   studentActions,
   studentActionBusy,
   onStudentAction,
@@ -1459,6 +1466,7 @@ function GradebookStudentRow({
   pluginActions: GradebookPluginAction[];
   pluginActionBusy: boolean;
   onPluginAction: (action: GradebookPluginAction) => void;
+  onDownloadGradingReport?: () => void;
   studentActions: ActivityStudentAction[];
   studentActionBusy: boolean;
   onStudentAction: (action: ActivityStudentAction) => void;
@@ -1481,7 +1489,7 @@ function GradebookStudentRow({
   const canInspectWork = Boolean(getActivityDefinition(row.activityTypeKey)?.supportsWorkInspection) && (progress?.state === "in_progress" || progress?.state === "stage_submitted");
   const canDeleteSubmission = deletableSubmissions(row).length > 0;
   const canExport = canExportActivityAnswers(row.activityTypeKey) && row.attempts.some((attempt) => attempt.lifecycle === "submitted" || attempt.lifecycle === "graded");
-  const hasActions = Boolean(row.evaluationFlagReview) || canInspectWork || aiActions.length > 0 || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || canAssessWithAi || canRerunAutomaticGrading || activityActions.canReviewAndGrade;
+  const hasActions = Boolean(row.evaluationFlagReview || onDownloadGradingReport) || canInspectWork || aiActions.length > 0 || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || canAssessWithAi || canRerunAutomaticGrading || activityActions.canReviewAndGrade;
 
   function closeActionMenu() {
     setActionMenuAnchor(null);
@@ -1592,6 +1600,7 @@ function GradebookStudentRow({
               ) : null}
               {studentActions.map(action => <button className="content-context-menu-item" role="menuitem" type="button" key={action.id} disabled={studentActionBusy} onClick={() => { closeActionMenu(); onStudentAction(action); }}><AppIcon name={action.icon === "cancel" ? "close" : "refresh"} /><span>{action.labels[locale] ?? action.labels.en}</span></button>)}
               {pluginActions.map(action => <button className="content-context-menu-item" role="menuitem" type="button" key={action.id} disabled={pluginActionBusy} onClick={() => { closeActionMenu(); onPluginAction(action); }}><AppIcon name="download" /><span>{action.labels[locale] ?? action.labels.en}</span></button>)}
+              {onDownloadGradingReport && <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => { closeActionMenu(); onDownloadGradingReport(); }}><AppIcon name="download" /><span>{t("gradingReport.download")}</span></button>}
               {canExport ? <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => { closeActionMenu(); onExportAnswers(row); }}><AppIcon name="download" /><span>{t("answerExport.single")}</span></button> : null}
               {canDeleteSubmission ? (
                 <button className="content-context-menu-item is-danger" role="menuitem" type="button"

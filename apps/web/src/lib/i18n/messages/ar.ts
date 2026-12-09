@@ -471,6 +471,7 @@ export const arMessages = {
       }
     },
     gradebookActions: { preparing: "جارٍ تحضير التنزيل…", failed: "تعذر إكمال التنزيل.", loadFailed: "تعذر تحميل إجراءات تنزيل النشاط." },
+    gradingReport: { download: "تنزيل تقرير التقييم (PDF)", preparing: "جارٍ إعداد تقرير التقييم…", failed: "تعذر تنزيل تقرير التقييم." },
     login: {
       title: "تسجيل الدخول",
       subtitle: "استخدم حساب المعلم التجريبي لإنشاء المقررات والأنشطة.",

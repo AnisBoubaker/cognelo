@@ -21,6 +21,22 @@ export type SubmissionExportInput = {
 export type SubmissionExportContent = { replaceDescription?: boolean; promptPdfs?: Array<{ name: string; bytes: Uint8Array }>; files?: Array<{ name: string; bytes: Uint8Array }>; prompt?: AnswerExportBlock[]; answer: AnswerExportBlock[]; grading?: AnswerExportBlock[] };
 export type SubmissionExportHandler = (input: SubmissionExportInput) => Promise<SubmissionExportContent>;
 
+export type GradingReportBlock = AnswerExportBlock | { kind: "text"; title?: string; text: string };
+export type GradingReportContent = {
+  summary: AnswerExportBlock[];
+  sections: Array<{ title: string; blocks: GradingReportBlock[] }>;
+  calculatedScore?: number;
+  comment?: string;
+  submittedAt?: string;
+};
+export type GradingReportExportHandler = (input: {
+  user: CurrentUser; audience: "teacher" | "student"; courseId: string; groupId: string; activity: ServerActivityRecord;
+  participantId: string; studentUserId: string | null; coreAttemptId: string | null;
+  pluginAttemptRef: string | null; submissionId?: string;
+  feedback: Record<string, unknown>; maxScore: number; locale: "en" | "fr" | "zh" | "ar";
+  labels: AnswerExportLabels; signal?: AbortSignal;
+}) => Promise<GradingReportContent>;
+
 /** Core supplies the learner's authorized activity and, optionally, one exact saved submission.
  * A null attempt exports only the public prompt. Never initialize work or run assessment. */
 export type StudentActivityExportInput = {

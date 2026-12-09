@@ -17,6 +17,7 @@ export type ActivityIconName = "browser-code" | "checklist" | "clipboard-check" 
 export type ActivityGradingCapability = {
   supportsAttempts?: boolean;
   supportsAnswerExport?: boolean;
+  supportsGradingReport?: boolean;
   supportsAutoGrading?: boolean;
   supportsManualGrading?: boolean;
   supportsRegrading?: boolean;

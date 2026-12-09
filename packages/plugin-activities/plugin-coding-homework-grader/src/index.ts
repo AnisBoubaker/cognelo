@@ -38,6 +38,7 @@ export const codingHomeworkGraderPlugin: ActivityPlugin = {
         supportsAttempts: true,
         supportsRegrading: true,
         supportsAnswerExport: true,
+        supportsGradingReport: true,
         supportsManualGrading: true,
         supportsAiFeedback: true,
         supportsAiFeedbackGrading: true,

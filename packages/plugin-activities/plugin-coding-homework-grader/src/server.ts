@@ -3,6 +3,7 @@ import { homeworkGenerateFunctionTests, homeworkApproveFunctionTest, homeworkVal
 import { homeworkGradebookActionService } from "./gradebook-actions";
 import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } from "./rubric-grading";
 import { homeworkSharedGrading } from "./shared-rubric";
+import { exportHomeworkGradingReport } from "./grading-report";
 import { homeworkRubricRoutes } from "./rubric-routes";
 import { getHomeworkStudentGradeReport } from "./rubric-report";
 import { isHomeworkFeedback, objectRecord } from "./rubric";
@@ -74,6 +75,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
   gradeCompletion: { activityTypeKeys: ["coding-homework-grader"], getCompletions: homeworkGradeCompletions },
   evaluationFlags: { activityTypeKeys: ["coding-homework-grader"], getFlags: homeworkEvaluationFlags },
   studentGradeReport: { activityTypeKeys: ["coding-homework-grader"], getReport: getHomeworkStudentGradeReport },
+  gradingReportExport: { activityTypeKeys: ["coding-homework-grader"], getContent: exportHomeworkGradingReport },
   aiFeedback: {
     evaluateAttempt: evaluateHomeworkWithAi,
     additionalActions: homeworkChallengeAssessmentActions,

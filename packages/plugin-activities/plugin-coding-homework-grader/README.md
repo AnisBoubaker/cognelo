@@ -60,6 +60,8 @@ Under **Grading → General**, independently enable function tests, the code rub
 
 In **Review and grade**, **Test results** shows the selected submission’s latest grading run by function, with expected and actual output and compiler diagnostics. See [test run details](docs/GRADING.md#test-run-details).
 
+Download an individual grading PDF from the teacher results or review dialog. Students can download their own report after grade release. See [grading reports](docs/GRADING.md#grading-report-pdf).
+
 AI criterion feedback explains every deduction with all supporting examples from submitted code or answers, entirely inside the existing Feedback / Rétroaction text. Every code example cites its exact submitted filename and file line number/range using privately numbered frozen source. Each criterion comment supports 50,000 characters; existing JSONB storage needs no migration. See [grading evidence and limits](docs/GRADING.md#teacher-grading).
 
 Grading can enable a challenge-answer warning threshold, triggered by the answer-score average or any single low answer. **Assess challenge answers with AI** is available for one eligible student in their row menu or for the scoped class in Activity actions. It updates only answer scores, retaining project-code assessments and teacher final overrides. Core displays the resulting staff-only warning icon beside the grade, including `–`; teachers can confirm, clear, manually flag or reset it with a reason and research history. These decisions do not change grades or release policy. See [answer assessment and flags](docs/GRADING.md#challenge-answer-assessment-and-warnings).

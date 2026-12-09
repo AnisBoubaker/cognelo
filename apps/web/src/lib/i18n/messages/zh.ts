@@ -489,6 +489,7 @@ export const zhMessages = {
       }
     },
     gradebookActions: { preparing: "正在准备下载…", failed: "无法完成下载。", loadFailed: "无法加载此活动的下载操作。" },
+    gradingReport: { download: "下载评分报告（PDF）", preparing: "正在准备评分报告…", failed: "无法下载评分报告。" },
     login: {
       title: "登录",
       subtitle: "使用预置教师账号来创建课程和活动。",

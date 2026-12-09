@@ -3,6 +3,8 @@
 import { DialogHeader } from "@cognelo/activity-ui";
 
 import { AppIcon } from "@/components/app-icon";
+import { getActivityDefinition } from "@cognelo/activity-sdk";
+import { GradingReportDownloadButton } from "@/components/grading-report-download";
 
 import { useApplicationTime, formatZonedDateTime } from "@cognelo/activity-ui";
 
@@ -496,6 +498,8 @@ function GroupActivityContent() {
               ) : (
                 <StudentFeedback feedback={releasedGrade.feedback} maxScore={releasedGrade.maxScore} t={t} />
               )}
+              {!releasedGrade.contentClosed && getActivityDefinition(releasedGrade.activityTypeKey)?.grading?.supportsGradingReport &&
+                <GradingReportDownloadButton courseId={courseId} groupId={groupId} activityId={activityId} />}
               {gradeChallengeReferences.length && (releasedGrade.gradeChallengesEnabled || gradeChallenges.length) ? (
                 <GradeChallengePanel
                   references={gradeChallengeReferences}

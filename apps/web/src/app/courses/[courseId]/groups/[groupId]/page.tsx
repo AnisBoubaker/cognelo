@@ -6,6 +6,7 @@ import { toZonedDateTimeInput, fromZonedDateTimeInput } from "@cognelo/activity-
 import { useApplicationTime, isZonedMidnight } from "@cognelo/activity-ui";
 
 import { getActivityDefinition } from "@cognelo/activity-sdk";
+import { GradingReportDownloadButton } from "@/components/grading-report-download";
 import "@cognelo/plugin-registry/activity";
 import { MarkdownRenderer, useDialogs } from "@cognelo/activity-ui";
 import type { AssignedActivityAssessmentMode } from "@cognelo/contracts";
@@ -384,6 +385,8 @@ export default function CourseGroupPage() {
                                     ) : row.feedback ? (
                                       <StudentFeedback feedback={row.feedback} maxScore={row.maxScore} t={t} />
                                     ) : <p className="muted">{t("groupPage.noGradingDetails")}</p>}
+                                    {getActivityDefinition(row.activityTypeKey)?.grading?.supportsGradingReport &&
+                                      <GradingReportDownloadButton courseId={courseId} groupId={groupId} activityId={row.activityId} />}
                                     <Link className="button secondary" href={`/courses/${courseId}/groups/${groupId}/activities/assigned/${row.activityId}`}>
                                       <AppIcon name="review" />{t("groupPage.openGradedActivity")}
                                     </Link>

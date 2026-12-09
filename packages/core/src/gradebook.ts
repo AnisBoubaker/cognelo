@@ -1961,7 +1961,7 @@ export async function setGradebookItemRelease(
   });
 }
 
-export async function getStudentReleasedGrades(user: CurrentUser, courseId: string, groupId: string) {
+export async function getStudentReleasedGrades(user: CurrentUser, courseId: string, groupId: string, activityId?: string) {
   await assertCanViewGroupForGradebook(user, courseId, groupId);
   const participant = await prisma.courseGroupParticipant.findFirst({
     where: { groupId, userId: user.id, role: "student" }
@@ -1975,6 +1975,7 @@ export async function getStudentReleasedGrades(user: CurrentUser, courseId: stri
     where: {
       courseId,
       groupId,
+      ...(activityId ? { activityId } : {}),
       gradesReleased: true
     },
     include: {

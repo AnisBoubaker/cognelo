@@ -489,6 +489,7 @@ export const frMessages = {
       }
     },
     gradebookActions: { preparing: "Préparation du téléchargement…", failed: "Le téléchargement n’a pas pu être effectué.", loadFailed: "Impossible de charger les actions de téléchargement de l’activité." },
+    gradingReport: { download: "Télécharger le rapport d’évaluation (PDF)", preparing: "Préparation du rapport d’évaluation…", failed: "Impossible de télécharger le rapport d’évaluation." },
     login: {
       title: "Connexion",
       subtitle: "Utilisez le compte enseignant initial pour créer des cours et des activités.",

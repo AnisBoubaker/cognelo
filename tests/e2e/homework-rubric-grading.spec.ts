@@ -1,4 +1,6 @@
 import { prisma } from "@cognelo/db";
+import { execFileSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
 import type { CourseActivityAssignmentSettings } from "../../apps/web/src/lib/api";
 import type { StudentGroupingDto } from "@cognelo/contracts";
 import { test, expect } from "./fixtures/bank-course";
@@ -76,7 +78,7 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
   } finally { await student.dispose(); }
 });
 
-test("team AI grading shares code, grades answers individually and preserves individual overrides", async ({ bankCourse: data, teacherApi: api }) => {
+test("team AI grading shares code, grades answers individually and preserves individual overrides", async ({ bankCourse: data, teacherApi: api, studentPage }) => {
   test.setTimeout(120_000);
   const longFeedback = "Evidence-based criterion feedback\n\n" + "main.c:1, add: « return a+1; » supports the assessment of this criterion.\n".repeat(200);
   const model = await homeworkModelFixture(data, { rubricFeedback: longFeedback }), student = await createAuthenticatedApi("student");
@@ -161,6 +163,40 @@ test("team AI grading shares code, grades answers individually and preserves ind
     const peerFeedback = (await responseJson<{ review: { feedback: { codeScore: number; questionsScore: number } } }>(await api.get(`${course}/gradebook/attempts/${peerAttempt.id}/ai-feedback`))).review.feedback;
     expect(peerFeedback).toMatchObject({ codeScore: 60, questionsScore: 40 });
     expect((await api.patch(reviewPath, { data: { feedback: review.feedback, expectedFeedbackHash: review.feedback.feedbackHash } })).status()).toBe(409);
+
+    const reportPath = `${endpoint.replace(/\/coding-homework-grader$/, "")}/grading-report`;
+    expect((await peer.post(reportPath, { data: { locale: "en" } })).status()).toBe(403);
+    const gradesPage = `/courses/${data.courseId}/groups/${data.groupId}?tab=grades`;
+    await studentPage.goto(gradesPage);
+    await expect(studentPage.getByRole("button", { name: "Download grading report (PDF)", exact: true })).toHaveCount(0);
+    const staffReport = await api.post(reportPath, { data: { locale: "en", participantId: peerAttempt.participantId, attemptId: peerAttempt.id } });
+    expect(staffReport.ok()).toBe(true);
+    expect(staffReport.headers()["content-type"]).toContain("application/pdf");
+    const firstPage = (pdf: Buffer) => execFileSync("pdftotext", ["-layout", "-f", "1", "-l", "1", "-", "-"], { input: pdf, encoding: "utf8" });
+    const draftSummary = firstPage(await staffReport.body());
+    expect(draftSummary).toContain("Grades not released");
+    expect(draftSummary).toContain("95 / 100");
+    expect(draftSummary).toContain("Calculated grade 54 / 100");
+    expect(draftSummary).not.toContain("weak explanation");
+    await responseJson(await api.patch(`${course}/gradebook/items/${peerGrade.gradebookItemId}/release`, { data: { released: true } }));
+    await studentPage.goto(gradesPage);
+    const ownRow = studentPage.locator(".table-row-student-grades").filter({ hasText: "Shared code individual answers" });
+    await ownRow.locator("summary").click();
+    await expect(ownRow.getByRole("button", { name: "Download grading report (PDF)", exact: true })).toBeVisible();
+    const learnerReport = await peer.post(reportPath, { data: { locale: "en" } });
+    expect(learnerReport.ok()).toBe(true);
+    const pdf = await learnerReport.body();
+    await writeFile(test.info().outputPath("homework-rubric-grading-report.pdf"), pdf);
+    expect(firstPage(pdf)).toContain("Teacher override");
+    const details = execFileSync("pdftotext", ["-layout", "-f", "2", "-", "-"], { input: pdf, encoding: "utf8" });
+    expect(details).toContain("Project quality");
+    expect(details).toContain("Evidence-based criterion feedback");
+    expect(details).toContain("weak explanation");
+    expect(details).toContain("Understanding");
+    expect(details).not.toContain("Adds one to the supplied integer.");
+    expect((await peer.post(reportPath, { data: { participantId: ownAttempt.participantId, attemptId: ownAttempt.id } })).status()).toBe(403);
+    await responseJson(await api.patch(`${course}/gradebook/items/${peerGrade.gradebookItemId}/release`, { data: { released: false } }));
+    expect((await peer.post(reportPath, { data: {} })).status()).toBe(403);
   } finally { await student.dispose(); await peer?.dispose(); if (peerId) await prisma.user.deleteMany({ where: { id: peerId } }); await model.close(); }
 });
 

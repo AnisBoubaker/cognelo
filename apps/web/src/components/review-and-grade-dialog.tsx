@@ -7,6 +7,8 @@ import { DialogCloseButton, DialogHeader } from "@cognelo/activity-ui";
 import { ActivityChatDialog } from "@/components/activity-chat";
 import { StaffActivityChat } from "@/components/activity-broadcast-dialog";
 import { AppIcon } from "@/components/app-icon";
+import { getActivityDefinition } from "@cognelo/activity-sdk";
+import { GradingReportDownloadButton } from "@/components/grading-report-download";
 import { ReviewGradeField } from "@/components/review-grade-field";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -444,6 +446,8 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
   const messageAttemptId = useFeedbackReview
     ? feedbackReview?.attemptReferences[feedbackReview.selectedAttemptIndex]?.coreAttemptId
     : row.attempts.find((attempt) => attempt.id === selectedAttempt?.id || attempt.pluginAttemptRef === selectedAttempt?.id)?.id;
+  const reportAttemptId = !useFeedbackReview && selectedAttempt && "coreAttemptId" in selectedAttempt
+    ? selectedAttempt.coreAttemptId ?? undefined : messageAttemptId;
   const close = async () => {
     if (manualSaving || savingAction || feedbackReview?.saving) return;
     if (!(manualDirty || (feedbackReview && hasUnsavedFeedbackReview(feedbackReview))) || await dialogs.confirm({
@@ -480,6 +484,10 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
             <span>{classIndex + 1} / {classRows.length}</span>
             <button className="button secondary" type="button" aria-label={t("courseDetail.feedbackReviewNext")} title={t("courseDetail.feedbackReviewNext")} disabled={manualSaving || Boolean(savingAction) || Boolean(feedbackReview?.saving) || classIndex === classRows.length - 1} onClick={() => { void selectClassRow(classIndex + 1); }}><AppIcon name="next" /><span className="review-toolbar-label">{t("courseDetail.feedbackReviewNext")}</span></button>
           </nav> : null}
+          {getActivityDefinition(row.activityTypeKey)?.grading?.supportsGradingReport && <GradingReportDownloadButton compact
+            courseId={courseId} activityId={row.activityId} groupId={row.groupId} participantId={row.participantId}
+            attemptId={reportAttemptId}
+            submissionId={!useFeedbackReview && !reportAttemptId ? selectedAttempt?.id : undefined} />}
           <button type="button" className="secondary" aria-label={t("activityMessenger.title")} title={t("activityMessenger.title")} onClick={() => setShowMessages(true)}><AppIcon name="messages" /><span className="review-toolbar-label">{t("activityMessenger.title")}</span></button>
           <DialogCloseButton label={t("common.close")} onClose={close} disabled={manualSaving || Boolean(savingAction) || Boolean(feedbackReview?.saving)} />
         </div>

@@ -2085,6 +2085,20 @@ export const api = {
     return { blob: await response.blob(), fileName };
   },
   answerExportStudents: (courseId: string, activityId: string, groupId?: string) => request<{ students: AnswerExportStudent[] }>(`/courses/${courseId}/gradebook/activities/${activityId}/answers-export${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`),
+  downloadGradingReport: async (courseId: string, groupId: string, activityId: string,
+    input: { locale: string; participantId?: string; attemptId?: string; submissionId?: string }, signal: AbortSignal) => {
+    const path = `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/grading-report`;
+    assertStudentViewRequestIsSafe(path, { method: "POST" });
+    const response = await fetch(`${API_URL}/api${path}`, { method: "POST", signal, credentials: "include", cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) });
+    if (!response.ok) {
+      if (response.status === 401) notifyUnauthorized();
+      const body = await response.json().catch(() => ({}));
+      throw responseApiError(body.error, response.status);
+    }
+    const encoded = /filename\*=UTF-8''([^;]+)/i.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+    return { blob: await response.blob(), fileName: encoded ? decodeURIComponent(encoded) : "grading-report.pdf" };
+  },
   exportStudentCourse: async (courseId: string, locale: string, signal: AbortSignal) => {
     const path = `/courses/${courseId}/student-export`;
     assertStudentViewRequestIsSafe(path, { method: "POST" });

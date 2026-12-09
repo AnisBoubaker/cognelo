@@ -1,4 +1,5 @@
 import { textPdf } from "./fixtures/pdf";
+import { execFileSync } from "node:child_process";
 import { strToU8, zipSync } from "fflate";
 import { openHomeworkEditorSection } from "./fixtures/homework-editor";
 import { homeworkModelFixture } from "./fixtures/homework-model";
@@ -325,6 +326,14 @@ for (const language of ["c", "python"] as const) {
       expect(await responseJson<{ declaration: string; body: string }>(await api.get(functionPath))).toMatchObject({ declaration: depBefore.declaration, body: correctedBody });
       expect((await (await api.get(apiBase + "/authoring")).json()).requirements).toEqual(requirementsBefore);
       expect(await prisma.activityAttempt.findUnique({ where: { id: attemptId } })).toEqual(attemptBefore);
+      if (language === "c") {
+        const reportPath = endpoint.replace(/\/coding-homework-grader$/, "") + "/grading-report";
+        const beforeGrading = await api.post(reportPath, { data: { participantId: attemptBefore!.participantId, attemptId, locale: "en" } });
+        expect(beforeGrading.ok()).toBe(true);
+        const summary = execFileSync("pdftotext", ["-layout", "-f", "1", "-l", "1", "-", "-"], { input: await beforeGrading.body(), encoding: "utf8" });
+        expect(summary).toContain("Not graded");
+        expect(summary).toContain("Pending");
+      }
       await page.getByRole("tab", { name: "Grading", exact: true }).click();
       await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Function tests" } }));
       const partial = await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
@@ -396,6 +405,19 @@ for (const language of ["c", "python"] as const) {
         const targetCase = panel.locator(".homework-test-run-case").filter({ hasText: "Depends on reference helper" });
         await expect(targetCase.getByLabel("Expected output", { exact: true })).toHaveText("0");
         await expect(targetCase.getByLabel("Actual output", { exact: true })).toHaveText("10");
+        const downloading = page.waitForEvent("download");
+        await dialog.getByRole("button", { name: "Download grading report (PDF)", exact: true }).click();
+        const report = test.info().outputPath("homework-function-grading-report.pdf");
+        await (await downloading).saveAs(report);
+        const summary = execFileSync("pdftotext", ["-layout", "-f", "1", "-l", "1", report, "-"], { encoding: "utf8" });
+        const details = execFileSync("pdftotext", ["-layout", "-f", "2", report, "-"], { encoding: "utf8" });
+        expect(summary).toContain("75 / 100");
+        expect(summary).not.toContain("Depends on reference helper");
+        expect(details).toContain("Contribution to total 0 / 25");
+        expect(details).toContain("Contribution to total 75 / 75");
+        expect(details).toMatch(/Dependency\s+Failed/);
+        expect(details).toMatch(/Depends on reference helper\s+Passed/);
+        expect(details).not.toContain("Actual output");
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.setViewportSize({ width: 1280, height: 900 });

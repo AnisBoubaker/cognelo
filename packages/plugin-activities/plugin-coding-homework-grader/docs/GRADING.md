@@ -88,4 +88,10 @@ Private review artifacts retain policy, effective directions, examples' attempt 
 
 ## Released student results
 
+### Grading report PDF
+
+Use **Download grading report (PDF)** from a student’s results menu or the teacher review dialog. Teacher reports are available before release and show pending components when no assessment has been saved. Students can download their own released report from the Grades tab or graded activity while those details are accessible.
+
+The first page contains the recorded grade and a summary of component points. Test details use the saved grading snapshot. Each function’s available points are its share of the test component based on the recorded weights. Its earned points apply that share to its pass fraction. Zero-weight functions contribute zero. Test cases show their recorded outcomes without individual point values. The report also includes the code rubric’s criterion titles and comments, plus each generated question, saved student answer, and available rubric evaluation. The [PDF renderer and release boundary](../../../../docs/ANSWER_EXPORTS.md#individual-grading-reports) are shared with core.
+
 The existing release and content-closure gates apply. Results show the weighted code/question contributions, criterion scores and explanations, individual questions/answers and final teacher grade. Zero-weight rubric components are omitted. Released test summaries retain the pass counts for unscored functions and identify them as unscored. The plugin rechecks learner, section, active released grade and exact submitted attempt before projecting questions. A final-grade override resolves its latest submitted attempt. Private solutions, instructions, hashes, retrieval metadata, model artifacts and test internals are excluded. Teacher answer exports include the latest reviewed code/question criteria and component scores through a bounded, read-only block projection; staged artifacts never appear. Learner copy describes grading/feedback without identifying its mechanism.
