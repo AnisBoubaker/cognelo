@@ -4,7 +4,7 @@ import { prisma } from "@cognelo/db";
 import { encryptCredential } from "@cognelo/core";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures/bank-course";
-import { assignCourseTest, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials } from "./fixtures/auth";
 import type { CourseTestRuntime } from "../../apps/web/src/lib/api";
 
@@ -61,6 +61,7 @@ test("Test AI grading uses matching question templates and authoritative questio
       children.push({ ...item, privatePath, tests });
     }
     await assignCourseTest(data, activityId, created.activity.title);
+    await setTestRunnerDeferral(data, activityId, false);
     const assigned = `/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${activityId}`;
     const ids: string[] = [];
     for (const [index, learner] of [student, peer].entries()) {

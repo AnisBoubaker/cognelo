@@ -4,7 +4,7 @@ import { prisma } from "@cognelo/db";
 import { encryptCredential } from "@cognelo/core";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect, ORIGINAL_SOURCE } from "./fixtures/bank-course";
-import { assignCourseTest, responseJson } from "./fixtures/activity-suite";
+import { assignCourseTest, responseJson, setTestRunnerDeferral } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials } from "./fixtures/auth";
 import type { AiGradingRunSummary } from "@cognelo/contracts";
 
@@ -63,6 +63,7 @@ test("atomic Test AI grading supports cancel, keep, discard, failed requests and
           criteria: [{ id: "quality", title: "Quality", description: "Correct code", weightPercent: 100 }] } } } }));
     }
     await assignCourseTest(data, activityId, created.activity.title);
+    await setTestRunnerDeferral(data, activityId, false);
     const assigned = `${base}/groups/${data.groupId}/activities/assigned/${activityId}`;
     const ids: string[] = [];
     for (const [index, learner] of [student, peer].entries()) {

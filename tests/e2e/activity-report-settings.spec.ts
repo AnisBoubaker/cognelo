@@ -65,6 +65,8 @@ test("course and section reports share settings, preserve context, and fit narro
   await expect(page.getByRole("menuitem", { name: "Message students", exact: true })).toBeVisible();
   await expect(page.getByText("Loading student answers...", { exact: true })).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("report-desktop.png") });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Activity actions", exact: true })).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await openActivityReportActions(page);
   await expect(settingsButton).toBeVisible();

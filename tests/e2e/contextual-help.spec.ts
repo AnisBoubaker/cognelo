@@ -84,7 +84,7 @@ test("activity help preserves MCQ choice settings and the visible Parsons group 
   page.setDefaultTimeout(10_000);
   const mcqId = await createCourseActivity(data, { activityTypeKey: "mcq", title: "Choice settings", config: { source: "## Which value is even?\n- [x] 2\n- [ ] 3", randomizeChoices: false } });
   await page.goto(`/courses/${data.courseId}/activities/${mcqId}`);
-  const choices = page.getByRole("checkbox", { name: "Randomize choices", exact: true });
+  const choices = page.getByRole("switch", { name: "Randomize choices", exact: true });
   await expect(choices).toBeVisible();
   await page.getByRole("button", { name: "Help: Randomize choices", exact: true }).hover();
   await expect(page.getByRole("tooltip")).toContainText("random order");
