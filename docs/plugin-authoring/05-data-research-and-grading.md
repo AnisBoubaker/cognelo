@@ -206,6 +206,8 @@ For guided Test assessment, `batchGuidance.instructions` is optional: the host s
 
 ## Deferred AI grading publication
 
+`automaticGrading.list` can declare saved-configuration-dependent options over the host’s authorized submitted attempts. The shared menu shows one action and only asks the teacher to choose when several options are available. A plugin may use the existing `regrade` and `ai` handlers or implement `automaticGrading.evaluate` for selected `component` IDs. Core rechecks each target’s selected IDs and stages the plugin result using the ordinary grading run. Preserve compatible unselected results and use the existing grade-publication and override semantics.
+
 Cancellable teacher grading requires `aiFeedback.publishEvaluation` and support for `deferPublication: true` on evaluation. Persist private artifacts as `staged`, excluded from normal history/report fallback queries. Publish only the exact feedback/activity/attempt identity through the host's neutral transaction executor. The core run commits publication together with grades and feedback; discarded or failed stages remain private audit evidence. See [AI grading runs](../AI_GRADING_RUNS.md).
 
 ## Bulk authoring of AI grading instructions

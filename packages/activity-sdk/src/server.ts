@@ -2,7 +2,7 @@ import type { GradebookActionService } from "./gradebook-actions";
 export * from "./gradebook-actions";
 import type { GradingReportExportHandler, SubmissionExportHandler, StudentActivityExportHandler } from "./submission-export";
 export * from "./submission-export";
-import type { ActivityStudentProgress, CurrentUser, AiGradingAction, EvaluationFlag } from "@cognelo/contracts";
+import type { ActivityStudentProgress, CurrentUser, AiGradingAction, AutomaticGradingOption, EvaluationFlag } from "@cognelo/contracts";
 import type { GradingReviewRequest } from "@cognelo/contracts";
 import type { ActivityLogCursor, ActivityLogEvidence, ActivityStudentActionList, ActivityBatchAction } from "@cognelo/contracts";
 import type { GradebookActionContext } from "./gradebook-actions";
@@ -521,6 +521,12 @@ export type ServerActivityPlugin = {
   grading?: {
     gradeAttempt?: PluginGradingHandler;
   };
+  automaticGrading?: {
+    activityTypeKeys: readonly string[];
+    list: (input: { user: CurrentUser; courseId: string; activityId: string;
+      attempts: Array<{ id: string; groupId: string; pluginAttemptRef: string | null }> }) => Promise<AutomaticGradingOption[]>;
+    evaluate?: (input: Parameters<PluginAiFeedbackHandler>[0] & { componentIds: string[]; currentFeedback: Record<string, unknown> | null }) => Promise<PluginAiFeedbackResult>;
+  };
   studentGradeReport?: {
     activityTypeKeys: readonly string[];
     getReport: PluginStudentGradeReportHandler;
@@ -805,6 +811,10 @@ export function resolvePluginAiFeedbackPublisher(activityTypeKey: string) {
 export function resolvePluginAiFeedbackAdditionalActions(activityTypeKey: string) {
   return currentServerPlugins().find(plugin => plugin.aiFeedback?.additionalActions
     && plugin.routes?.some(route => route.activityTypeKeys?.includes(activityTypeKey)))?.aiFeedback?.additionalActions ?? null;
+}
+
+export function resolvePluginAutomaticGrading(activityTypeKey: string) {
+  return currentServerPlugins().find(plugin => plugin.automaticGrading?.activityTypeKeys.includes(activityTypeKey))?.automaticGrading ?? null;
 }
 
 export function resolvePluginAiFeedbackTeacherReviewHandler(activityTypeKey: string) {

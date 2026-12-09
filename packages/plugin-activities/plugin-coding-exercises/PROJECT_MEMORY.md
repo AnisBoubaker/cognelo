@@ -103,3 +103,5 @@ Read [docs/DECISIONS.md](docs/DECISIONS.md) only for the area being changed.
 
 - Core owns previous-question/page aggregation for [Test authoring AI](../../../docs/TEST_COMPOUND_ACTIVITY_IMPLEMENTATION_PLAN.md#ai-authoring-context). Keep the private `aiAuthoringContext` projection read-only and explicitly select relevant authored blocks from the correct course/bank owner.
 - The same projection supplies current saved evidence for [automatic learning targets](../../../docs/ACTIVITY_KNOWLEDGE_TARGETS.md). Core owns catalogue validation and the Concepts draft/save boundary.
+
+- The [automatic-grading chooser](docs/REFERENCE.md#assessment-feedback-and-grading) offers tests only when enabled hidden cases exist. The AI option requires the saved exercise feedback settings and course assessment connection.

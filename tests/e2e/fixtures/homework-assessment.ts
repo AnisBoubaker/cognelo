@@ -11,12 +11,18 @@ export function homeworkAssessmentPolicy(questionPoints = 30) {
     code: { criteria: [criterion], instructions: "Assess project quality." }, questions: { criteria: [criterion], instructions: "Assess this specific answer." },
     questionWarning: { enabled: true, thresholdPercent: 65, mode: "mean" as "mean" | "any" } };
 }
-export async function prepareHomeworkAssessment(data: ActivitySuiteData, api: APIRequestContext, model: Awaited<ReturnType<typeof homeworkModelFixture>>, student: APIRequestContext, points = 30) {
+export async function prepareHomeworkAssessment(data: ActivitySuiteData, api: APIRequestContext, model: Awaited<ReturnType<typeof homeworkModelFixture>>, student: APIRequestContext, points = 30, options?: { includeTests?: boolean }) {
   const course = `/api/courses/${data.courseId}`;
   const id = await createCourseActivity(data, { activityTypeKey: "coding-homework-grader", title: "Challenge-answer review", config: {} });
   const base = `${course}/activities/${id}/coding-homework-grader`;
+  if (options?.includeTests) await responseJson(await api.put(`${base}/teacher-solution`, { data: {
+    fileName: "main.c", base64: Buffer.from("int add(int a){return a+1;}").toString("base64")
+  } }));
   const current = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(`${base}/authoring`));
-  await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current.assignment, questionCount: 2, promptMarkdown: "Implement add one.", settings: { grading: homeworkAssessmentPolicy(points) } }, requirements: {} } }));
+  const grading = { ...homeworkAssessmentPolicy(points), ...(options?.includeTests && { testsEnabled: true,
+    functionTests: [{ filePath: "main.c", name: "add", weight: 0, cases: [{ title: "Addition", code: 'printf("%d", add(4));', expectedOutput: "5" }] }] }) };
+  const requirements = options?.includeTests ? { requiredFunctions: [{ name: "add", filePath: "main.c" }] } : {};
+  await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current.assignment, questionCount: 2, promptMarkdown: "Implement add one.", settings: { grading } }, requirements } }));
   await responseJson(await api.post(`${course}/groups/${data.groupId}/activities`, { data: { activityId: id, metadata: { assessmentMode: "summative" } } }));
   await responseJson(await model.api.put(`${base}/workflow-settings`, { data: { selected: [] } }));
   await responseJson(await model.api.post(`${base}/prepare-references`, { data: {} }));

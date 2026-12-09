@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AiGradingRunSummary, AiGradingAction } from "@cognelo/contracts";
+import type { AiGradingRunSummary, AutomaticGradingOption } from "@cognelo/contracts";
 import { api } from "./api";
 import { useI18n } from "./i18n";
 import { useNotifications } from "@cognelo/activity-ui";
 
-type Input = { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; actionId?: string };
+type Input = { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; componentIds?: string[] };
 export function useAiGradingRun(courseId: string, activityId: string, onChanged: () => Promise<void>, groupId?: string) {
-  const [actions, setActions] = useState<AiGradingAction[]>([]);
+  const [options, setOptions] = useState<AutomaticGradingOption[]>([]);
   const [run, setRun] = useState<AiGradingRunSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [finalizing, setFinalizing] = useState(false);
@@ -23,7 +23,7 @@ export function useAiGradingRun(courseId: string, activityId: string, onChanged:
   const onChangedRef = useRef(onChanged); onChangedRef.current = onChanged;
   const refreshActions = useCallback(async () => {
     const result = await api.pendingAiGradingRun(courseId, activityId, groupId);
-    if (mounted.current && scopeRef.current === scope) setActions(result.actions ?? []);
+    if (mounted.current && scopeRef.current === scope) setOptions(result.automaticGradingOptions ?? []);
   }, [courseId, activityId, groupId, scope]);
   const { t } = useI18n(); const notifications = useNotifications();
   const accept = useCallback((next: AiGradingRunSummary | null) => {
@@ -41,13 +41,13 @@ export function useAiGradingRun(courseId: string, activityId: string, onChanged:
   useEffect(() => {
     mounted.current = true;
     if (scopeRef.current !== scope) {
-      scopeRef.current = scope; setRun(null); setActions([]); setError(""); setBusy(false);
+      scopeRef.current = scope; setRun(null); setOptions([]); setError(""); setBusy(false);
       interrupted.current = null; executing.current = null;
     }
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const recover = async () => {
-      try { const result = await api.pendingAiGradingRun(courseId, activityId, groupId); if (active) { accept(result.run); setActions(result.actions ?? []); } }
+      try { const result = await api.pendingAiGradingRun(courseId, activityId, groupId); if (active) { accept(result.run); setOptions(result.automaticGradingOptions ?? []); } }
       catch { if (active) retry = setTimeout(() => void recover(), 3000); }
     };
     void recover();
@@ -118,5 +118,5 @@ export function useAiGradingRun(courseId: string, activityId: string, onChanged:
     catch (err) { setError(err instanceof Error ? err.message : t("courseDetail.aiFeedbackError")); }
     finally { setBusy(false); }
   };
-  return { run, busy, finalizing, error, start, act, actions, refreshActions };
+  return { run, busy, finalizing, error, start, act, options, refreshActions };
 }

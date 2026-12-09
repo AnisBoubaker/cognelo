@@ -26,9 +26,8 @@ test.describe("consistent gradebook review actions", () => {
     await expect(page.getByRole("tab", { name: "Class overview" })).toBeVisible();
     await expect(page.getByRole("tab", { name: "Student results" })).toHaveAttribute("aria-selected", "true");
     await openActivityReportActions(page);
-    await expect(page.getByRole("menuitem", { name: "Rerun automatic grading for all" })).toBeVisible();
-    await openActivityReportActions(page);
-    await expect(page.getByRole("menuitem", { name: "AI-assess all submissions" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Rerun automatic grading", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "AI-assess all submissions", exact: true })).toHaveCount(0);
     await openActivityReportActions(page);
     await expect(page.getByRole("menuitem", { name: "Review and grade all" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Generate AI feedback for all" })).toHaveCount(0);
@@ -54,12 +53,8 @@ test.describe("consistent gradebook review actions", () => {
     await firstStudentRow.getByRole("button", { name: /^Actions for / }).click();
     await expect(page.getByRole("menuitem", { name: "Rerun automatic grading", exact: true })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Review and grade", exact: true })).toBeVisible();
-    await page.getByRole("menuitem", { name: "Assess with AI", exact: true }).click();
-    const aiConfirmation = page.getByRole("dialog", { name: "Please confirm" });
-    const aiConfirmationMessage = await aiConfirmation.locator(".muted").innerText();
-    expect(aiConfirmationMessage).toContain("evaluate the rubric, generate feedback, and update");
-    expect(aiConfirmationMessage).toContain("Automatic grading will not be rerun");
-    await aiConfirmation.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Assess with AI", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     const autoGradedStudentRow = page.locator(".table-row-gradebook-detail").filter({ hasText: "programming.a01@cognelo.local" });
     await autoGradedStudentRow.getByRole("button", { name: /^Actions for / }).click();

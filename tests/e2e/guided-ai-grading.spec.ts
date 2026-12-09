@@ -63,7 +63,8 @@ test.describe("guided batch AI grading", () => {
         run = { id: "mock-run", activityId, status: "running", stopReason: null, completed: 0, total: targets.length,
           students: targets.map(attemptId => ({ attemptId, name: attemptId, status: "pending", error: null })) };
       }
-      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ run: run?.status === "running" ? run : null }) });
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ run: run?.status === "running" ? run : null,
+        automaticGradingOptions: [{ id: "ai", kind: "ai", attemptIds: selectedAttempts.map(attempt => attempt.id) }] }) });
     });
     await page.route(`**/api/courses/${courseId}/gradebook/ai-grading-runs/mock-run**`, async route => {
       if (route.request().method() === "POST") {
@@ -78,7 +79,7 @@ test.describe("guided batch AI grading", () => {
 
     await page.goto(`/courses/${courseId}/gradebook/activities/${activityId}`);
     await openActivityReportActions(page);
-    await page.getByRole("menuitem", { name: "AI-assess all submissions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Rerun automatic grading", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Prepare batch AI grading" });
     const instructions = dialog.getByRole("textbox", { name: "AI instructions", exact: true });
     await expect(instructions).toHaveValue("Apply the reviewed examples consistently.");

@@ -1,7 +1,7 @@
 import { constrainMcqAnswers } from "./mcq";
 import { exportMcqSubmission, exportStudentMcq } from "./submission-export";
 import { mcqWorkInspection } from "./work-inspection";
-import { AppError } from "@cognelo/core";
+import { AppError, getCourseAssessmentFeedbackPolicy } from "@cognelo/core";
 import { prisma } from "@cognelo/db";
 import { prisma as mcqPrisma } from "./db-client";
 import type { ServerActivityPlugin } from "@cognelo/activity-sdk/server";
@@ -34,6 +34,21 @@ export const mcqServerPlugin: ServerActivityPlugin = {
   bankVariation: {
     activityTypeKeys: ["mcq"],
     createVariation: createMcqBankActivityVariation
+  },
+  automaticGrading: {
+    activityTypeKeys: ["mcq"],
+    async list({ user, courseId, activityId, attempts }) {
+      const attemptIds = attempts.map(attempt => attempt.id);
+      if (!attemptIds.length) return [];
+      const activity = await prisma.activity.findUnique({ where: { id: activityId }, select: { config: true } });
+      const config = activity?.config as { aiFeedbackEnabled?: boolean; aiFeedbackInstructions?: string } | undefined;
+      const aiReady = config?.aiFeedbackEnabled && config.aiFeedbackInstructions?.trim() && (await getCourseAssessmentFeedbackPolicy(user, courseId)).enabled;
+      return [{ id: "regrade", kind: "regrade", attemptIds, labels: {
+        en: "Regrade with the answer key", fr: "Recalculer avec le corrigé", zh: "按答案重新评分", ar: "إعادة التصحيح بمفتاح الإجابات"
+      } }, ...(aiReady ? [{ id: "ai", kind: "ai" as const, attemptIds, labels: {
+        en: "Regenerate AI feedback", fr: "Régénérer la rétroaction avec l’IA", zh: "重新生成 AI 反馈", ar: "إعادة إنشاء الملاحظات بالذكاء الاصطناعي"
+      } }] : [])];
+    }
   },
   aiFeedback: {
     publishEvaluation: async ({ activityId, coreAttemptId, feedbackRef, transaction }) => {

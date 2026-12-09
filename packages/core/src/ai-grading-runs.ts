@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, prisma } from "@cognelo/db";
-import { AiGradingActionSchema, type CurrentUser, type AiGradingRunSummary } from "@cognelo/contracts";
+import { AiGradingActionSchema, AutomaticGradingOptionSchema, type AutomaticGradingOption, type CurrentUser, type AiGradingRunSummary } from "@cognelo/contracts";
+import { getActivityDefinition } from "@cognelo/activity-sdk";
+import { getCourseAssessmentFeedbackPolicy } from "./ai-feedback";
 import { assertCanGradeGroup, assertCanViewCourseGradebook } from "./authorization";
 import { getActivityAttemptRegradeContexts, getCourseGradebook } from "./gradebook";
 import { AppError, notFound } from "./errors";
 import { prepareAiGradingAttempt, commitPreparedAiGrading, type PreparedAiGrading, type AiGradingGuidance } from "./ai-grading-preparation";
-import { resolvePluginSharedGrading, resolvePluginAiFeedbackAdditionalActions } from "@cognelo/activity-sdk/server";
+import { resolvePluginSharedGrading, resolvePluginAiFeedbackAdditionalActions, resolvePluginAutomaticGrading } from "@cognelo/activity-sdk/server";
 import { synchronizeActivitySharedGrading } from "./gradebook";
 
 type AiGradingRun = Prisma.AiGradingRunGetPayload<Record<string, never>>;
@@ -14,28 +16,55 @@ type Entry = {
   attemptId: string; groupId: string; name: string;
   status: "pending" | "processing" | "completed" | "failed";
   token?: string; error?: string; prepared?: PreparedAiGrading;
+  componentIds?: string[];
 };
 const entries = (run: AiGradingRun) => run.entries as unknown as Entry[];
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const stopped = () => new AppError(409, "AI_GRADING_STOPPED", "The grading run has stopped. Review its completed copies.");
 
 export async function getActivityAiGradingActions(user: CurrentUser, courseId: string, activityId: string, groupId?: string) {
+  return (await getActivityGradingActions(user, courseId, activityId, groupId, false)).actions;
+}
+
+export async function getActivityGradingActions(user: CurrentUser, courseId: string, activityId: string, groupId?: string, includeOptions = true) {
   const gradebook = await getCourseGradebook(user, courseId, { activityId, ...(groupId ? { groupId } : {}) });
   const rows = gradebook.rows.filter(row => row.assessmentMode === "summative");
-  const handler = rows[0] ? resolvePluginAiFeedbackAdditionalActions(rows[0].activityTypeKey) : null;
-  if (!handler) return [];
-  const attempts = rows.flatMap(row => {
-    const latest = row.attempts.filter(attempt => attempt.assessmentMode === "summative" && ["submitted", "graded"].includes(attempt.lifecycle))
-      .sort((a, b) => b.attemptNumber - a.attemptNumber)[0];
-    return latest ? [{ id: latest.id, groupId: row.groupId, pluginAttemptRef: latest.pluginAttemptRef }] : [];
+  const activityTypeKey = rows[0]?.activityTypeKey;
+  const handler = activityTypeKey ? resolvePluginAiFeedbackAdditionalActions(activityTypeKey) : null;
+  const scopedAttempts = (latestOnly: boolean) => rows.flatMap(row => {
+    const submitted = row.attempts.filter(attempt => attempt.assessmentMode === "summative" && ["submitted", "graded"].includes(attempt.lifecycle))
+      .sort((a, b) => b.attemptNumber - a.attemptNumber);
+    const attempt = (latestOnly ? undefined : submitted.find(item => item.attemptNumber === row.selectedAttemptNumber)) ?? submitted[0];
+    return attempt ? [{ id: attempt.id, groupId: row.groupId, pluginAttemptRef: attempt.pluginAttemptRef }] : [];
   });
+  const attempts = handler ? scopedAttempts(true) : [];
   const allowed = new Set(attempts.map(attempt => attempt.id));
-  const actions = (await handler.list({ user, courseId, activityId, attempts })).map(action => AiGradingActionSchema.parse(action));
+  const actions = (handler ? await handler.list({ user, courseId, activityId, attempts }) : []).map(action => AiGradingActionSchema.parse(action));
   if (new Set(actions.map(action => action.id)).size !== actions.length
     || actions.some(action => new Set(action.attemptIds).size !== action.attemptIds.length || action.attemptIds.some(id => !allowed.has(id)))) {
     throw new AppError(500, "AI_GRADING_ACTION_INVALID", "An assessment action returned invalid targets.");
   }
-  return actions;
+  const automaticGradingOptions: AutomaticGradingOption[] = [];
+  if (!includeOptions || !activityTypeKey) return { actions, automaticGradingOptions };
+  const selected = scopedAttempts(false);
+  const attemptIds = selected.map(attempt => attempt.id);
+  if (!selected.length) return { actions, automaticGradingOptions };
+  const plugin = resolvePluginAutomaticGrading(activityTypeKey);
+  if (plugin) {
+    const options = (await plugin.list({ user, courseId, activityId, attempts: selected })).map(option => AutomaticGradingOptionSchema.parse(option));
+    const selectedIds = new Set(attemptIds);
+    if (new Set(options.map(option => option.id)).size !== options.length || options.some(option =>
+      Boolean(plugin.evaluate) !== (option.kind === "component") || option.attemptIds.some(id => !selectedIds.has(id)))) {
+      throw new AppError(500, "AUTOMATIC_GRADING_OPTIONS_INVALID", "The activity returned invalid grading options.");
+    }
+    return { actions, automaticGradingOptions: options };
+  }
+  const definition = getActivityDefinition(activityTypeKey);
+  if (definition?.grading?.supportsRegrading) automaticGradingOptions.push({ id: "regrade", kind: "regrade", attemptIds });
+  if (definition?.grading?.supportsAiFeedback && (await getCourseAssessmentFeedbackPolicy(user, courseId)).enabled) {
+    automaticGradingOptions.push({ id: "ai", kind: "ai", attemptIds });
+  }
+  return { actions, automaticGradingOptions };
 }
 
 function summary(run: AiGradingRun): AiGradingRunSummary {
@@ -77,6 +106,18 @@ export async function createAiGradingRun(user: CurrentUser, courseId: string, ac
     const action = (await getActivityAiGradingActions(user, courseId, activityId)).find(action => action.id === input.actionId);
     if (!action || input.attemptIds.some(id => !action.attemptIds.includes(id))) throw new AppError(409, "AI_GRADING_ACTION_UNAVAILABLE", "This assessment action or its submissions changed. Refresh the results.");
   }
+  const selectedComponents = new Map<string, string[]>();
+  if (input.componentIds) {
+    const plugin = resolvePluginAutomaticGrading(contexts[0].activityTypeKey);
+    const choices = await plugin?.list({ user, courseId, activityId, attempts: contexts.map(context => ({
+      id: context.attemptId, groupId: context.groupId, pluginAttemptRef: context.pluginAttemptRef ?? null
+    })) });
+    const eligible = choices?.filter(option => input.componentIds!.includes(option.id));
+    if (input.actionId || !plugin?.evaluate || !eligible || eligible.length !== input.componentIds.length || input.attemptIds.some(id => !eligible.some(option => option.attemptIds.includes(id)))) {
+      throw new AppError(409, "AUTOMATIC_GRADING_OPTION_UNAVAILABLE", "The grading options or submissions changed. Refresh the results.");
+    }
+    for (const id of input.attemptIds) selectedComponents.set(id, eligible.filter(option => option.attemptIds.includes(id)).map(option => option.id));
+  }
   const attempts = await prisma.activityAttempt.findMany({ where: { id: { in: input.attemptIds }, courseId }, include: { participant: true } });
   if (new Set(attempts.map(attempt => `${attempt.gradebookItemId}:${attempt.participantId}`)).size !== attempts.length) {
     throw new AppError(400, "AI_GRADING_TARGETS_INVALID", "Choose one submission per student and section.");
@@ -84,12 +125,13 @@ export async function createAiGradingRun(user: CurrentUser, courseId: string, ac
   const byId = new Map(attempts.map(attempt => [attempt.id, attempt]));
   const targets: Entry[] = input.attemptIds.map(id => {
     const attempt = byId.get(id)!;
-    return { attemptId: id, groupId: attempt.groupId, name: `${attempt.participant.firstName} ${attempt.participant.lastName}`.trim() || attempt.participant.email, status: "pending" };
+    return { attemptId: id, groupId: attempt.groupId, name: `${attempt.participant.firstName} ${attempt.participant.lastName}`.trim() || attempt.participant.email, status: "pending",
+      componentIds: selectedComponents.get(id) };
   });
   try {
     const run = await prisma.aiGradingRun.create({ data: { courseId, activityId, actorUserId: user.id,
       activeKey: `${user.id}:${activityId}`, entries: json(targets),
-      guidance: json({ instructions: input.instructions, templateAttemptIds: input.templateAttemptIds, actionId: input.actionId }) } });
+      guidance: json({ instructions: input.instructions, templateAttemptIds: input.templateAttemptIds, actionId: input.actionId, componentIds: input.componentIds }) } });
     return summary(run);
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") throw new AppError(409, "AI_GRADING_RUN_PENDING", "Resolve the previous grading run before starting another one.");
@@ -127,7 +169,10 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
     if (run.status !== "running" || Date.now() - run.heartbeatAt.getTime() >= LEASE_MS) throw stopped();
   };
   try {
-    const prepared = await prepareAiGradingAttempt(user, courseId, attemptId, claimed.guidance as AiGradingGuidance, checkRunning);
+    const planned = entries(claimed).find(entry => entry.attemptId === attemptId)?.componentIds;
+    const prepared = await prepareAiGradingAttempt(user, courseId, attemptId, {
+      ...claimed.guidance as AiGradingGuidance, ...(planned ? { componentIds: planned } : {})
+    }, checkRunning);
     await prisma.$transaction(async tx => {
       const run = await expire(tx, await locked(tx, id));
       if (run.status !== "running") return;

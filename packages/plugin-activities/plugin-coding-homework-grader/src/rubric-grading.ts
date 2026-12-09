@@ -24,8 +24,51 @@ import { homeworkQuestionWarning, homeworkQuestionWarningMessages } from "./ques
 import { homeworkQuestionsEnabled } from "./question-policy";
 import { homeworkRubricCopy } from "./web/rubric-copy";
 import type { ServerActivityPlugin, PluginEvaluationFlagHandler } from "@cognelo/activity-sdk/server";
+import { selectedComponents } from "./grading-components";
 
 export const homeworkChallengeAssessmentActionId = "challenge-answers";
+const testsComponent = "function-tests";
+const codeComponent = "code-rubric";
+const homeworkComponentsCopy = {
+  en: { tests: "Re-run automated tests", code: "Grade the code according to the rubric with AI", questions: "Grade challenge answers with AI" },
+  fr: { tests: "Relancer les tests automatisés", code: "Évaluer le code avec la grille et l’IA", questions: "Évaluer les réponses de compréhension avec l’IA" },
+  zh: { tests: "重新运行自动测试", code: "用 AI 按评分标准评估代码", questions: "用 AI 评估理解题答案" },
+  ar: { tests: "إعادة تشغيل الاختبارات الآلية", code: "تقييم الشفرة بالذكاء الاصطناعي وفق المعايير", questions: "تقييم إجابات أسئلة الفهم بالذكاء الاصطناعي" }
+};
+
+export const homeworkAutomaticGrading: NonNullable<ServerActivityPlugin["automaticGrading"]> = {
+  activityTypeKeys: ["coding-homework-grader"],
+  async list({ user, courseId, activityId, attempts }) {
+    const settings = (await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId } }))?.settings;
+    const policy = homeworkGradingPolicy(settings);
+    if (!policy.enabled || !attempts.length) return [];
+    const enabled = selectedComponents(policy, homeworkQuestionsEnabled(settings));
+    const submissions = await prisma.pluginCodingHomeworkSubmission.findMany({ where: {
+      activityId, kind: "final", id: { in: attempts.flatMap(attempt => attempt.pluginAttemptRef ? [attempt.pluginAttemptRef] : []) },
+      status: { in: ["ready_for_grading", "graded"] }
+    }, include: { _count: { select: { questions: true } }, workspaceMember: true, workspace: true } });
+    const eligible = submissions.filter(submission => !record(submission.metadata).deletion && attempts.some(attempt =>
+      submission.id === attempt.pluginAttemptRef && submission.coreAttemptId === attempt.id && submission.groupId === attempt.groupId)
+      && (!submission.workspaceMemberId || submission.workspaceMember?.currentSubmissionId === submission.id && submission.workspace?.currentSubmissionId === submission.sharedSourceId));
+    if (!eligible.length) return [];
+    const attemptsWithQuestions = eligible.filter(submission => submission._count.questions > 0);
+    const courseAi = await getCourseAssessmentFeedbackPolicy(user, courseId);
+    const generatorReady = courseAi.enabled && Boolean(await coreDb.aiAgentConnection.findFirst({ where: { id: courseAi.assessmentFeedbackAiAgentConnectionId!, isEnabled: true }, select: { id: true } }));
+    const provided = enabled.tests ? await savedProvidedTargets(activityId) : {};
+    const tests = enabled.tests && suitesToRun(policy).some(suite => !isProvided(provided, suite.filePath, suite.name))
+      && Boolean(await prisma.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: { ownerKind: "course_activity", ownerId: activityId } }, select: { id: true } }));
+    const code = enabled.code && generatorReady && homeworkRubricReady(policy.code.criteria) && policy.code.instructions.trim();
+    const questions = enabled.questions && generatorReady && homeworkRubricReady(policy.questions.criteria) && policy.questions.instructions.trim();
+    const labels = (part: keyof typeof homeworkComponentsCopy.en) => Object.fromEntries(Object.entries(homeworkComponentsCopy).map(([locale, copy]) => [locale, copy[part]]));
+    return [
+      ...(tests ? [{ id: testsComponent, labels: labels("tests"), kind: "component" as const, standaloneRegrade: true as const, attemptIds: eligible.map(s => s.coreAttemptId!) }] : []),
+      ...(code ? [{ id: codeComponent, labels: labels("code"), kind: "component" as const, batchGuidance: true as const, attemptIds: eligible.map(s => s.coreAttemptId!) }] : []),
+      ...(questions && attemptsWithQuestions.length ? [{ id: homeworkChallengeAssessmentActionId, labels: labels("questions"), kind: "component" as const, attemptIds: attemptsWithQuestions.map(s => s.coreAttemptId!) }] : [])
+    ];
+  },
+  evaluate: context => evaluateHomeworkRubrics(context, false, context.componentIds)
+};
+
 export const homeworkChallengeAssessmentActions: NonNullable<NonNullable<ServerActivityPlugin["aiFeedback"]>["additionalActions"]> = {
   async list({ activityId, attempts }) {
     const settings = (await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId } }))?.settings;
@@ -127,44 +170,51 @@ const modelRubricSchema = z.object({ noAnswerProvided: z.boolean(), summary: z.s
 const noAnswer = { en: "No answer provided", fr: "Aucune réponse fournie", zh: "未提供答案", ar: "لم يتم تقديم إجابة" };
 
 export const evaluateHomeworkWithAi: PluginAiFeedbackHandler = context => evaluateHomeworkRubrics(context, false);
-async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandler>[0], questionsOnly: boolean) {
+async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandler>[0], questionsOnly: boolean, components?: readonly string[]) {
   const startedAt = Date.now();
   const { submission } = await homeworkReviewSubmission(context);
   const policy = homeworkGradingPolicy((await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } }))?.settings);
   if (!policy.enabled) throw new AppError(409, "ACTIVITY_AI_FEEDBACK_DISABLED", "Enable and save rubric grading before assessing homework.");
   if (questionsOnly && !policy.assessQuestions) throw new AppError(409, "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE", "Enable challenge-question assessment in Grading before assessing answers.");
-  if (!questionsOnly && policy.codeWeightPercent > 0 && !homeworkRubricReady(policy.code.criteria)) {
+  const assessCode = components ? components.includes(codeComponent) : !questionsOnly && policy.codeWeightPercent > 0;
+  const assessAnswers = components ? components.includes(homeworkChallengeAssessmentActionId)
+    : policy.assessQuestions && (questionsOnly || policy.questionsWeightPercent > 0 || policy.questionWarning.enabled);
+  const runTests = components ? components.includes(testsComponent) : !questionsOnly;
+  if (assessCode && !homeworkRubricReady(policy.code.criteria)) {
     throw new AppError(409, "HOMEWORK_CODE_RUBRIC_INCOMPLETE", "Finish the code rubric before assessing it. Give each criterion a title and positive points totaling 100.");
   }
-  if (policy.assessQuestions && (questionsOnly || policy.questionsWeightPercent > 0 || policy.questionWarning.enabled) && !homeworkRubricReady(policy.questions.criteria)) {
+  if (assessAnswers && !homeworkRubricReady(policy.questions.criteria)) {
     throw new AppError(409, "HOMEWORK_ANSWER_RUBRIC_INCOMPLETE", "Finish the challenge-answer rubric before assessing it. Give each criterion a title and positive points totaling 100.");
   }
-  if (!questionsOnly && policy.testWeightPercent > 0 && !policy.functionTests?.length) {
+  if (runTests && policy.testWeightPercent > 0 && !policy.functionTests?.length) {
     throw new AppError(409, "HOMEWORK_TESTS_INCOMPLETE", "Add at least one function test before grading with tests.");
   }
-  if (!(await getCourseAssessmentFeedbackPolicy(context.user, context.courseId)).enabled) throw new AppError(409, "AI_FEEDBACK_DISABLED", "Configure and enable the course assessment-feedback model first.");
+  const usesAi = assessCode || assessAnswers || !components;
+  if (usesAi && !(await getCourseAssessmentFeedbackPolicy(context.user, context.courseId)).enabled) throw new AppError(409, "AI_FEEDBACK_DISABLED", "Configure and enable the course assessment-feedback model first.");
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUniqueOrThrow({ where: { activityId: context.activityId } });
   const solution = await prisma.pluginCodingHomeworkTeacherSolution.findUnique({ where: { ownerKind_ownerId: { ownerKind: "course_activity", ownerId: context.activityId } } });
   const course = await coreDb.course.findUniqueOrThrow({ where: { id: context.courseId }, select: { subject: { select: { teachingLanguage: true } } } });
   const language = course.subject.teachingLanguage as keyof typeof noAnswer;
   const emptyMessage = noAnswer[language] ?? noAnswer.en;
   let feedback: HomeworkRubricFeedback = await createHomeworkFeedbackDraft(context);
-  if (questionsOnly && isHomeworkFeedback(context.currentFeedback)) {
+  if (components) {
+    feedback = retainHomeworkFeedback(feedback, context.currentFeedback);
+  } else if (questionsOnly && isHomeworkFeedback(context.currentFeedback)) {
     const previous = context.currentFeedback;
     feedback = { ...feedback, testScore: previous.testScore, testResults: previous.testResults, privateTestCases: previous.privateTestCases, code: homeworkRubricReady(feedback.code.criteria) ? previous.code : feedback.code, privateCodePolicyHash: previous.privateCodePolicyHash,
       privateSharedCodeRevision: previous.privateSharedCodeRevision, summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements };
   }
-  if (questionsOnly && (!submission.questions.length || !policy.questions.criteria.length)) throw new AppError(409, "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE", "Submitted challenge answers and a saved answer rubric are required.");
+  if ((questionsOnly || components && assessAnswers) && (!submission.questions.length || !policy.questions.criteria.length)) throw new AppError(409, "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE", "Submitted challenge answers and a saved answer rubric are required.");
   const provided = await savedProvidedTargets(context.activityId);
-  const sources = await gradingSources(submission.files, provided);
+  const sources = usesAi ? await gradingSources(submission.files, provided) : [];
   const numberedSources = sources.map(file => ({ path: file.path,
     numberedText: file.text.split(/\r\n|\r|\n/).map((line, index) => `${index + 1}: ${line}`).join("\n") }));
   let assignmentText = assignment.promptMarkdown;
-  if (assignment.promptPdfAttachmentId) {
+  if (usesAi && assignment.promptPdfAttachmentId) {
     const attachment = await getCodingHomeworkActivityAttachment({ ownerKind: "course_activity", ownerId: context.activityId }, assignment.promptPdfAttachmentId);
     assignmentText += "\n\n" + await extractMaterialPdfText(await readFile(attachment.filePath));
   }
-  if (JSON.stringify(solution?.files ?? []).length > 200_000 || assignmentText.length > 100_000) throw new AppError(413, "HOMEWORK_GRADING_CONTEXT_TOO_LARGE", "The assignment or solution exceeds the AI assessment limit. Review and grade manually.");
+  if (usesAi && (JSON.stringify(solution?.files ?? []).length > 200_000 || assignmentText.length > 100_000)) throw new AppError(413, "HOMEWORK_GRADING_CONTEXT_TOO_LARGE", "The assignment or solution exceeds the AI assessment limit. Review and grade manually.");
   const snapshots: unknown[] = [];
   let connection: Awaited<ReturnType<typeof getCourseAssessmentFeedbackAiAgentConnection>> | undefined;
   const assess = async (kind: "code" | "questions", rubric: HomeworkRubricScore, evidence: unknown, blank: boolean) => {
@@ -203,14 +253,14 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
     throw new AppError(502, "AI_FEEDBACK_GENERATION_FAILED", "Assessment could not be generated. Retry or grade the saved submission manually.");
   };
   const sharedExample = submission.sharedSourceId ? context.batchGuidance?.templates.find(template => record(template.submission).privateSharedSourceId === submission.sharedSourceId && isHomeworkFeedback(template.feedback)) : undefined;
-  if (!questionsOnly && policy.codeWeightPercent > 0) feedback.code = sharedExample ? (sharedExample.feedback as HomeworkRubricFeedback).code : await assess("code", feedback.code, { files: numberedSources }, !sources.some(file => file.text.trim()));
-  if (policy.assessQuestions && (questionsOnly || policy.questionsWeightPercent > 0 || policy.questionWarning.enabled)) for (let index = 0; index < feedback.questions.length; index++) {
+  if (assessCode) feedback.code = sharedExample ? (sharedExample.feedback as HomeworkRubricFeedback).code : await assess("code", feedback.code, { files: numberedSources }, !sources.some(file => file.text.trim()));
+  if (assessAnswers) for (let index = 0; index < feedback.questions.length; index++) {
     const question = submission.questions[index];
     const questionContext = retainedQuestionContext(question);
     const files = questionContext?.filePath ? numberedSources.filter(file => file.path === questionContext.filePath) : numberedSources;
     feedback.questions[index] = { ...await assess("questions", feedback.questions[index], { question: question.questionText, answer: question.studentAnswer ?? "", context: questionContext, files }, !question.studentAnswer?.trim()), id: question.id };
   }
-  const testSuites = questionsOnly ? [] : suitesToRun(policy);
+  const testSuites = runTests ? suitesToRun(policy) : [];
   let testRun: HomeworkTestRun | undefined;
   if (testSuites.length) {
     try {
@@ -227,13 +277,18 @@ async function evaluateHomeworkRubrics(context: Parameters<PluginAiFeedbackHandl
     }
   }
   feedback = calculateHomeworkFeedback(feedback);
-  if (!questionsOnly && feedback.combinedScore === null) throw new AppError(409, "HOMEWORK_GRADING_INCOMPLETE", "Every contributing rubric requires completed scores. Question generation may be disabled for this submission.");
+  if (!components && !questionsOnly && feedback.combinedScore === null) throw new AppError(409, "HOMEWORK_GRADING_INCOMPLETE", "Every contributing rubric requires completed scores. Question generation may be disabled for this submission.");
+  if (components && (await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { updatedAt: true } }))?.updatedAt.getTime() !== assignment.updatedAt.getTime()) {
+    throw new AppError(409, "HOMEWORK_GRADING_CONFLICT", "Grading changed during this run. Refresh and retry.");
+  }
   if (testRun && !context.deferPublication) await saveHomeworkTestRun(submission.id, context.coreAttemptId, testRun);
   const artifact = await prisma.pluginCodingHomeworkReview.create({ data: { submissionId: submission.id, reviewerUserId: context.user.id, score: feedback.combinedScore, maxScore: 100,
     feedback: feedback.summary, rubric: json(feedback), metadata: json({ status: context.deferPublication ? "staged" : "completed", coreAttemptId: context.coreAttemptId,
-      policy, snapshots, language, privateTestRun: context.deferPublication ? testRun : undefined, assessmentScope: questionsOnly ? "questions" : "all", promptVersion: "homework-rubric-v3", model: connection?.model ?? null, provider: connection?.provider ?? "deterministic", latencyMs: Date.now() - startedAt, schemaVersion: "homework-rubric-schema-v1", feedbackHash: hashAiFeedbackValue(feedback), templateAttemptIds: context.batchGuidance?.templates.map(item => item.coreAttemptId) ?? [] }) } });
-  return { feedbackRef: artifact.id, feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback), feedback, gradingResult: homeworkRubricGradingResult(feedback),
-    ...(questionsOnly ? { preserveFinalGradeOverride: true, synchronizeSharedGrading: false, allowUngradedFeedback: true } : {}) };
+      policy, snapshots, language, privateTestRun: context.deferPublication ? testRun : undefined, assessmentScope: questionsOnly || components?.length === 1 && assessAnswers ? "questions" : "all", components, promptVersion: "homework-rubric-v3", model: connection?.model ?? null, provider: connection?.provider ?? "deterministic", latencyMs: Date.now() - startedAt, schemaVersion: "homework-rubric-schema-v1", feedbackHash: hashAiFeedbackValue(feedback), templateAttemptIds: context.batchGuidance?.templates.map(item => item.coreAttemptId) ?? [] }) } });
+  const scoredSelection = assessCode && policy.codeWeightPercent > 0 || assessAnswers && policy.questionsWeightPercent > 0 || Boolean(testRun) && policy.testWeightPercent > 0;
+  return { feedbackRef: artifact.id, feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback), feedback,
+    gradingResult: !components || scoredSelection ? homeworkRubricGradingResult(feedback) : undefined,
+    ...(questionsOnly || components ? { preserveFinalGradeOverride: true, synchronizeSharedGrading: assessCode, allowUngradedFeedback: true } : {}) };
 }
 
 export const homeworkGradeCompletions: PluginGradeCompletionHandler = async ({ activityId, rows }) => {
@@ -290,6 +345,24 @@ async function runHomeworkGradingTests(context: PluginAiFeedbackTeacherReviewCon
   }
 }
 
+function retainHomeworkFeedback(draft: HomeworkRubricFeedback, previous: unknown): HomeworkRubricFeedback {
+  if (!isHomeworkFeedback(previous)) return draft;
+  // Reuse only scores for unchanged rubric criteria and exact question IDs.
+  function compatible(current: HomeworkRubricScore, saved: HomeworkRubricScore) {
+    return homeworkRubricReady(current.criteria) && current.criteria.length === saved.criteria.length
+      && current.criteria.every(item => saved.criteria.some(old => old.id === item.id && old.title === item.title
+        && old.description === item.description && old.weightPercent === item.weightPercent));
+  }
+  return { ...draft, testScore: previous.testScore, testResults: previous.testResults, privateTestCases: previous.privateTestCases,
+    ...(compatible(draft.code, previous.code) && { code: previous.code, privateSharedCodeRevision: previous.privateSharedCodeRevision,
+      privateCodePolicyHash: previous.privateCodePolicyHash ?? draft.privateCodePolicyHash }),
+    questions: draft.questions.map(question => {
+      const priorAnswer = previous.questions.find(item => item.id === question.id);
+      return priorAnswer && compatible(question, priorAnswer) ? priorAnswer : question;
+    }),
+    summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements };
+}
+
 /** Run the deterministic component through the ordinary staff regrade action. */
 export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherReviewContext) {
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId } });
@@ -334,21 +407,7 @@ export async function gradeHomeworkFunctions(context: PluginAiFeedbackTeacherRev
   }
   await saveHomeworkTestRun(submission.id, attempt.id, report);
   const draft = await createHomeworkFeedbackDraft(context);
-  // Keep scores only for the same criteria; a newly completed or changed rubric starts pending.
-  function compatible(current: HomeworkRubricScore, previous: HomeworkRubricScore) {
-    return homeworkRubricReady(current.criteria) && current.criteria.length === previous.criteria.length
-      && current.criteria.every(item => previous.criteria.some(old => old.id === item.id && old.title === item.title
-        && old.description === item.description && old.weightPercent === item.weightPercent));
-  }
-  const feedback = calculateHomeworkFeedback({ ...draft, ...(isHomeworkFeedback(previous) ? {
-    ...(compatible(draft.code, previous.code) && { code: previous.code, privateSharedCodeRevision: previous.privateSharedCodeRevision,
-      privateCodePolicyHash: previous.privateCodePolicyHash ?? draft.privateCodePolicyHash }),
-    questions: draft.questions.map(question => {
-      const priorAnswer = previous.questions.find(item => item.id === question.id);
-      return priorAnswer && compatible(question, priorAnswer) ? priorAnswer : question;
-    }),
-    summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements
-  } : {}), ...result });
+  const feedback = calculateHomeworkFeedback({ ...retainHomeworkFeedback(draft, previous), ...result });
   const studentFeedback = { ...feedback, feedbackRef: "homework-tests:" + randomUUID(), feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback) };
   const grading = homeworkRubricGradingResult(feedback)!;
   return { ...grading, expectedVersions: { attemptUpdatedAt: attempt.updatedAt.toISOString(), gradeUpdatedAt: grade?.updatedAt.toISOString() ?? null }, metadata: { ...grading.metadata, studentFeedback } };

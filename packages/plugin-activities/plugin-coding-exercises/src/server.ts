@@ -33,7 +33,8 @@ import {
   submitCodingExercise,
   submitCodingExercisePreview
 } from "./executions";
-import { AppError } from "@cognelo/core";
+import { AppError, getCourseAssessmentFeedbackPolicy } from "@cognelo/core";
+import { getCodingExercisePrivateConfig } from "./executions";
 import {
   createCodingExerciseTeacherFeedbackDraft,
   evaluateCodingExerciseAttemptWithAi,
@@ -109,6 +110,20 @@ export const codingExercisesServerPlugin: ServerActivityPlugin = {
       return regradeCodingExerciseAttempt({
         user, courseId, groupId, activityId, coreAttemptId, executionId: pluginAttemptRef, activity
       });
+    }
+  },
+  automaticGrading: {
+    activityTypeKeys: ["coding-exercise"],
+    async list({ user, courseId, activityId, attempts }) {
+      const attemptIds = attempts.filter(attempt => attempt.pluginAttemptRef).map(attempt => attempt.id);
+      if (!attemptIds.length) return [];
+      const { aiFeedback } = await getCodingExercisePrivateConfig({ activityId });
+      const runnable = aiFeedback.testsEnabled !== false && await prisma.pluginCodingExerciseHiddenTest.findFirst({ where: { activityId, isEnabled: true }, select: { id: true } });
+      const aiReady = aiFeedback.enabled && (await getCourseAssessmentFeedbackPolicy(user, courseId)).enabled;
+      return [
+        ...(runnable ? [{ id: "regrade", kind: "regrade" as const, attemptIds }] : []),
+        ...(aiReady ? [{ id: "ai", kind: "ai" as const, attemptIds }] : [])
+      ];
     }
   },
   studentGradeReport: {

@@ -60,6 +60,8 @@ Under **Grading → General**, independently enable function tests, the code rub
 
 In **Review and grade**, **Test results** shows the selected submission’s latest grading run by function, with expected and actual output and compiler diagnostics. See [test run details](docs/GRADING.md#test-run-details).
 
+**Rerun automatic grading** offers the configured function tests, AI code rubric, and AI challenge-answer assessment for the selected submission or report section. See [teacher grading](docs/GRADING.md#teacher-grading).
+
 Download an individual grading PDF from the teacher results or review dialog. Students can download their own report after grade release. See [grading reports](docs/GRADING.md#grading-report-pdf).
 
 AI criterion feedback explains every deduction with all supporting examples from submitted code or answers, entirely inside the existing Feedback / Rétroaction text. Every code example cites its exact submitted filename and file line number/range using privately numbered frozen source. Each criterion comment supports 50,000 characters; existing JSONB storage needs no migration. See [grading evidence and limits](docs/GRADING.md#teacher-grading).

@@ -1,7 +1,7 @@
 import { homeworkSourceLanguage } from "./source-language";
 import { homeworkGenerateFunctionTests, homeworkApproveFunctionTest, homeworkValidateFunctionTests } from "./function-test-service";
 import { homeworkGradebookActionService } from "./gradebook-actions";
-import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } from "./rubric-grading";
+import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags, homeworkAutomaticGrading } from "./rubric-grading";
 import { homeworkSharedGrading } from "./shared-rubric";
 import { exportHomeworkGradingReport } from "./grading-report";
 import { homeworkRubricRoutes } from "./rubric-routes";
@@ -72,6 +72,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     }
   },
   sharedGrading: homeworkSharedGrading,
+  automaticGrading: homeworkAutomaticGrading,
   gradeCompletion: { activityTypeKeys: ["coding-homework-grader"], getCompletions: homeworkGradeCompletions },
   evaluationFlags: { activityTypeKeys: ["coding-homework-grader"], getFlags: homeworkEvaluationFlags },
   studentGradeReport: { activityTypeKeys: ["coding-homework-grader"], getReport: getHomeworkStudentGradeReport },

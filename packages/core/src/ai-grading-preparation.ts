@@ -2,7 +2,7 @@ import type { CurrentUser } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
 import { resolvePluginAiFeedbackHandler, resolvePluginAiFeedbackPublisher, resolvePluginAiFeedbackTeacherReviewHandler,
   resolvePluginAiGradingBatchHandler, type PluginAiFeedbackResult, type PluginAiFeedbackTeacherReviewContext,
-  type PluginAiGradingBatchGuidance, resolvePluginAiFeedbackAdditionalActions } from "@cognelo/activity-sdk/server";
+  type PluginAiGradingBatchGuidance, resolvePluginAiFeedbackAdditionalActions, resolvePluginAutomaticGrading } from "@cognelo/activity-sdk/server";
 import { AppError } from "./errors";
 import { getActivityAttemptRegradeContext, recordActivityAttemptGradingResult, recordActivityAttemptAiFeedback } from "./gradebook";
 import { getTeacherAttemptAiFeedbackReview, recordAiFeedbackResearchEvent } from "./ai-feedback";
@@ -10,7 +10,7 @@ import { resolveTestAiGradingGuidance } from "./test-ai-grading";
 import { recordTestItemAiFeedback, recalculateTestAttemptGrade } from "./test-execution";
 import { assertNoRequiredGradingReview } from "./grading-review";
 
-export type AiGradingGuidance = { instructions?: string; templateAttemptIds?: string[]; actionId?: string };
+export type AiGradingGuidance = { instructions?: string; templateAttemptIds?: string[]; actionId?: string; componentIds?: string[] };
 type Evaluation = { activityId: string; activityTypeKey: string; testItemId?: string; expectedUpdatedAt?: string; evaluation: PluginAiFeedbackResult };
 export type PreparedAiGrading = {
   attemptId: string;
@@ -31,7 +31,24 @@ export async function prepareAiGradingAttempt(user: CurrentUser, courseId: strin
   const prepared: PreparedAiGrading = { attemptId, activityTypeKey: context.activityTypeKey,
     expected: { attempt: before.updatedAt.toISOString(), grade: grade?.updatedAt.toISOString() ?? null,
       children: Object.fromEntries(before.testItemAttempts.map(child => [child.testItemId, child.updatedAt.toISOString()])) }, evaluations: [] };
-  if (context.activityTypeKey === "test") {
+  if (options.componentIds) {
+    const plugin = resolvePluginAutomaticGrading(context.activityTypeKey);
+    const candidate = { id: attemptId, groupId: context.groupId, pluginAttemptRef: context.pluginAttemptRef ?? null };
+    const choices = await plugin?.list({ user, courseId, activityId: context.activityId, attempts: [candidate] });
+    const componentIds = options.componentIds.filter(id => choices?.some(option => option.id === id && option.attemptIds.includes(attemptId)));
+    if (!plugin?.evaluate || !componentIds.length || componentIds.length !== options.componentIds.length) throw new AppError(409, "AUTOMATIC_GRADING_OPTION_UNAVAILABLE", "The grading options or submission changed.");
+    assertStagingSupported(context.activityTypeKey);
+    const batchGuidance = (options.instructions !== undefined || options.templateAttemptIds?.length)
+      && choices?.some(option => option.batchGuidance && componentIds.includes(option.id))
+      ? await resolveBatchGuidance({ user, courseId, targetAttemptId: attemptId, targetActivityId: context.activityId,
+        activityTypeKey: context.activityTypeKey, instructions: options.instructions, templateAttemptIds: options.templateAttemptIds ?? [] }) : undefined;
+    const { feedback: currentFeedback } = await getTeacherAttemptAiFeedbackReview(user, courseId, attemptId);
+    await checkRunning();
+    const evaluation = await plugin.evaluate({ user, courseId, groupId: context.groupId, activityId: context.activityId,
+      coreAttemptId: attemptId, pluginAttemptRef: context.pluginAttemptRef, activity: context.activity,
+      triggerKind: "teacher_batch", deferPublication: true, componentIds, currentFeedback, batchGuidance });
+    prepared.evaluations.push({ activityId: context.activityId, activityTypeKey: context.activityTypeKey, evaluation });
+  } else if (context.activityTypeKey === "test") {
     if (options.actionId) throw new AppError(400, "AI_GRADING_ACTION_UNAVAILABLE", "This assessment action is unavailable for compound Tests.");
     if (options.instructions !== undefined) throw new AppError(400, "TEST_AI_INSTRUCTIONS_QUESTION_SPECIFIC", "A Test uses each question's saved instructions.");
     const { review, guidance } = await resolveTestAiGradingGuidance(user, courseId, attemptId, options.templateAttemptIds ?? []);

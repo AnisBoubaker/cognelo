@@ -4,8 +4,9 @@ import { test, expect } from "./fixtures/bank-course";
 import { responseJson } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials, credentialsFor } from "./fixtures/auth";
 import { homeworkModelFixture } from "./fixtures/homework-model";
-import { openActivityReportActions } from "./fixtures/gradebook-ui";
+import { openActivityReportActions, openAutomaticGradingOptions, runOnlyGradingOption } from "./fixtures/gradebook-ui";
 import { homeworkAssessmentPolicy as policy, prepareHomeworkAssessment as prepare, submitHomeworkAnswers as submitAnswers } from "./fixtures/homework-assessment";
+import { homeworkGradingPolicy } from "../../packages/plugin-activities/plugin-coding-homework-grader/src/rubric";
 
 test("a student's challenge-answer action assesses only that student and leaves another eligible student untouched", async ({ bankCourse: data, teacherApi: api, browser }) => {
   test.setTimeout(120_000);
@@ -23,7 +24,7 @@ test("a student's challenge-answer action assesses only that student and leaves 
     await page.goto(`/courses/${data.courseId}/gradebook/activities/${id}`);
     const peerRow = page.locator(".table-row-gradebook-detail").filter({ hasText: email });
     await peerRow.getByRole("button", { name: /^Actions for / }).click();
-    await expect(page.getByRole("menuitem", { name: "Assess challenge answers with AI", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Rerun automatic grading", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await submitAnswers(peer, endpoint, 0);
     await page.reload();
@@ -31,18 +32,17 @@ test("a student's challenge-answer action assesses only that student and leaves 
     const studentName = await studentRow.locator("strong").first().innerText();
     const openAction = async () => {
       await studentRow.getByRole("button", { name: /^Actions for / }).click();
-      await page.getByRole("menuitem", { name: "Assess challenge answers with AI", exact: true }).click();
-      return page.getByRole("dialog", { name: "Assess challenge answers with AI", exact: true });
+      return openAutomaticGradingOptions(page);
     };
     const cancelled = await openAction();
     await expect(cancelled).toContainText(studentName);
-    await expect(cancelled).toContainText("only this student's");
+    await expect(cancelled.getByRole("checkbox", { name: "Grade challenge answers with AI", exact: true })).toBeChecked();
     await cancelled.getByRole("button", { name: "Cancel", exact: true }).click();
     expect(model.requests.filter(request => request.systemPrompt?.includes("You assess programming homework"))).toHaveLength(0);
     const confirmation = await openAction();
     const creation = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith(`/activities/${id}/ai-grading-runs`));
-    await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
-    expect((await creation).postDataJSON()).toEqual({ actionId: "challenge-answers", attemptIds: [attempt.id] });
+    await runOnlyGradingOption(confirmation, "Grade challenge answers with AI");
+    expect((await creation).postDataJSON()).toEqual({ componentIds: ["challenge-answers"], attemptIds: [attempt.id] });
     await expect(studentRow.getByRole("button", { name: "Possible unauthorized assistance", exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(peerRow.getByRole("button", { name: "Possible unauthorized assistance", exact: true })).toHaveCount(0);
     expect(model.requests.filter(request => request.systemPrompt?.includes("You assess programming homework"))).toHaveLength(2);
@@ -57,7 +57,7 @@ test("challenge-only class assessment preserves code, updates answer grades, and
   test.setTimeout(120_000);
   const model = await homeworkModelFixture(data), student = await createAuthenticatedApi("student");
   try {
-    const { course, id, base, attempt } = await prepare(data, api, model, student);
+    const { course, id, base, attempt } = await prepare(data, api, model, student, 30, { includeTests: true });
     const page = await model.page(browser);
     await page.goto(`/courses/${data.courseId}/activities/${id}`);
     await page.getByRole("tab", { name: "Grading", exact: true }).click();
@@ -71,11 +71,12 @@ test("challenge-only class assessment preserves code, updates answer grades, and
     const draft = (await responseJson<{ review: { feedback: { code: { criteria: Array<{ scorePercent: number | null; feedback: string }> } } } }>(await api.get(reviewPath))).review.feedback;
     draft.code.criteria[0].scorePercent = 90; draft.code.criteria[0].feedback = "Preserve this teacher code assessment.";
     await responseJson(await api.patch(reviewPath, { data: { feedback: draft, expectedFeedbackHash: null } }));
-    await page.goto(`/courses/${data.courseId}/gradebook/activities/${id}`);
+    await page.goto(`/courses/${data.courseId}/gradebook/activities/${id}?groupId=${data.groupId}`);
     await openActivityReportActions(page);
-    await page.getByRole("menuitem", { name: "Assess challenge answers with AI", exact: true }).click();
-    const confirmation = page.getByRole("dialog", { name: "Assess challenge answers with AI", exact: true });
-    await confirmation.getByRole("button", { name: "Confirm", exact: true }).click();
+    const confirmation = await openAutomaticGradingOptions(page);
+    await expect(confirmation.getByRole("checkbox", { checked: true })).toHaveCount(3);
+    await expect(confirmation.getByRole("checkbox", { name: "Re-run automated tests", exact: true })).toBeChecked();
+    await runOnlyGradingOption(confirmation, "Grade challenge answers with AI");
     const flag = page.getByRole("button", { name: "Possible unauthorized assistance", exact: true });
     await expect(flag).toBeVisible({ timeout: 30_000 });
     await flag.focus();
@@ -88,11 +89,36 @@ test("challenge-only class assessment preserves code, updates answer grades, and
     const assessments = model.requests.filter(request => request.systemPrompt?.includes("You assess programming homework"));
     expect(assessments).toHaveLength(2);
     expect(assessments.every(request => JSON.parse(request.userPrompt!).evidence.answer !== undefined)).toBe(true);
-    const current = (await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> } }>(await api.get(`${base}/authoring`))).assignment;
+    const gradedRow = page.locator(".table-row-gradebook-detail").filter({ hasText: credentialsFor("student").email });
+    await gradedRow.getByRole("button", { name: /^Actions for / }).click();
+    await runOnlyGradingOption(await openAutomaticGradingOptions(page), "Grade the code according to the rubric with AI");
+    await expect.poll(async () => (await (await api.get(reviewPath)).json()).review.feedback.combinedScore).toBe(74);
+    const codeRun = (await (await api.get(reviewPath)).json()).review;
+    expect(codeRun.feedback).toMatchObject({ codeScore: 80, questionsScore: 60 });
+    expect(codeRun.submission.latestTestRun).toBeNull();
+    expect(model.requests.filter(request => request.systemPrompt?.includes("You assess programming homework") && JSON.parse(request.userPrompt!).evidence.answer !== undefined)).toHaveLength(2);
+    const authoring = await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> }; requirements: { requirements: unknown } }>(await api.get(`${base}/authoring`));
+    const current = authoring.assignment, requirements = authoring.requirements.requirements;
+    const runner = await prisma.executionRunner.findFirst({ where: { runnerType: "judge0", isEnabled: true }, orderBy: [{ position: "asc" }, { id: "asc" }] });
+    if (runner && ["localhost", "127.0.0.1"].includes(new URL(runner.baseUrl).hostname)) {
+      const grading = homeworkGradingPolicy(current.settings);
+      await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: {
+        ...grading, codeWeightPercent: 50, testWeightPercent: 20, functionTests: grading.functionTests!.map(suite => ({ ...suite, weight: 1 }))
+      } } }, requirements } }));
+      const { run } = await responseJson<{ run: { id: string } }>(await model.api.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: {
+        attemptIds: [attempt.id], componentIds: ["function-tests", "code-rubric", "challenge-answers"]
+      } }));
+      const runPath = `${course}/gradebook/ai-grading-runs/${run.id}`;
+      await responseJson(await model.api.post(`${runPath}/attempts/${attempt.id}`));
+      await responseJson(await model.api.patch(runPath, { data: { action: "finish" } }));
+      const combined = (await (await api.get(reviewPath)).json()).review;
+      expect(combined.feedback).toMatchObject({ codeScore: 80, questionsScore: 60, testScore: 100, combinedScore: 78 });
+      expect(combined.submission.latestTestRun.cases[0]).toMatchObject({ title: "Addition", passed: true });
+    }
     const meanPolicy = { ...policy(), questionWarning: { enabled: true, thresholdPercent: 60, mode: "mean" } };
-    await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: meanPolicy } }, requirements: {} } }));
+    await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: meanPolicy } }, requirements } }));
     await page.reload(); await expect(flag).toHaveCount(0);
-    await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: { ...meanPolicy, questionWarning: { ...meanPolicy.questionWarning, thresholdPercent: 65 } } } }, requirements: {} } }));
+    await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: { ...meanPolicy, questionWarning: { ...meanPolicy.questionWarning, thresholdPercent: 65 } } } }, requirements } }));
     await page.reload(); await expect(flag).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 }); await flag.click();
     await expect(page.getByRole("tooltip")).toContainText("average 60% is below 65%");
@@ -105,10 +131,15 @@ test("challenge-only class assessment preserves code, updates answer grades, and
     expect((await student.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: { actionId: "challenge-answers", attemptIds: [attempt.id] } })).status()).toBe(403);
     await responseJson(await api.put(`${base}/authoring`, { data: { assignment: { ...current, settings: { ...current.settings, grading: {
       ...meanPolicy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0
-    } } }, requirements: {} } }));
+    } } }, requirements } }));
     await page.reload(); await expect(flag).toHaveCount(0);
     await openActivityReportActions(page);
     await expect(page.getByRole("menuitem", { name: "Assess challenge answers with AI", exact: true })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Rerun automatic grading", exact: true }).click();
+    const single = page.getByRole("dialog", { name: "Prepare batch AI grading", exact: true });
+    await expect(single).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Rerun automatic grading", exact: true })).toHaveCount(0);
+    await single.getByRole("button", { name: "Cancel", exact: true }).click();
     expect((await model.api.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: { actionId: "challenge-answers", attemptIds: [attempt.id] } })).status()).toBe(409);
   } finally { await student.dispose(); await model.close(); }
 });

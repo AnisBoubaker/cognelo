@@ -1,4 +1,4 @@
-import { openActivityReportActions } from "./fixtures/gradebook-ui";
+import { openActivityReportActions, openAutomaticGradingOptions, runOnlyGradingOption } from "./fixtures/gradebook-ui";
 import { createServer } from "node:http";
 import { prisma } from "@cognelo/db";
 import { encryptCredential } from "@cognelo/core";
@@ -97,7 +97,7 @@ test("atomic Test AI grading supports cancel, keep, discard, failed requests and
     reset("gate-third");
     await page.goto(`/courses/${data.courseId}/gradebook/activities/${activityId}`);
     await openActivityReportActions(page);
-    await page.getByRole("menuitem", { name: "AI-assess all submissions", exact: true }).click();
+    await runOnlyGradingOption(await openAutomaticGradingOptions(page), "Grade with AI");
     await page.getByRole("dialog", { name: "Prepare batch AI grading" }).getByRole("button", { name: "Start AI grading", exact: true }).click();
     await expect.poll(() => calls, { timeout: 30_000 }).toBe(3);
     expect(await evidence()).toEqual(before);
