@@ -1288,6 +1288,8 @@ export const arMessages = {
       noGeneratedFeedback: "لم يتم إنشاء ملاحظات بالذكاء الاصطناعي لهذه المحاولة.",
       generatedFeedbackTitle: "ملاحظات الذكاء الاصطناعي المُنشأة",
       activityReportsTabsLabel: "تقارير النشاط",
+      reportAllSections: "كل الأقسام",
+      reportNoTeam: "الطلاب غير المنضمين إلى فريق",
       editActivityTitle: "تعديل النشاط",
       backToActivityOverview: "العودة إلى نظرة عامة على النشاط",
       backToStudentResults: "العودة إلى نتائج الطلاب",

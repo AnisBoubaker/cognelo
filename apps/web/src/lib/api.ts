@@ -1241,6 +1241,7 @@ export type CourseGradebook = {
     conceptId?: string;
   };
   groups: Array<{ id: string; title: string }>;
+  activityGroups?: Array<{ id: string; title: string }>;
   activities: Array<{ id: string; title: string }>;
   concepts?: Array<{ id: string; title: string }>;
   items: CourseGradebookItemSummary[];
@@ -1314,6 +1315,7 @@ export type GradeCompletion = {
 };
 
 export type CourseGradebookRow = {
+  team?: { id: string; title: string } | null;
   evaluationFlags?: import("@cognelo/contracts").EvaluationFlag[];
   evaluationFlagReview?: import("@cognelo/contracts").EvaluationFlagReview;
   gradingReviews?: GradingReview[];

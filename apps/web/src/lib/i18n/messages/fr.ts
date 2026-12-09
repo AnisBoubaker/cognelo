@@ -1344,6 +1344,8 @@ export const frMessages = {
       detailedResults: "Resultats detailles",
       inspectAttempts: "Consulter les tentatives",
       activityReportsTabsLabel: "Rapports de l'activité",
+      reportAllSections: "Toutes les sections",
+      reportNoTeam: "Étudiants sans équipe",
       editActivityTitle: "Modifier l'activité",
       backToActivityOverview: "Retour à la vue d’ensemble de l’activité",
       backToStudentResults: "Retour aux résultats des étudiants",

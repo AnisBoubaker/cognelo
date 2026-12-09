@@ -1,6 +1,6 @@
 # Activity logs and student actions
 
-Every teacher activity report has **Class overview**, **Student results**, and **Logs** tabs, whether entered from Content or Gradebook. Content still opens Class overview by default. Logs and editor return links preserve the activity, origin and optional section. The separate Programming Homework Student submissions panel is removed. Individual cancellation and challenge reset live in each student’s shared three-dot menu, alongside grading, reopening, deletion and downloads. Activity-wide submission operations appear in the report’s Activity actions menu and follow its section filter.
+Every teacher activity report has **Class overview**, **Student results**, and **Logs** tabs, whether entered from Content or Gradebook. Content still opens Class overview by default. The report's **Section** selector sits next to the tabs and scopes all three views. Logs and editor return links preserve the activity, origin and optional section. The separate Programming Homework Student submissions panel is removed. Individual cancellation and challenge reset live in each student’s shared three-dot menu, alongside grading, reopening, deletion and downloads. Activity-wide submission operations appear in the report’s Activity actions menu and follow its section filter.
 
 ## Recorded history
 

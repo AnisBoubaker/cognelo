@@ -1345,6 +1345,8 @@ export const enMessages = {
       detailedResults: "Detailed results",
       inspectAttempts: "Inspect attempts",
       activityReportsTabsLabel: "Activity reports",
+      reportAllSections: "All sections",
+      reportNoTeam: "Students without a team",
       editActivityTitle: "Edit activity",
       backToActivityOverview: "Back to activity overview",
       backToStudentResults: "Back to student results",

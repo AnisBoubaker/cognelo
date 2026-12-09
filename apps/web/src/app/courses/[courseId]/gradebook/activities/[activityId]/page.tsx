@@ -18,7 +18,7 @@ import { AiGradingRunDialog } from "@/components/ai-grading-run-dialog";
 import { DialogHeader } from "@cognelo/activity-ui";
 
 import Link from "next/link";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ContextMenu, ProgressDialog, useDialogs, useNotifications } from "@cognelo/activity-ui";
 import { createMcqClient } from "@cognelo/plugin-mcq";
@@ -70,7 +70,11 @@ export default function GradebookActivityResultsPage() {
   const searchParams = useSearchParams();
   const { courseId, activityId } = params;
   const router = useRouter();
+  const pathname = usePathname();
   const groupId = searchParams.get("groupId") || undefined;
+  const scopeKey = JSON.stringify([courseId, activityId, groupId]);
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
   const origin = searchParams.get("origin") === "content" ? "content" : "gradebook";
   const requestedReportTab = searchParams.get("report") === "logs" ? "logs" : searchParams.get("report") === "overview" ? "overview" : searchParams.get("report") === "students" ? "students" : null;
   const { locale, t } = useI18n();
@@ -80,7 +84,10 @@ export default function GradebookActivityResultsPage() {
   const mcqClient = useMemo(() => createMcqClient(apiRequest), []);
   const parsonsClient = useMemo(() => createParsonsClient(apiRequest), []);
   const [course, setCourse] = useState<Course | null>(null);
-  const [gradebook, setGradebook] = useState<CourseGradebook | null>(null);
+  const [gradebookSnapshot, setGradebook] = useState<CourseGradebook | null>(null);
+  const [reportLoadError, setReportLoadError] = useState<string | null>(null);
+  const activityGradebook = gradebookSnapshot?.filters.activityId === activityId ? gradebookSnapshot : null;
+  const gradebook = activityGradebook?.filters.groupId === (groupId ?? null) ? activityGradebook : null;
   const [inProgressAttempts, setInProgressAttempts] = useState<CourseActivityInProgressAttempt[]>([]);
   const [studentProgress, setStudentProgress] = useState<ActivityStudentProgress[]>([]);
   const [studentProgressError, setStudentProgressError] = useState<string | null>(null);
@@ -154,15 +161,17 @@ export default function GradebookActivityResultsPage() {
   const requestStudentProgress = useCallback(async () => {
     try {
       const result = await api.courseActivityProgress(courseId, activityId, groupId);
+      if (scopeRef.current !== scopeKey) return null;
       progressErrorRef.current = null; setStudentProgressError(null);
       return result;
     } catch (error) {
+      if (scopeRef.current !== scopeKey) return null;
       const message = error instanceof Error ? error.message : t("courseDetail.progressLoadError");
       if (progressErrorRef.current !== message) notifications.error(message);
       progressErrorRef.current = message; setStudentProgressError(message);
       return null;
     }
-  }, [activityId, courseId, groupId, notifications, t]);
+  }, [activityId, courseId, groupId, notifications, scopeKey, t]);
 
   const refresh = useCallback(async () => {
     const [courseResult, gradebookResult, inProgressResult] = await Promise.all([
@@ -170,24 +179,41 @@ export default function GradebookActivityResultsPage() {
       api.courseGradebook(courseId, { activityId, groupId }),
       requestStudentProgress()
     ]);
+    if (scopeRef.current !== scopeKey) return;
     setCourse(courseResult.course);
     setGradebook(gradebookResult.gradebook);
     if (inProgressResult) { setInProgressAttempts(inProgressResult.attempts); setStudentProgress(inProgressResult.progress ?? []); }
-  }, [activityId, courseId, groupId, requestStudentProgress]);
+  }, [activityId, courseId, groupId, requestStudentProgress, scopeKey]);
 
   const aiGrading = useAiGradingRun(courseId, activityId, refresh, groupId);
   const refreshAiActions = aiGrading.refreshActions;
   useEffect(() => { if (gradebook) void refreshAiActions().catch(() => {}); }, [gradebook, refreshAiActions]);
 
+  const loadReport = useCallback(() => {
+    setReportLoadError(null);
+    refresh().catch((err) => {
+      if (scopeRef.current === scopeKey) setReportLoadError(err instanceof Error ? err.message : t("courseDetail.loadError"));
+    });
+  }, [refresh, scopeKey, t]);
+
   useEffect(() => {
     setInProgressAttempts([]);
     setStudentProgress([]);
-    refresh().catch((err) => notifications.error(err instanceof Error ? err.message : t("courseDetail.loadError")));
-  }, [notifications, refresh, t]);
+    setReviewAll(null);
+    loadReport();
+  }, [loadReport]);
 
   useEffect(() => {
     setReportTab(requestedReportTab ?? (origin === "content" ? "overview" : "students"));
   }, [origin, requestedReportTab]);
+
+  function selectSection(value: string) {
+    const search = new URLSearchParams(searchParams.toString());
+    if (value) search.set("groupId", value);
+    else search.delete("groupId");
+    search.set("report", reportTab);
+    router.replace(`${pathname}?${search}`, { scroll: false });
+  }
 
   useEffect(() => {
     if (reportTab !== "students") return;
@@ -211,7 +237,7 @@ export default function GradebookActivityResultsPage() {
         setStudentProgress(result.progress ?? []);
         if (completed || finished || ipChanged) {
           const updated = await api.courseGradebook(courseId, { activityId, groupId });
-          if (!cancelled) setGradebook(updated.gradebook);
+          if (!cancelled && scopeRef.current === scopeKey) setGradebook(updated.gradebook);
         }
       } catch {
         // Keep the last successful live status; the full page load owns visible error reporting.
@@ -223,7 +249,7 @@ export default function GradebookActivityResultsPage() {
       cancelled = true;
       window.clearInterval(intervalId);
     };
-  }, [activityId, courseId, groupId, reportTab, requestStudentProgress]);
+  }, [activityId, courseId, groupId, reportTab, requestStudentProgress, scopeKey]);
 
   const rows = useMemo(() => gradebook?.rows ?? [], [gradebook]);
   const inProgressAttemptByParticipant = useMemo(() => new Map(
@@ -305,7 +331,10 @@ export default function GradebookActivityResultsPage() {
   }
 
   async function openReviewAll() {
-    setReviewAll({ loading: true, error: "", submissions: [] });
+    const saveReview = (review: typeof reviewAll) => {
+      if (scopeRef.current === scopeKey) setReviewAll(review);
+    };
+    saveReview({ loading: true, error: "", submissions: [] });
     try {
       if (activityTypeKey !== "test") {
         const activityResult = await api.activity(courseId, activityId);
@@ -384,7 +413,7 @@ export default function GradebookActivityResultsPage() {
             t
           } as Parameters<typeof renderTestReviewAllItem>[0];
         }
-        setReviewAll({ loading: false, error: "", submissions: [], activityTypeKey, config: activityResult.activity.config ?? {}, responses, solution, tests, rubricCriteria, mcqContext });
+        saveReview({ loading: false, error: "", submissions: [], activityTypeKey, config: activityResult.activity.config ?? {}, responses, solution, tests, rubricCriteria, mcqContext });
         return;
       }
       const reviewTargets = rows.flatMap((row) => {
@@ -399,11 +428,12 @@ export default function GradebookActivityResultsPage() {
         isLate: attempt.isLate,
         review: (await api.testAttemptReview(courseId, attempt.id)).review
       })));
-      setReviewAll({ loading: false, error: "", submissions });
+      saveReview({ loading: false, error: "", submissions });
     } catch (err) {
+      if (scopeRef.current !== scopeKey) return;
       const message = err instanceof Error ? err.message : t("courseDetail.answerLoadError");
       notifications.error(message);
-      setReviewAll({ loading: false, error: message, submissions: [] });
+      saveReview({ loading: false, error: message, submissions: [] });
     }
   }
 
@@ -857,11 +887,30 @@ export default function GradebookActivityResultsPage() {
   }
 
   const groupedRows = useMemo(() => {
+    const order = new Intl.Collator(locale, { numeric: true });
     return [...rows].sort((left, right) => {
-      const groupDelta = left.groupTitle.localeCompare(right.groupTitle);
-      return groupDelta === 0 ? left.participantName.localeCompare(right.participantName) : groupDelta;
+      return order.compare(left.groupTitle, right.groupTitle)
+        || left.groupId.localeCompare(right.groupId)
+        || Number(!left.team) - Number(!right.team)
+        || order.compare(left.team?.title ?? "", right.team?.title ?? "")
+        || (left.team?.id ?? "").localeCompare(right.team?.id ?? "")
+        || order.compare(left.participantName, right.participantName);
     });
-  }, [rows]);
+  }, [rows, locale]);
+  const teamSections = useMemo(() => {
+    if (!groupedRows.some(row => row.team !== undefined)) return [];
+    const sections = new Map<string, CourseGradebookRow[]>();
+    for (const row of groupedRows) {
+      const key = `${row.groupId}:${row.team?.id ?? "unassigned"}`;
+      const section = sections.get(key);
+      if (section) section.push(row);
+      else sections.set(key, [row]);
+    }
+    return [...sections];
+  }, [groupedRows]);
+  const sectionOptions = useMemo(() => [...(activityGradebook?.activityGroups ?? [])].sort((a, b) =>
+    a.title.localeCompare(b.title, locale, { numeric: true })
+  ), [activityGradebook, locale]);
 
   async function openReviewAndGrade(row: CourseGradebookRow) {
     if (supportsAiFeedbackReview(row.activityTypeKey) || getManualGradingRenderer(row.activityTypeKey)) {
@@ -876,6 +925,38 @@ export default function GradebookActivityResultsPage() {
       message: t("courseDetail.feedbackReviewDiscardConfirm"),
       confirmVariant: "danger"
     });
+  }
+
+  function renderStudentRow(row: CourseGradebookRow) {
+    return (
+      <GradebookStudentRow
+        key={`${row.gradebookItemId}-${row.participantId}`}
+        row={row}
+        inProgressAttempt={inProgressAttemptByParticipant.get(`${row.groupId}:${row.participantId}`) ?? null}
+        progress={studentProgressByParticipant.get(`${row.groupId}:${row.participantId}`) ?? null}
+        progressUnavailable={studentProgressError !== null}
+        locale={locale}
+        savingGradeKey={savingGradeKey}
+        onInspectWork={setInspectionRow}
+        onReviewAndGrade={openReviewAndGrade}
+        onDeleteSubmission={setSubmissionDeletionRow}
+        onExportAnswers={(row) => setAnswerExportTarget({ participantId: row.participantId })}
+        pluginActions={pluginActions.actions.filter(action => action.scope === "participant" && action.participantIds.includes(row.participantId))}
+        pluginActionBusy={pluginActions.busy}
+        onPluginAction={(action) => void pluginActions.download(action, row.participantId)}
+        studentActions={studentActions.actions.filter(action => action.participantId === row.participantId && action.groupId === row.groupId)}
+        studentActionBusy={studentActions.busy}
+        onStudentAction={action => void studentActions.execute(action)}
+        onReopenSubmission={reopenSubmission}
+        onRegrade={regradeRow}
+        onGenerateAiFeedback={generateAiFeedbackForRow}
+        aiActions={additionalAiActionsForRow(row, aiGrading.actions)}
+        aiActionBusy={aiGrading.busy || Boolean(aiGrading.run)}
+        onAiAction={action => { void runAdditionalAiAction(action, row); }}
+        onReviewEvaluationFlag={setEvaluationFlagRow}
+        t={t}
+      />
+    );
   }
 
   const reportMenuActions: ActivityReportMenuAction[] = [];
@@ -929,31 +1010,45 @@ export default function GradebookActivityResultsPage() {
             </div>
             <button className="secondary" type="button" onClick={openActivityMessenger}><AppIcon name="messages" />{t("activityMessenger.openUnreadMessages")}</button>
           </aside> : null}
-          <div className="tab-strip" role="tablist" aria-label={t("courseDetail.activityReportsTabsLabel")}>
-            <button
-              aria-selected={reportTab === "overview"}
-              className={`tab-button ${reportTab === "overview" ? "is-active" : ""}`}
-              role="tab"
-              type="button"
-              onClick={() => setReportTab("overview")}
-            >
-              {t("courseDetail.reviewAll")}
-            </button>
-            <button
-              aria-selected={reportTab === "students"}
-              className={`tab-button ${reportTab === "students" ? "is-active" : ""}`}
-              role="tab"
-              type="button"
-              onClick={() => setReportTab("students")}
-            >
-              {t("courseDetail.studentResultsTitle")}
-            </button>
-            <button aria-selected={reportTab === "logs"} className={`tab-button ${reportTab === "logs" ? "is-active" : ""}`} role="tab" type="button" onClick={() => setReportTab("logs")}>{t("activityLogs.title")}</button>
+          <div className="tab-strip activity-report-toolbar">
+            <div className="activity-report-tablist" role="tablist" aria-label={t("courseDetail.activityReportsTabsLabel")}>
+              <button
+                aria-selected={reportTab === "overview"}
+                className={`tab-button ${reportTab === "overview" ? "is-active" : ""}`}
+                role="tab"
+                type="button"
+                onClick={() => setReportTab("overview")}
+              >
+                {t("courseDetail.reviewAll")}
+              </button>
+              <button
+                aria-selected={reportTab === "students"}
+                className={`tab-button ${reportTab === "students" ? "is-active" : ""}`}
+                role="tab"
+                type="button"
+                onClick={() => setReportTab("students")}
+              >
+                {t("courseDetail.studentResultsTitle")}
+              </button>
+              <button aria-selected={reportTab === "logs"} className={`tab-button ${reportTab === "logs" ? "is-active" : ""}`} role="tab" type="button" onClick={() => setReportTab("logs")}>{t("activityLogs.title")}</button>
+            </div>
+            {sectionOptions.length > 0 && <label className="activity-report-section-filter">
+              <span>{t("studentGroupings.section")}</span>
+              <select value={groupId ?? ""} onChange={event => selectSection(event.target.value)}>
+                <option value="">{t("courseDetail.reportAllSections")}</option>
+                {groupId && !sectionOptions.some(section => section.id === groupId) && <option value={groupId}>{groupTitle ?? groupId}</option>}
+                {sectionOptions.map(section => <option key={section.id} value={section.id}>{section.title}</option>)}
+              </select>
+            </label>}
           </div>
+          {reportLoadError && <div className="inline-panel stack" role="alert">
+            <p>{reportLoadError}</p>
+            <button type="button" className="secondary" onClick={loadReport}><AppIcon name="refresh" />{t("workInspection.retry")}</button>
+          </div>}
 
           {reportTab === "overview" ? (
             <div role="tabpanel">
-              {!reviewAll ? <p className="muted">{t("courseDetail.loadingStudentAnswers")}</p> : isTest ? (
+              {!reviewAll ? !reportLoadError && <p className="muted">{t("courseDetail.loadingStudentAnswers")}</p> : isTest ? (
                 <TestReviewAllPanel
                   activityTitle={activityTitle}
                   participantCount={rows.length}
@@ -993,7 +1088,7 @@ export default function GradebookActivityResultsPage() {
           </div>
 
           {studentProgressError ? <div className="inline-panel stack" role="alert"><strong>{t("courseDetail.progressLoadError")}</strong><p>{studentProgressError}</p><button className="secondary" type="button" onClick={() => void refresh().catch(error => notifications.error(error instanceof Error ? error.message : t("courseDetail.loadError")))}><AppIcon name="refresh" />{t("workInspection.retry")}</button></div> : null}
-          {groupedRows.length ? (
+          {!gradebook ? !reportLoadError && <p className="muted" role="status">{t("common.loading")}</p> : groupedRows.length ? (
             <div className="table-list table-list-gradebook-detail">
               <div className="table-row table-row-gradebook-detail table-head" aria-hidden="true">
                 <span>{t("courseDetail.studentHeader")}</span>
@@ -1003,35 +1098,16 @@ export default function GradebookActivityResultsPage() {
                 <span>{t("courseDetail.submissionsHeader")}</span>
                 <span>{t("courseDetail.actionsHeader")}</span>
               </div>
-              {groupedRows.map((row) => (
-                <GradebookStudentRow
-                  key={`${row.gradebookItemId}-${row.participantId}`}
-                  row={row}
-                  inProgressAttempt={inProgressAttemptByParticipant.get(`${row.groupId}:${row.participantId}`) ?? null}
-                  progress={studentProgressByParticipant.get(`${row.groupId}:${row.participantId}`) ?? null}
-                  progressUnavailable={studentProgressError !== null}
-                  locale={locale}
-                  savingGradeKey={savingGradeKey}
-                  onInspectWork={setInspectionRow}
-                  onReviewAndGrade={openReviewAndGrade}
-                  onDeleteSubmission={setSubmissionDeletionRow}
-                  onExportAnswers={(row) => setAnswerExportTarget({ participantId: row.participantId })}
-                  pluginActions={pluginActions.actions.filter(action => action.scope === "participant" && action.participantIds.includes(row.participantId))}
-                  pluginActionBusy={pluginActions.busy}
-                  onPluginAction={(action) => void pluginActions.download(action, row.participantId)}
-                  studentActions={studentActions.actions.filter(action => action.participantId === row.participantId && action.groupId === row.groupId)}
-                  studentActionBusy={studentActions.busy}
-                  onStudentAction={action => void studentActions.execute(action)}
-                  onReopenSubmission={reopenSubmission}
-                  onRegrade={regradeRow}
-                  onGenerateAiFeedback={generateAiFeedbackForRow}
-                  aiActions={additionalAiActionsForRow(row, aiGrading.actions)}
-                  aiActionBusy={aiGrading.busy || Boolean(aiGrading.run)}
-                  onAiAction={action => { void runAdditionalAiAction(action, row); }}
-                  onReviewEvaluationFlag={setEvaluationFlagRow}
-                  t={t}
-                />
-              ))}
+              {teamSections.length ? teamSections.map(([key, teamRows]) => {
+                const first = teamRows[0], headingId = `gradebook-team-${key}`;
+                return <div key={key} className="gradebook-team-section" role="group" aria-labelledby={headingId}>
+                  <header className="gradebook-team-header">
+                    <h3 id={headingId}>{first.team?.title ?? t("courseDetail.reportNoTeam")}</h3>
+                    <span>{first.groupTitle}</span>
+                  </header>
+                  {teamRows.map(renderStudentRow)}
+                </div>;
+              }) : groupedRows.map(renderStudentRow)}
             </div>
           ) : (
             <p className="muted">{t("courseDetail.noGradebookRows")}</p>

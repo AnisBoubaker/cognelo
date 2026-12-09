@@ -1254,12 +1254,17 @@ describe("gradebook attempt services", () => {
   });
 
   it("keeps all authorized section choices when a group/activity/status filter has no results", async () => {
-    authMocks.assertCanViewCourseGradebook.mockResolvedValueOnce({ gradingGroupIds: ["group-1", "group-2"] });
-    const groups = [{ id: "group-1", title: "Section A" }, { id: "group-2", title: "Section B" }];
-    mockPrisma.courseGroup.findMany.mockResolvedValue(groups);
+    authMocks.assertCanViewCourseGradebook.mockResolvedValueOnce({ gradingGroupIds: ["group-1", "group-2", "group-3"] });
+    const groups = [{ id: "group-1", title: "Section A" }, { id: "group-2", title: "Section B" }, { id: "group-3", title: "Section C" }];
+    mockPrisma.courseGroup.findMany.mockResolvedValue(groups.map((group, index) => ({ ...group, activities: index < 2 ? [{ id: `assignment-${index}` }] : [] })));
     const result = await getCourseGradebook(teacherUser, "course-1", { groupId: "group-1", activityId: "activity-1", status: "graded" });
     expect(result.groups).toEqual(groups); expect(result.rows).toEqual([]);
-    expect(mockPrisma.courseGroup.findMany).toHaveBeenCalledWith({ where: { courseId: "course-1", id: { in: ["group-1", "group-2"] } }, select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }] });
+    expect(result.activityGroups).toEqual(groups.slice(0, 2));
+    expect(mockPrisma.courseGroup.findMany).toHaveBeenCalledWith({
+      where: { courseId: "course-1", id: { in: ["group-1", "group-2", "group-3"] } },
+      select: { id: true, title: true, activities: { where: { activityId: "activity-1" }, select: { id: true }, take: 1 } },
+      orderBy: [{ title: "asc" }, { id: "asc" }]
+    });
     expect(mockPrisma.gradebookItem.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { courseId: "course-1", groupId: "group-1", activityId: "activity-1" } }));
   });
 

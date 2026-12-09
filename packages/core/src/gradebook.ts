@@ -20,6 +20,7 @@ import { AppError, forbidden, notFound } from "./errors";
 import { gradeChallengeTargetForGrade } from "./grade-challenge-targets";
 import { assignmentAllowsGradeChallenges, assignmentTimeLimitMinutes, courseActivityHidesAfterAttempts } from "./activity-assignment-policy";
 import { getActivityContentAccess } from "./activity-content-access";
+import { activityTeamAssignment, activityTeamworkEnabled } from "./activity-teamwork";
 import { applyAssignmentExceptions, applyGradebookExceptions, exceptionsForParticipant, loadAssignmentExceptions } from "./activity-assignment-exceptions";
 import { recoverExpiredTestAttempts } from "./test-timeout-recovery";
 import { hashAiFeedbackValue } from "./ai-feedback";
@@ -1549,6 +1550,7 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
             id: true,
             title: true,
             description: true,
+            metadata: true,
             knowledgeConcepts: { select: { conceptId: true, concept: { select: { id: true, title: true } } } },
             activityType: { select: { key: true, name: true } }
           }
@@ -1595,7 +1597,11 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
     // Filter choices follow the grader's scope, not the currently filtered results.
     prisma.courseGroup.findMany({
       where: { courseId, ...(capabilities.gradingGroupIds !== null ? { id: { in: capabilities.gradingGroupIds } } : {}) },
-      select: { id: true, title: true },
+      select: {
+        id: true,
+        title: true,
+        activities: filters.activityId ? { where: { activityId: filters.activityId }, select: { id: true }, take: 1 } : false
+      },
       orderBy: [{ title: "asc" }, { id: "asc" }]
     })
   ]);
@@ -1622,6 +1628,21 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
     !query || `${item.activity.title}\n${item.titleSnapshot ?? ""}\n${item.activity.description ?? ""}`.toLocaleLowerCase().includes(query)
   ) && (!filters.conceptId || item.activity.knowledgeConcepts?.some((link) => link.conceptId === filters.conceptId)));
 
+  const teamItems = filters.activityId ? items.filter(item => activityTeamworkEnabled(item.activity.metadata)) : [];
+  const teamGroupingByItem = new Map(teamItems.map(item => [item.id, activityTeamAssignment(item.groupActivity.metadata)?.groupingId]));
+  const teamScopes = teamItems.flatMap<Prisma.StudentTeamMemberWhereInput>(item => {
+    const groupingId = teamGroupingByItem.get(item.id);
+    return groupingId ? [{
+      groupingId,
+      team: { grouping: { groupId: item.groupId } },
+      participant: { groupId: item.groupId, role: "student" }
+    }] : [];
+  });
+  const memberships = teamScopes.length ? await prisma.studentTeamMember.findMany({
+    where: { OR: teamScopes },
+    select: { groupingId: true, participantId: true, team: { select: { id: true, title: true } } }
+  }) : [];
+  const teamsByMember = new Map(memberships.map(member => [`${member.groupingId}:${member.participantId}`, member.team]));
   const exceptions = await loadAssignmentExceptions(items.map((item) => item.groupActivity.id));
   const requiredReviews = await getActivityGradingReviews(items.flatMap(item => item.attempts.filter(attempt =>
     ["submitted", "graded"].includes(attempt.lifecycle)).map(attempt => attempt.id)));
@@ -1653,6 +1674,7 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
         gradebookItemId: item.id,
         groupId: item.group.id,
         groupTitle: item.group.title,
+        ...(teamGroupingByItem.has(item.id) ? { team: teamsByMember.get(`${teamGroupingByItem.get(item.id)}:${participant.id}`) ?? null } : {}),
         activityId: item.activity.id,
         activityTitle: item.titleSnapshot || item.activity.title,
         activityTypeKey: item.activity.activityType.key,
@@ -1715,7 +1737,10 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
       ...(filters.query ? { query: filters.query } : {}),
       ...(filters.conceptId ? { conceptId: filters.conceptId } : {})
     },
-    groups: availableGroups,
+    groups: availableGroups.map(({ id, title }) => ({ id, title })),
+    ...(filters.activityId ? {
+      activityGroups: availableGroups.filter(group => group.activities?.length).map(({ id, title }) => ({ id, title }))
+    } : {}),
     activities: [...activities.values()],
     concepts: [...concepts.values()],
     items: items.map((item) => ({

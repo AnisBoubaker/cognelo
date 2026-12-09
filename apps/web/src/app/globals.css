@@ -378,6 +378,41 @@ select:focus {
   flex: 0 0 auto;
 }
 
+.activity-report-toolbar {
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.activity-report-toolbar .activity-report-tablist[role="tablist"]:has(> button[role="tab"]) {
+  background: transparent;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.activity-report-section-filter {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding-inline: 6px;
+}
+
+.activity-report-section-filter select {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  max-width: 100%;
+  min-height: 36px;
+  min-width: 0;
+  padding-inline: 8px;
+  text-overflow: ellipsis;
+  width: 12rem;
+}
+
 .course-view-selector {
   align-items: stretch;
   background: rgba(238, 244, 251, 0.72);
@@ -3601,6 +3636,35 @@ button:hover > .disclosure-indicator {
   min-width: 0;
 }
 
+.gradebook-team-section {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  min-width: 0;
+}
+
+.gradebook-team-header {
+  align-items: baseline;
+  background: var(--surface-2);
+  border-block: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  grid-column: 1 / -1;
+  padding: 9px 12px;
+}
+
+.gradebook-team-header h3 {
+  font-size: .95rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.gradebook-team-header span {
+  color: var(--muted);
+  font-size: .85rem;
+}
+
 .table-row-gradebook-detail.table-head > span:last-child {
   justify-self: center;
 }
@@ -6713,6 +6777,7 @@ button:hover > .disclosure-indicator {
 
 @media (max-width: 960px) {
   .table-list-gradebook-detail { display: block; }
+  .gradebook-team-section { display: block; }
   .table-list-gradebook-detail .table-row-gradebook-detail {
     align-items: start;
     display: grid;

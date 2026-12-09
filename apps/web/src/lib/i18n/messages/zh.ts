@@ -1343,6 +1343,8 @@ export const zhMessages = {
       detailedResults: "详细结果",
       inspectAttempts: "查看尝试",
       activityReportsTabsLabel: "活动报告",
+      reportAllSections: "所有班级",
+      reportNoTeam: "未分配团队的学生",
       editActivityTitle: "编辑活动",
       backToActivityOverview: "返回活动概览",
       backToStudentResults: "返回学生成绩",
