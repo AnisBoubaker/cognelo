@@ -56,9 +56,17 @@ export function usesGenerationReview(test: HomeworkFunctionCase) {
   return test.origin === "ai" || (test.origin === undefined && test.conformance !== undefined);
 }
 export type HomeworkFunctionResult = { filePath: string; name: string; weight: number; passed: number; total: number };
+export type HomeworkTestExecution = { passed: boolean; output: string; status: string; compileOutput: string; stderr: string };
 export type HomeworkTestResult = {
   filePath: string; name: string; title: string; passed: boolean; weight?: number; referencePassed?: boolean;
+  expectedOutput?: string;
+  outputMatchMode?: HomeworkFunctionCase["outputMatchMode"];
+  execution?: HomeworkTestExecution | null;
+  referenceFailure?: HomeworkTestExecution;
+  skippedReason?: "missing" | "ambiguous" | "signature";
 };
+
+export type HomeworkTestRun = { finishedAt: string; cases: HomeworkTestResult[]; interrupted?: true; error?: string };
 
 
 export type HomeworkTestGenerationProgress =

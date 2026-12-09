@@ -7313,6 +7313,18 @@ button.help-tooltip-trigger:hover, button.help-tooltip-trigger:focus-visible { c
   .homework-rubric-review-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
+.homework-test-run-layout { grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); align-items: start; }
+.homework-test-run-layout .settings-nav, .homework-test-run-cases, .homework-test-run-case, .homework-test-run-output { min-width: 0; }
+.homework-test-run-heading { align-items: baseline; }
+.homework-test-run-heading :is(h3, h4), .homework-test-run-output p { margin: 0; }
+.homework-test-run-heading h4, .homework-test-run-layout .settings-nav button { overflow-wrap: anywhere; }
+.homework-test-run-outputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.homework-test-run-output pre { margin: 6px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.homework-test-reference-failure { border-inline-start: 3px solid var(--line); padding-inline-start: 12px; }
+@media (max-width: 800px) {
+  .homework-test-run-layout, .homework-test-run-outputs { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Teacher code blanks preserve the editable source; marking is metadata only. */
 .coding-authoring-blank-highlight {
   background: #fff0b3;

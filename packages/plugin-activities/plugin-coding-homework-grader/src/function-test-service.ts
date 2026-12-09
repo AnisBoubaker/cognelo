@@ -12,7 +12,7 @@ import { AppError, generateAiAgentText, getQuestionAuthoringAiAgentConnection } 
 import type { PluginRouteContext, PluginRouteDefinition } from "@cognelo/activity-sdk/server";
 import { getHomeworkQuestionConnection } from "./ai-selection";
 import { prisma } from "./db-client";
-import { usesGenerationReview, homeworkGenerationOptions, functionCaseSchema, functionSuiteSchema, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkTestGenerationProgress } from "./function-tests";
+import { usesGenerationReview, homeworkGenerationOptions, functionCaseSchema, functionSuiteSchema, type HomeworkFunctionCase, type HomeworkFunctionSuite, type HomeworkTestGenerationProgress, type HomeworkTestResult } from "./function-tests";
 import { evaluateFunctionTests, homeworkJudge0Executor, type HomeworkTestFile } from "./function-test-runner";
 import { readFrozenHomeworkFile } from "./hand-in";
 import { homeworkSourceLanguage } from "./source-language";
@@ -162,7 +162,7 @@ export const homeworkApproveFunctionTest: PluginRouteDefinition = {
   }
 };
 
-export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>) {
+export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[]) {
   if (language !== "c" && language !== "python") throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Function grading supports C and Python.");
   const owner = { ownerKind: "course_activity" as const, ownerId: activityId };
   const rules = await savedProvidedTargets(activityId);
@@ -184,22 +184,23 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   for (const suite of suites) assertValidTestMatchers(suite.cases);
   const execute = await homeworkJudge0Executor(language);
   let originalBuild: boolean | undefined;
-  const result = await evaluateFunctionTests(reference.files, student, suites, async (lang, project, suite, test) => {
-    const run = await execute(lang, project, suite, test);
-    if (suite.weight > 0 && !run.passed && project !== reference.files && run.diagnostic) {
-      if (language === "c" && run.diagnostic.status === "Compilation Error") {
+  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare,
+    async checkIsolation(lang, suite, test, run) {
+      if (!suite.weight || run.passed) return;
+      const error = run.compileOutput || run.stderr;
+      if (language === "c" && run.status === "Compilation Error") {
         originalBuild ??= await execute.originalCBuilds(student);
-        if (originalBuild) throw new HomeworkIsolationReview(suite.name, "original-build", run.diagnostic.error.match(/['‘]([A-Za-z_]\w{0,100})['’] undeclared/)?.[1]);
-      } else if (language === "python" && /(?:NameError|ModuleNotFoundError|ImportError|AttributeError|SyntaxError|IndentationError):/.test(run.diagnostic.error)) {
+        if (originalBuild) throw new HomeworkIsolationReview(suite.name, "original-build", error.match(/['‘]([A-Za-z_]\w{0,100})['’] undeclared/)?.[1]);
+      } else if (language === "python" && /(?:NameError|ModuleNotFoundError|ImportError|AttributeError|SyntaxError|IndentationError):/.test(error)) {
         const full = await execute(lang, student, suite, test);
-        if (full.passed || full.diagnostic?.status === "") throw new HomeworkIsolationReview(suite.name, "original-run", run.diagnostic.error.match(/name '([A-Za-z_]\w{0,100})' is not defined/)?.[1]);
+        if (full.status === "") throw new HomeworkIsolationReview(suite.name, "original-run", error.match(/name '([A-Za-z_]\w{0,100})' is not defined/)?.[1]);
       }
     }
-    return run.passed;
-  }, execute.prepare);
+  });
   if (!await referenceIsCurrent(owner, reference.updatedAt)) throw new AppError(409, "HOMEWORK_SOLUTION_CONFLICT", "The reference solution changed while tests were running. Retry grading.");
   if (revision && (await homeworkSpecification(owner)).revision !== revision) throw new AppError(409, "HOMEWORK_SPEC_CHANGED", "The student-facing materials changed during grading. Retry with the current tests.");
-  return result;
+  // Keep execution output in the teacher submission projection, outside the grade feedback payload.
+  return { ...result, privateTestCases: cases.map(({ filePath, name, title, passed, weight, referencePassed }) => ({ filePath, name, title, passed, weight, referencePassed })) };
 }
 
 export const homeworkValidateFunctionTests: PluginRouteDefinition = {

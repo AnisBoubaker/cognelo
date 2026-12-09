@@ -7,11 +7,11 @@ describe("homework class-wide reset policy", () => {
     const submissionTiming = { submittedAt: "2026-01-01T12:00:00Z", deadline: "2026-01-01T11:00:00Z", isLate: true, lateByMs: 3600000 };
     const old = { handInAt: submissionTiming.submittedAt, submissionTiming, providedCode: { version: 1, functions: [] }, draftRevision: 9, folders: ["src"],
       questionLanguage: "fr", assessmentStartedAt: "old-clock", challengeAnswers: ["Retained on old assessment"], challengeGeneration: { old: true }, cancellation: {}, deletion: {},
-      assignment: { generationInstructions: "Old directions" }, questionGenerationAi: { model: "old" } };
+      assignment: { generationInstructions: "Old directions" }, questionGenerationAi: { model: "old" }, privateLatestTestRun: { cases: [] }, unscoredTestRun: { testResults: [] } };
     const result = resetHomeworkGenerationMetadata(old, assignment, { model: "current-model" }, "operation", "old-assessment", "teacher", "Correct references");
     expect(result).toMatchObject({ handInAt: old.handInAt, submissionTiming, providedCode: old.providedCode, draftRevision: 9, folders: ["src"], questionLanguage: "fr",
       fileHandInId: "old-assessment", resetFrom: "old-assessment", questionGenerationAi: { model: "current-model" }, assignment: { generationInstructions: "Current directions", questionCount: 4 } });
-    for (const key of ["assessmentStartedAt", "challengeAnswers", "challengeGeneration", "cancellation", "deletion"]) expect(result).not.toHaveProperty(key);
+    for (const key of ["assessmentStartedAt", "challengeAnswers", "challengeGeneration", "cancellation", "deletion", "privateLatestTestRun", "unscoredTestRun"]) expect(result).not.toHaveProperty(key);
     expect(old.challengeAnswers).toEqual(["Retained on old assessment"]);
     expect(resetHomeworkGenerationMetadata({ ...result }, assignment, {}, "second-operation", "new-assessment", "teacher", "Again").fileHandInId).toBe("old-assessment");
   });

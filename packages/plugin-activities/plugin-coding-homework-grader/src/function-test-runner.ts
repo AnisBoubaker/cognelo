@@ -6,11 +6,16 @@ import { zipSync, strToU8 } from "fflate";
 import { dirname } from "node:path/posix";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { homeworkSourceLanguage } from "./source-language";
-import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkTestResult } from "./function-tests";
+import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkTestResult, HomeworkTestExecution } from "./function-tests";
 
 export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
-type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFunctionSuite, test: HomeworkFunctionCase) => Promise<boolean>;
+type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFunctionSuite, test: HomeworkFunctionCase) => Promise<HomeworkTestExecution>;
+type GradingRunOptions = {
+  cases?: HomeworkTestResult[];
+  prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>;
+  checkIsolation?: (language: Language, suite: HomeworkFunctionSuite, test: HomeworkFunctionCase, execution: HomeworkTestExecution) => Promise<void>;
+};
 const setupError = (message: string) => new AppError(409, "HOMEWORK_TEST_SETUP", message);
 
 async function parseFiles(files: HomeworkTestFile[]) {
@@ -21,10 +26,10 @@ async function parseFiles(files: HomeworkTestFile[]) {
   return result.functions;
 }
 
-export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student: HomeworkTestFile[], suites: HomeworkFunctionSuite[], execute: Execute, prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>) {
+export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student: HomeworkTestFile[], suites: HomeworkFunctionSuite[], execute: Execute, options: GradingRunOptions = {}) {
   const reference = await parseFiles(teacher), submitted = await parseFiles(student);
   const results: HomeworkFunctionResult[] = [];
-  const privateTestCases: HomeworkTestResult[] = [];
+  const privateTestCases = options.cases ?? [];
   for (const suite of suites) {
     const matches = (fn: (typeof reference)[number]) => fn.sourcePath === suite.filePath && fn.functionName === suite.name;
     const target = reference.filter(matches), candidate = submitted.filter(matches);
@@ -37,7 +42,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
     if (candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature)) {
       replacement = candidate[0].functionCode;
       try {
-        if (prepare) replacement = await prepare(student, candidate[0], teacher);
+        if (options.prepare) replacement = await options.prepare(student, candidate[0], teacher);
       } catch (error) {
         if (suite.weight > 0 || !(error instanceof HomeworkIsolationReview)) throw error;
       }
@@ -46,11 +51,23 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       ? { ...file, text: file.text.slice(0, start) + replacement + file.text.slice(end) } : file);
     let passed = 0;
     for (const test of suite.cases) {
-      const referencePassed = await execute(language, teacher, suite, test);
-      if (!referencePassed && suite.weight > 0) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
-      const ok = hybrid !== null && await execute(language, hybrid, suite, test);
-      privateTestCases.push({ filePath: suite.filePath, name: suite.name, title: test.title, passed: ok, weight: suite.weight, referencePassed });
-      if (ok) passed++;
+      const result: HomeworkTestResult = { filePath: suite.filePath, name: suite.name, title: test.title, passed: false, weight: suite.weight,
+        expectedOutput: test.expectedOutput, outputMatchMode: test.outputMatchMode ?? "exact", execution: null };
+      privateTestCases.push(result);
+      const checkedReference = await execute(language, teacher, suite, test);
+      result.referencePassed = checkedReference.passed;
+      if (!checkedReference.passed) {
+        result.referenceFailure = checkedReference;
+        if (suite.weight > 0) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
+      }
+      if (!hybrid) {
+        result.skippedReason = !candidate.length ? "missing" : candidate.length > 1 ? "ambiguous" : "signature";
+        continue;
+      }
+      result.execution = await execute(language, hybrid, suite, test);
+      await options.checkIsolation?.(language, suite, test, result.execution);
+      result.passed = result.execution.passed;
+      if (result.passed) passed++;
     }
     results.push({ filePath: suite.filePath, name: suite.name, weight: suite.weight, passed, total: suite.cases.length });
   }
@@ -117,12 +134,10 @@ export async function homeworkJudge0Executor(language: Language, signal?: AbortS
     const status = job.status?.id;
     if (!status || status === 13 || status === 14) throw new AppError(503, "HOMEWORK_TEST_RUNNER_FAILED", "Judge0 could not execute the project.");
     const decode = (value: unknown) => typeof value === "string" ? Buffer.from(value, "base64").toString("utf8") : "";
-    const output = decode(job.stdout);
-    const passed = status === 3 && matchesHomeworkOutput(test, output);
-    return { passed, diagnostic: passed ? null : {
-      status: status === 3 ? "" : (job.status?.description ?? "").slice(0, 200),
-      output: output.slice(0, 4000), error: (decode(job.compile_output) || decode(job.stderr)).slice(0, 4000)
-    } };
+    const stdout = decode(job.stdout);
+    const passed = status === 3 && matchesHomeworkOutput(test, stdout);
+    return { passed, status: status === 3 ? "" : (job.status?.description ?? "").slice(0, 200),
+      output: stdout.slice(0, 4000), compileOutput: decode(job.compile_output).slice(0, 4000), stderr: decode(job.stderr).slice(0, 4000) };
   };
   return Object.assign(execute, isolationTools(runner, project.id, executable, language));
 }

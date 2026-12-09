@@ -2,7 +2,7 @@ import { textPdf } from "./fixtures/pdf";
 import { strToU8, zipSync } from "fflate";
 import { openHomeworkEditorSection } from "./fixtures/homework-editor";
 import { homeworkModelFixture } from "./fixtures/homework-model";
-import { prisma } from "@cognelo/db";
+import { prisma, type Prisma } from "@cognelo/db";
 import { test, expect } from "./fixtures/bank-course";
 import { createCourseActivity, responseJson } from "./fixtures/activity-suite";
 import { createAuthenticatedApi } from "./fixtures/auth";
@@ -360,7 +360,48 @@ for (const language of ["c", "python"] as const) {
       expect(released).toContain("testScore");
       expect(released).not.toContain("Depends on reference helper");
       expect(released).not.toContain("privateTestCases");
+      expect(released).not.toContain("privateLatestTestRun");
       expect(released).not.toContain("expectedOutput");
+      if (language === "c") {
+        const courseRecord = await prisma.course.findUniqueOrThrow({ where: { id: data.courseId } });
+        await prisma.course.update({ where: { id: data.courseId }, data: { metadata: {
+          ...courseRecord.metadata as Prisma.InputJsonObject,
+          aiSettings: { automaticFeedbackEnabled: true, assessmentFeedbackAiAgentConnectionId: model.connection.id }
+        } } });
+        const getLatest = async () => (await responseJson<{ review: { submission: { latestTestRun: { finishedAt: string } } } }>(
+          await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`))).review.submission.latestTestRun;
+        const earlier = await getLatest();
+        const { run } = await responseJson<{ run: { id: string } }>(await model.api.post(`${course}/gradebook/activities/${id}/ai-grading-runs`, { data: { attemptIds: [attemptId] } }));
+        const runPath = `${course}/gradebook/ai-grading-runs/${run.id}`;
+        await responseJson(await model.api.post(`${runPath}/attempts/${attemptId}`));
+        expect(await getLatest()).toEqual(earlier);
+        await responseJson(await model.api.patch(runPath, { data: { action: "finish" } }));
+        expect((await getLatest()).finishedAt > earlier.finishedAt).toBe(true);
+      }
+      const openTestResults = async () => {
+        await page.goto(`/courses/${data.courseId}/gradebook/activities/${id}?report=students`);
+        const row = page.locator(".table-row-gradebook-detail").filter({ hasText: "student@cognelo.local" });
+        await row.getByRole("button", { name: /^Actions for / }).click();
+        await page.getByRole("menuitem", { name: "Review and grade", exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: "Review and grade", exact: true });
+        await dialog.getByRole("tab", { name: "Test results", exact: true }).click();
+        return { dialog, panel: dialog.getByRole("tabpanel", { name: "Test results", exact: true }) };
+      };
+      if (language === "c") {
+        const { dialog, panel } = await openTestResults();
+        await panel.getByRole("tab", { name: /^dep\b/ }).click();
+        await expect(panel.getByLabel("Expected output", { exact: true })).toHaveText("5");
+        await expect(panel.getByLabel("Actual output", { exact: true })).toHaveText("0");
+        await panel.getByRole("tab", { name: /^target\b/ }).click();
+        const targetCase = panel.locator(".homework-test-run-case").filter({ hasText: "Depends on reference helper" });
+        await expect(targetCase.getByLabel("Expected output", { exact: true })).toHaveText("0");
+        await expect(targetCase.getByLabel("Actual output", { exact: true })).toHaveText("10");
+        await page.setViewportSize({ width: 390, height: 844 });
+        expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await page.goto(`/courses/${data.courseId}/activities/${id}`);
+        await page.getByRole("tab", { name: "Grading", exact: true }).click();
+      }
       await page.getByRole("tab", { name: "Tests", exact: true }).click();
       await picker.click();
       await chooser.getByRole("option", { name: "dep, Tests 1, Weight 1", exact: true }).click();
@@ -409,6 +450,13 @@ for (const language of ["c", "python"] as const) {
       expect(deferred.deferred).toContain("isolating lab_afficher_grille");
       expect(await prisma.activityGradingReview.count({ where: { attemptId, reasonCode: "coding-homework-grader.isolation" } })).toBe(1);
       expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(100);
+      if (language === "c") {
+        const { panel } = await openTestResults();
+        await expect(panel.getByRole("tab", { name: /^lab_afficher_grille\b/ })).toBeVisible();
+        await expect(panel.getByRole("tab", { name: /^target\b/ })).toHaveCount(0);
+        await expect(panel.getByLabel("Expected output", { exact: true })).toHaveText("0");
+        await expect(panel.getByLabel("Compiler output", { exact: true })).toContainText("student_helper");
+      }
     } finally { await model.close(); await student.dispose(); }
   });
 }

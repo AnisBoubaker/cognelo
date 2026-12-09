@@ -56,7 +56,7 @@ async function withdraw(tx: Prisma.TransactionClient, context: GradebookActionCo
 }
 export function resetHomeworkGenerationMetadata(value: unknown, assignment: Assignment, model: unknown, operationId: string, previousId: string, userId: string, reason: string) {
   const { assessmentStartedAt: _started, challengeAnswers: _answers, challengeGeneration: _generation, cancellation: _cancel, deletion: _deleted, generationSourceId: _source,
-    parserDiagnostics: _diagnostics, ...retained } = record(value);
+    parserDiagnostics: _diagnostics, privateLatestTestRun: _testRun, unscoredTestRun: _unscoredRun, ...retained } = record(value);
   return { ...retained, workflowVersion: 2, questionGenerationEnabled: true, questionGenerationAi: model, awaitingStageActivation: false, resetFrom: previousId, fileHandInId: retained.fileHandInId ?? previousId,
     questionGenerationReset: { operationId, at: new Date().toISOString(), actorUserId: userId, reason, previousSubmissionId: previousId },
     assignment: { candidateLimit: assignment.candidateLimit, languageKey: assignment.languageKey, promptMarkdown: assignment.promptMarkdown, generationInstructions: assignment.generationInstructions, questionCount: assignment.questionCount, retrievedExampleCount: assignment.retrievedExampleCount } };

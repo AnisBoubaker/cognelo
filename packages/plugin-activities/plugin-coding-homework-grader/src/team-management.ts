@@ -65,7 +65,8 @@ export async function resetHomeworkStudentChallenges(scope: HomeworkTeacherScope
       await cancelTeamJobs(sql, [current.id]);
       await sql.execute`UPDATE "PluginCodingHomeworkSubmission" SET status='cancelled',metadata=metadata || ${JSON.stringify({ cancellation: { reason, cancelledBy: scope.user.id, cancelledAt: new Date().toISOString() } })}::jsonb,"updatedAt"=NOW() WHERE id=${current.id}`;
       const id = randomUUID();
-      const metadata = { ...record(current.metadata), assessmentStartedAt: undefined, challengeAnswers: undefined, cancellation: undefined, deletion: undefined, resetFrom: current.id };
+      const metadata = { ...record(current.metadata), assessmentStartedAt: undefined, challengeAnswers: undefined, cancellation: undefined, deletion: undefined,
+        privateLatestTestRun: undefined, unscoredTestRun: undefined, resetFrom: current.id };
       await sql.execute`INSERT INTO "PluginCodingHomeworkSubmission" (id,"activityId","groupId","userId",kind,status,"documentationSnapshotId","structureValidationSummary",metadata,"updatedAt")
         VALUES (${id},${scope.activityId},${current.groupId},${current.userId},'final','uploaded',${current.documentationSnapshotId},${JSON.stringify(current.structureValidationSummary)}::jsonb,${JSON.stringify(metadata)}::jsonb,NOW())`;
       await sql.execute`INSERT INTO "PluginCodingHomeworkSubmissionFile" (id,"submissionId",path,"languageKey","sizeBytes",sha256,"storedName",metadata)

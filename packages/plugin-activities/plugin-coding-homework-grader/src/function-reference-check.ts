@@ -23,7 +23,9 @@ export function referenceCaseChecker(language: "c" | "python", project: Homework
     signal.throwIfAborted();
     const result = await execute(language, project, target, test);
     signal.throwIfAborted();
-    return { revision, fingerprint, ...result };
+    return { revision, fingerprint, passed: result.passed, diagnostic: result.passed ? null : {
+      status: result.status, output: result.output, error: result.compileOutput || result.stderr
+    } };
   };
 }
 

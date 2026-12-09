@@ -78,9 +78,19 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     evaluateAttempt: evaluateHomeworkWithAi,
     additionalActions: homeworkChallengeAssessmentActions,
     publishEvaluation: async ({ activityId, coreAttemptId, feedbackRef, transaction }) => {
-      const count = await transaction.execute`UPDATE "PluginCodingHomeworkReview" r SET metadata=jsonb_set(r.metadata,'{status}','"completed"'::jsonb)
-        FROM "PluginCodingHomeworkSubmission" s WHERE r.id=${feedbackRef} AND r."submissionId"=s.id
-          AND s."activityId"=${activityId} AND s."coreAttemptId"=${coreAttemptId} AND r.metadata->>'status'='staged'`;
+      const count = await transaction.execute`WITH pending AS MATERIALIZED (
+          SELECT r.id AS "reviewId", s.id AS "submissionId", r.metadata->'privateTestRun' AS report
+          FROM "PluginCodingHomeworkReview" r JOIN "PluginCodingHomeworkSubmission" s ON r."submissionId"=s.id
+          WHERE r.id=${feedbackRef} AND s."activityId"=${activityId} AND s."coreAttemptId"=${coreAttemptId}
+            AND r.metadata->>'status'='staged' FOR UPDATE OF r
+        ), saved_report AS (
+          UPDATE "PluginCodingHomeworkSubmission" s
+          SET metadata=jsonb_set(s.metadata,'{privateLatestTestRun}',pending.report), "updatedAt"=NOW()
+          FROM pending WHERE s.id=pending."submissionId" AND pending.report IS NOT NULL
+            AND s.kind='final' AND s.status<>'cancelled' AND NOT(s.metadata ? 'deletion')
+            AND coalesce(s.metadata->'privateLatestTestRun'->>'finishedAt','') <= pending.report->>'finishedAt'
+        ) UPDATE "PluginCodingHomeworkReview" r SET metadata=jsonb_set(r.metadata,'{status}','"completed"'::jsonb)
+          FROM pending WHERE r.id=pending."reviewId"`;
       if (count !== 1) throw new AppError(409, "AI_GRADING_CONFLICT", "The prepared homework assessment is no longer available.");
     },
     teacherReview: { createFeedbackDraft: createHomeworkFeedbackDraft, getSubmission: getHomeworkTeacherSubmission, reviseFeedback: reviseHomeworkTeacherFeedback },

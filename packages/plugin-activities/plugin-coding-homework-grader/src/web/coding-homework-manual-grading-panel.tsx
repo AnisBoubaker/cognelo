@@ -9,6 +9,7 @@ import type { CodingHomeworkGradebookAttemptRecord } from "./client";
 import type { CodingHomeworkLocale } from "./messages";
 import { HomeworkChallengeQuestion } from "./homework-challenge-question";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
+import { HomeworkTestRunPanel, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
 import { homeworkWorkflowCopy } from "./workflow-copy";
 
 type CodingHomeworkManualGradingRow = {
@@ -41,7 +42,7 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
   const notifications = useNotifications();
   const dialogs = useDialogs();
   const copy = homeworkWorkflowCopy(locale), id = useId();
-  const [tab, setTab] = useState<"questions" | "files">("questions");
+  const [tab, setTab] = useState<"questions" | "files" | "tests">("questions");
   const [score, setScore] = useState(row.score === null ? "" : formatGradeNumber(row.score));
   const [feedback, setFeedback] = useState("");
   const busy = isSavingOverride || isSavingRegrade || isSavingDelete;
@@ -66,8 +67,10 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
   }
 
   const hasQuestions = Boolean(selectedAttempt?.questions.length);
-  const activeTab = hasQuestions ? tab : "files";
-  const tabs = [...(hasQuestions ? [{ key: "questions" as const, label: copy.questionsAndAnswers }] : []), { key: "files" as const, label: copy.submittedFiles }];
+  const run = savedHomeworkTestRun(selectedAttempt?.metadata.privateLatestTestRun);
+  const tabs = [...(hasQuestions ? [{ key: "questions" as const, label: copy.questionsAndAnswers }] : []), { key: "files" as const, label: copy.submittedFiles },
+    ...(run ? [{ key: "tests" as const, label: testRunLabels[locale].tab }] : [])];
+  const activeTab = tabs.find(item => item.key === tab)?.key ?? tabs[0].key;
   return <section className="dialog-panel answer-overlay test-review-overlay homework-review-panel" role={embedded ? undefined : "dialog"}
     aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : t("courseDetail.reviewAndGrade")} onMouseDown={event => event.stopPropagation()}>
     <DialogHeader className="section-heading" closeLabel={t("common.close")} onClose={embedded ? undefined : onClose} closeDisabled={busy}>
@@ -99,7 +102,10 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
       <div className="homework-review-content">
         <div className="tab-strip" role="tablist" aria-label={copy.reviewTabs} onKeyDown={event => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-          event.preventDefault(); const next = !hasQuestions ? "files" : event.key === "Home" ? "questions" : event.key === "End" ? "files" : activeTab === "questions" ? "files" : "questions";
+          event.preventDefault();
+          const index = tabs.findIndex(item => item.key === activeTab);
+          const nextIndex = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+          const next = tabs[nextIndex].key;
           setTab(next); event.currentTarget.querySelector<HTMLButtonElement>(`#${CSS.escape(`${id}-${next}-tab`)}`)?.focus();
         }}>
           {tabs.map(item => <button key={item.key} type="button" role="tab" id={`${id}-${item.key}-tab`} aria-controls={`${id}-${item.key}-panel`}
@@ -119,6 +125,9 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
         <div id={`${id}-files-panel`} role="tabpanel" aria-labelledby={`${id}-files-tab`} hidden={activeTab !== "files"}>
           {activeTab === "files" && <HomeworkFileViewer key={selectedAttempt.id} files={selectedAttempt.files} readFile={readFile} locale={locale} submitted />}
         </div>
+        {run && <div id={`${id}-tests-panel`} role="tabpanel" aria-labelledby={`${id}-tests-tab`} hidden={activeTab !== "tests"}>
+          {activeTab === "tests" && <HomeworkTestRunPanel key={selectedAttempt.id} run={run} locale={locale} />}
+        </div>}
       </div>
       {readOnly ? <aside className="inline-panel muted">{t("courseDetail.attemptReviewReadOnly")}</aside> : <form className="inline-panel stack homework-review-grading" onSubmit={submitOverride}>
         <h3>{copy.grading}</h3>
