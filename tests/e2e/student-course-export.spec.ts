@@ -34,10 +34,11 @@ test("teacher opt-in exports visible content, original files and only the learne
     await expect(studentPage.getByRole("button", { name: "Export course content", exact: true })).toHaveCount(0);
     await teacherPage.goto(`/courses/${data.courseId}?tab=settings&section=general`);
     const setting = teacherPage.getByRole("switch", { name: "Allow students to export course content", exact: true });
+    const generalSettings = teacherPage.locator("form").filter({ has: setting });
     await expect(setting).not.toBeChecked();
-    await setting.check(); await teacherPage.getByRole("button", { name: "Cancel", exact: true }).click();
+    await setting.check(); await generalSettings.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(setting).not.toBeChecked();
-    await setting.check(); await teacherPage.getByRole("button", { name: "Save course", exact: true }).click();
+    await setting.check(); await generalSettings.getByRole("button", { name: "Save course", exact: true }).click();
     await expect(teacherPage.getByRole("status")).toContainText("General course settings saved.");
     await teacherPage.reload(); await expect(setting).toBeChecked();
     expect((await teacherApi.post(endpoint, { data: { locale: "en" } })).status()).toBe(403);
