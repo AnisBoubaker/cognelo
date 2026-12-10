@@ -418,6 +418,29 @@ for (const language of ["c", "python"] as const) {
         expect(details).toMatch(/Dependency\s+Failed/);
         expect(details).toMatch(/Depends on reference helper\s+Passed/);
         expect(details).not.toContain("Actual output");
+        await panel.getByRole("tab", { name: /^dep\b/ }).click();
+        const dependency = panel.locator(".homework-test-run-case").filter({ hasText: "Dependency" });
+        await dependency.getByRole("combobox", { name: "Override result", exact: true }).selectOption("passed");
+        await expect(dependency).toContainText("Recorded result · Failed");
+        await expect(dependency.getByLabel("Actual output", { exact: true })).toHaveText("0");
+        await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
+        await expect(dialog.locator('output[aria-label="Final grade"]')).toHaveText("100 / 100");
+        await dialog.getByRole("button", { name: "Save review", exact: true }).click();
+        const gradeBeforeDiagnostics = async () => prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
+        await expect.poll(async () => (await gradeBeforeDiagnostics()).normalizedScore).toBe(100);
+
+        // Simulate a legacy result whose pass/fail snapshot predates saved outputs.
+        await prisma.$executeRaw`UPDATE "PluginCodingHomeworkSubmission" SET metadata=metadata-'privateLatestTestRun' WHERE "coreAttemptId"=${attemptId}`;
+        const legacy = await openTestResults();
+        await expect(legacy.panel.getByText("Only pass and fail results were saved for this run.")).toBeVisible();
+        const savedGrade = await gradeBeforeDiagnostics();
+        expect((await student.post(`${endpoint}/gradebook-test-diagnostics`, { data: { coreAttemptId: attemptId } })).status()).toBe(403);
+        await legacy.panel.getByRole("button", { name: "Run for diagnostics", exact: true }).click();
+        const diagnostic = legacy.panel.getByRole("region", { name: "Diagnostic rerun", exact: true });
+        await diagnostic.getByRole("tab", { name: /^dep\b/ }).click({ timeout: 30_000 });
+        await expect(diagnostic.getByLabel("Expected output", { exact: true })).toHaveText("5");
+        await expect(diagnostic.getByLabel("Actual output", { exact: true })).toHaveText("0");
+        expect(await gradeBeforeDiagnostics()).toEqual(savedGrade);
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.setViewportSize({ width: 1280, height: 900 });
@@ -460,6 +483,18 @@ for (const language of ["c", "python"] as const) {
       const releasedUnscored = JSON.stringify(await responseJson(await student.get(`${course}/groups/${data.groupId}/grades`)));
       expect(releasedUnscored).toContain("unscoredTestResults");
       expect(releasedUnscored).not.toContain("privateTestCases");
+      if (language === "c") {
+        const { dialog, panel } = await openTestResults();
+        const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
+        await latest.getByRole("tab", { name: /^dep\b/ }).click();
+        await latest.getByRole("combobox", { name: "Override result", exact: true }).selectOption("passed");
+        await dialog.getByRole("button", { name: "Save review", exact: true }).click();
+        await expect.poll(async () => {
+          const saved = (await (await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`)).json()).review.feedback;
+          return saved.privateUnscoredTestOverrides?.values;
+        }).toEqual({ 0: "passed" });
+        expect((await prisma.grade.findUniqueOrThrow({ where: { id: scoredGrade.id } })).rawScore).toBe(100);
+      }
       // The original hand-in contains a working private helper that is absent from the hybrid.
       // A scoped, persisted review must protect the existing grade from an automatic zero.
       const saved = await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> }; requirements: { requirements: unknown } }>(await api.get(apiBase + "/authoring"));
@@ -473,11 +508,17 @@ for (const language of ["c", "python"] as const) {
       expect(await prisma.activityGradingReview.count({ where: { attemptId, reasonCode: "coding-homework-grader.isolation" } })).toBe(1);
       expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(100);
       if (language === "c") {
-        const { panel } = await openTestResults();
-        await expect(panel.getByRole("tab", { name: /^lab_afficher_grille\b/ })).toBeVisible();
-        await expect(panel.getByRole("tab", { name: /^target\b/ })).toHaveCount(0);
-        await expect(panel.getByLabel("Expected output", { exact: true })).toHaveText("0");
-        await expect(panel.getByLabel("Compiler output", { exact: true })).toContainText("student_helper");
+        const { dialog, panel } = await openTestResults();
+        const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
+        await expect(latest.getByRole("tab", { name: /^lab_afficher_grille\b/ })).toBeVisible();
+        await expect(latest.getByRole("tab", { name: /^target\b/ })).toHaveCount(0);
+        await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("0");
+        await expect(latest.getByLabel("Compiler output", { exact: true })).toContainText("student_helper");
+        await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
+        await dialog.getByRole("spinbutton", { name: /Tests.*Score/ }).fill("92");
+        await dialog.getByRole("button", { name: "Save review", exact: true }).click();
+        await expect.poll(async () => (await prisma.grade.findUniqueOrThrow({ where: { id: scoredGrade.id } })).rawScore).toBe(92);
+        expect(await prisma.activityGradingReview.count({ where: { attemptId, status: "required" } })).toBe(0);
       }
     } finally { await model.close(); await student.dispose(); }
   });

@@ -1,15 +1,16 @@
 "use client";
 import { providedTargetsSchema } from "../provided-targets";
-import { useId, useState } from "react";
-import { MarkdownRenderer } from "@cognelo/activity-ui";
-import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, isHomeworkFeedback, objectRecord, type HomeworkRubricFeedback, type HomeworkRubricScore } from "../rubric";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ActionIcon, MarkdownRenderer, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
+import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, isHomeworkFeedback, objectRecord, type HomeworkComponent, type HomeworkRubricFeedback, type HomeworkRubricScore } from "../rubric";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
 import { homeworkRubricCopy } from "./rubric-copy";
 import { QuestionCodeContext } from "./question-code-context";
 import type { StudentQuestionContext } from "../question-context";
-import type { HomeworkFunctionResult, HomeworkTestResult } from "../function-tests";
+import type { HomeworkFunctionResult, HomeworkTestOverrides, HomeworkTestResult, HomeworkTestRun } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
-import { HomeworkTestRunPanel, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
+import { HomeworkTestRunPanel, reviewTestLabels, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
 
 const testReportLabels = {
   en: "Latest unscored test run",
@@ -18,11 +19,29 @@ const testReportLabels = {
   ar: "آخر تشغيل للاختبارات غير المحتسبة"
 };
 
-export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile }: {
+export const homeworkReviewLabels = {
+  en: { overview: "Grade overview", files: "Submitted code", manual: "Manual grade", final: "Final grade", recorded: "Recorded grade", empty: "No grading component is enabled.", noRubric: "No code rubric is configured.", noQuestions: "No challenge questions were submitted.", calculated: "Use calculated score", cancel: "Cancel", team: "The code rubric score is shared by teammates. Answer scores are individual." },
+  fr: { overview: "Aperçu de la note", files: "Code soumis", manual: "Note manuelle", final: "Note finale", recorded: "Note enregistrée", empty: "Aucune composante de notation n’est activée.", noRubric: "Aucune grille du code n’est configurée.", noQuestions: "Aucune question de compréhension n’a été remise.", calculated: "Utiliser la note calculée", cancel: "Annuler", team: "La note de la grille du code est commune à l’équipe. Les notes des réponses sont individuelles." },
+  zh: { overview: "成绩概览", files: "已提交的代码", manual: "手动评分", final: "最终成绩", recorded: "已记录成绩", empty: "未启用任何评分项。", noRubric: "未配置代码评分标准。", noQuestions: "没有提交理解题。", calculated: "使用计算分数", cancel: "取消", team: "团队成员共享代码评分，问答单独评分。" },
+  ar: { overview: "نظرة عامة على الدرجة", files: "الشفرة المسلّمة", manual: "الدرجة اليدوية", final: "الدرجة النهائية", recorded: "الدرجة المسجّلة", empty: "لا يوجد مكوّن نشط للتقييم.", noRubric: "لم تُضبط معايير تقييم الشفرة.", noQuestions: "لم تُسلّم أسئلة الفهم.", calculated: "استخدام الدرجة المحسوبة", cancel: "إلغاء", team: "يتشارك أعضاء الفريق درجة تقييم الشفرة، وتبقى درجات الإجابات فردية." }
+};
+
+export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runDiagnostics,
+  maxScore = 100, recordedGrade }: {
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
-  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader;
+  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runDiagnostics?: (signal: AbortSignal) => Promise<HomeworkTestRun>;
+  maxScore?: number; recordedGrade?: number | null;
 }) {
-  const copy = homeworkRubricCopy(locale), [requestedTab, setTab] = useState("code"), id = useId();
+  const copy = homeworkRubricCopy(locale), labels = homeworkReviewLabels[locale], testLabels = reviewTestLabels[locale];
+  const [tab, setTab] = useState("overview"), id = useId();
+  const [freshDiagnostics, setFreshDiagnostics] = useState<HomeworkTestRun>();
+  const [running, setRunning] = useState(false);
+  const operation = useRef<AbortController | null>(null);
+  const notifications = useNotifications();
+  useEffect(() => () => {
+    operation.current?.abort();
+    operation.current = null;
+  }, []);
   if (!isHomeworkFeedback(value)) return null;
   const feedback = calculateHomeworkFeedback(value);
   const files = (Array.isArray(submission.files) ? submission.files : []) as Array<{ path: string; sizeBytes: number }>;
@@ -31,40 +50,142 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const excluded = [...provided.providedFiles ?? [], ...provided.providedFunctions?.map(fn => fn.filePath + " · " + fn.name) ?? []];
   const providedLabel = { en: "Provided code excluded from grading", fr: "Code fourni exclu de la notation", zh: "不参与评分的已提供代码", ar: "كود مقدّم مستبعد من التقييم" }[locale];
   const change = (next: HomeworkRubricFeedback) => onFeedbackChange(calculateHomeworkFeedback(next));
-  const lastUnscored = objectRecord(submission.unscoredTestRun).privateTestCases;
+  const unscored = objectRecord(submission.unscoredTestRun);
+  const unscoredRunKey = typeof submission.unscoredTestRunKey === "string" ? submission.unscoredTestRunKey : undefined;
+  const unscoredTestOverrides = feedback.privateUnscoredTestOverrides?.runKey === unscoredRunKey ? feedback.privateUnscoredTestOverrides?.values : undefined;
   const lastRun = savedHomeworkTestRun(submission.latestTestRun);
-  const showTests = feedback.testWeightPercent > 0 || Boolean(lastRun || feedback.privateTestCases?.length || Array.isArray(lastUnscored) && lastUnscored.length);
-  const tab = requestedTab === "tests" && !showTests ? "code" : requestedTab;
+  const tabs = [
+    { key: "overview", label: labels.overview }, { key: "files", label: labels.files },
+    { key: "rubric", label: copy.code }, { key: "tests", label: testRunLabels[locale].tab },
+    { key: "questions", label: copy.questionTab }
+  ];
+
+  async function collectDiagnostics() {
+    if (!runDiagnostics || operation.current) return;
+    const controller = new AbortController();
+    operation.current = controller;
+    setRunning(true);
+    try {
+      const report = await runDiagnostics(controller.signal);
+      if (!controller.signal.aborted) setFreshDiagnostics(report);
+    } catch (error) {
+      if (!controller.signal.aborted && error instanceof Error) notifications.error(error.message);
+    } finally {
+      if (operation.current === controller) {
+        operation.current = null;
+        setRunning(false);
+      }
+    }
+  }
+
   return <div className="stack">
-    {submission.teamSubmission === true && <p className="inline-panel muted">{copy.team}</p>}
-    <div className="tabs" role="tablist" aria-label={copy.grading}>
-      <button role="tab" aria-selected={tab === "code"} type="button" onClick={() => setTab("code")}>{copy.files}{(feedback.codeWeightPercent > 0 || feedback.code.criteria.length > 0) && " / " + copy.code}</button>
-      <button role="tab" aria-selected={tab === "questions"} type="button" onClick={() => setTab("questions")}>{copy.questionTab}</button>
-      {showTests && <button role="tab" id={id + "-tests"} aria-controls={id + "-test-panel"} aria-selected={tab === "tests"} type="button" onClick={() => setTab("tests")}>{testRunLabels[locale].tab}</button>}
+    {submission.teamSubmission === true && <p className="inline-panel muted">{labels.team}</p>}
+    <div className="tab-strip homework-review-tabs" role="tablist" aria-label={copy.grading} onKeyDown={event => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      const direction = (event.key === "ArrowRight" ? 1 : -1) * (locale === "ar" ? -1 : 1);
+      const index = tabs.findIndex(item => item.key === tab);
+      const next = tabs[event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + direction + tabs.length) % tabs.length].key;
+      event.preventDefault();
+      setTab(next);
+      event.currentTarget.querySelector<HTMLButtonElement>(`#${CSS.escape(id + "-" + next)}`)?.focus();
+    }}>
+      {tabs.map(item => <button key={item.key} id={id + "-" + item.key} role="tab" aria-controls={id + "-panel"}
+        aria-selected={tab === item.key} tabIndex={tab === item.key ? 0 : -1} type="button" onClick={() => setTab(item.key)}>{item.label}</button>)}
     </div>
-    {tab === "code" && excluded.length > 0 && <details><summary>{providedLabel} ({excluded.length})</summary><ul>{excluded.map(item => <li key={item}><code>{item}</code></li>)}</ul></details>}
-    {tab === "code" ? <div className="homework-rubric-review-grid">
-      <section className="stack" style={{ minWidth: 0 }}>{readFile ? <HomeworkFileViewer key={String(submission.submissionId)} files={files} readFile={readFile} submitted locale={locale} /> : null}</section>
-      {(feedback.codeWeightPercent > 0 || feedback.code.criteria.length > 0) && <HomeworkRubricFields rubric={feedback.code} title={copy.code} locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} />}
-    </div> : tab === "questions" ? <div className="stack">{questions.map((question, index) => {
-      const rubric = feedback.questions.find(item => item.id === question.id);
-      return <section className="inline-panel stack" key={question.id}>
-        <h3>{copy.question} {index + 1}</h3>
-        <MarkdownRenderer markdown={question.questionText} />
-        <div className="homework-rubric-review-grid"><div className="stack" style={{ minWidth: 0 }}><QuestionCodeContext context={question.context ?? undefined} locale={locale} /><strong>{copy.answer}</strong><p style={{ whiteSpace: "pre-wrap" }}>{question.studentAnswer.trim() || copy.noAnswer}</p></div>
-          {rubric && (feedback.questionsWeightPercent > 0 || rubric.criteria.length > 0) && <HomeworkRubricFields rubric={rubric} title={copy.questions} locale={locale} readOnly={readOnly} onChange={next => change({ ...feedback, questions: feedback.questions.map(item => item.id === question.id ? { ...next, id: question.id } : item) })} />}
-        </div>
-      </section>;
-    })}</div> : <section id={id + "-test-panel"} role="tabpanel" aria-labelledby={id + "-tests"}>
-      <HomeworkTestRunPanel key={String(submission.submissionId)} run={lastRun} legacyScored={feedback.privateTestCases}
-        legacyUnscored={Array.isArray(lastUnscored) ? lastUnscored as HomeworkTestResult[] : undefined} locale={locale} />
-    </section>}
-    {tab !== "tests" && <>
-      <HomeworkRubricBreakdown feedback={feedback} locale={locale} />
-      <label className="field"><span>{copy.summary}</span><textarea rows={4} maxLength={3000} value={feedback.summary} readOnly={readOnly} onChange={event => change({ ...feedback, summary: event.target.value })} /></label>
-      {(["strengths", "improvements"] as const).map(field => <label className="field" key={field}><span>{copy[field]}</span><textarea rows={4} maxLength={10000} value={feedback[field].join("\n\n")} readOnly={readOnly} onChange={event => change({ ...feedback, [field]: [event.target.value] })} /></label>)}
-    </>}
+    <section id={id + "-panel"} role="tabpanel" aria-labelledby={id + "-" + tab} className="stack">
+      {tab === "overview" && <>
+        <HomeworkGradeOverview feedback={feedback} locale={locale} maxScore={maxScore} recordedGrade={recordedGrade} change={readOnly ? undefined : change} />
+        <label className="field"><span>{copy.summary}</span><textarea rows={4} maxLength={3000} value={feedback.summary} readOnly={readOnly} onChange={event => change({ ...feedback, summary: event.target.value })} /></label>
+        {(["strengths", "improvements"] as const).map(field => <label className="field" key={field}><span>{copy[field]}</span><textarea rows={4} maxLength={10000} value={feedback[field].join("\n\n")} readOnly={readOnly} onChange={event => change({ ...feedback, [field]: [event.target.value] })} /></label>)}
+      </>}
+      {tab === "files" && <>
+        {excluded.length > 0 && <details><summary>{providedLabel} ({excluded.length})</summary><ul>{excluded.map(item => <li key={item}><code>{item}</code></li>)}</ul></details>}
+        {readFile && <HomeworkFileViewer key={String(submission.submissionId)} files={files} readFile={readFile} submitted locale={locale} />}
+      </>}
+      {tab === "rubric" && (feedback.code.criteria.length || feedback.code.summary ? <HomeworkRubricFields rubric={feedback.code} title={copy.code}
+        locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} /> : <p className="muted">{labels.noRubric}</p>)}
+      {tab === "tests" && <>
+        {!readOnly && runDiagnostics && <div className="row wrap">
+          <button className="button secondary" type="button" disabled={running} onClick={() => void collectDiagnostics()}><ActionIcon name="run" />{testLabels.rerun}</button>
+          <small className="muted">{testLabels.description}</small>
+        </div>}
+        <HomeworkTestRunPanel run={lastRun} diagnostic={freshDiagnostics ?? savedHomeworkTestRun(submission.diagnosticTestRun)}
+          gradedRunAt={feedback.privateGradedTestRunAt} legacyScored={feedback.privateTestCases}
+          unscoredRunAt={typeof unscored.finishedAt === "string" ? unscored.finishedAt : undefined}
+          legacyUnscored={Array.isArray(unscored.privateTestCases) ? unscored.privateTestCases as HomeworkTestResult[] : undefined} locale={locale}
+          overrides={{ values: feedback.privateTestOverrides, change: readOnly ? undefined : (index, result) =>
+            change({ ...feedback, privateTestOverrides: setTestOutcome(feedback.privateTestOverrides, index, result) }) }}
+          unscoredOverrides={{ values: unscoredTestOverrides, change: readOnly || !unscoredRunKey ? undefined : (index, result) =>
+            change({ ...feedback, privateUnscoredTestOverrides: { runKey: unscoredRunKey, values: setTestOutcome(unscoredTestOverrides, index, result) } }) }} />
+      </>}
+      {tab === "questions" && (questions.length ? questions.map((question, index) => {
+        const rubric = feedback.questions.find(item => item.id === question.id);
+        return <section className="inline-panel stack" key={question.id}>
+          <h3>{copy.question} {index + 1}</h3>
+          <MarkdownRenderer markdown={question.questionText} />
+          <div className="homework-rubric-review-grid">
+            <div className="stack" style={{ minWidth: 0 }}><QuestionCodeContext context={question.context ?? undefined} locale={locale} /><strong>{copy.answer}</strong><p style={{ whiteSpace: "pre-wrap" }}>{question.studentAnswer.trim() || copy.noAnswer}</p></div>
+            {rubric && rubric.criteria.length > 0 && <HomeworkRubricFields rubric={rubric} title={copy.questions} locale={locale} readOnly={readOnly}
+              onChange={next => change({ ...feedback, questions: feedback.questions.map(item => item.id === question.id ? { ...next, id: question.id } : item) })} />}
+          </div>
+        </section>;
+      }) : <p className="muted">{labels.noQuestions}</p>)}
+    </section>
+    {running && createPortal(<ProgressDialog open title={testLabels.rerun} progressLabel={testLabels.diagnostic}
+      cancelLabel={labels.cancel} onCancel={() => operation.current?.abort()} />, document.body)}
   </div>;
+}
+
+function setTestOutcome(overrides: HomeworkTestOverrides | undefined, index: number, result?: HomeworkTestOverrides[string]) {
+  const next = { ...overrides };
+  if (result === undefined) delete next[index];
+  else next[index] = result;
+  return next;
+}
+
+function HomeworkGradeOverview({ feedback, locale, maxScore, recordedGrade, change }: {
+  feedback: HomeworkRubricFeedback; locale: CodingHomeworkLocale; maxScore: number; recordedGrade?: number | null; change?: (value: HomeworkRubricFeedback) => void;
+}) {
+  const copy = homeworkRubricCopy(locale), labels = homeworkReviewLabels[locale];
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+  const components: Array<{ key: HomeworkComponent; name: string; weight: number; score: number | null }> = [
+    { key: "tests", name: copy.tests, weight: feedback.testWeightPercent, score: feedback.testScore ?? null },
+    { key: "code", name: copy.code, weight: feedback.codeWeightPercent, score: feedback.codeScore },
+    { key: "questions", name: copy.questionScore, weight: feedback.questionsWeightPercent, score: feedback.questionsScore }
+  ];
+  const active = components.filter(component => component.weight > 0);
+  const final = feedback.combinedScore === null ? null : feedback.combinedScore * maxScore / 100;
+  const adjust = (key: HomeworkComponent, score: number | undefined) => {
+    const overrides = { ...feedback.privateComponentOverrides };
+    if (score === undefined) delete overrides[key];
+    else overrides[key] = score;
+    change?.({ ...feedback, privateComponentOverrides: overrides });
+  };
+  return <>
+    <div className="grading-breakdown-grid homework-grade-components">
+      {active.map(({ key, name, weight, score }) => <section className="inline-panel stack stack-tight" key={key}>
+        <h3>{name}</h3>
+        <p>{score === null ? copy.pending : format.format(score * weight * maxScore / 10_000)} / {format.format(weight * maxScore / 100)}</p>
+        {change && <label className="field"><span>{name} · {copy.score}</span>
+          <input type="number" min={0} max={100} step="0.01" value={feedback.privateComponentOverrides?.[key] ?? ""}
+            placeholder={score === null ? undefined : String(score)} onChange={event => {
+              const { value, valueAsNumber } = event.currentTarget;
+              if (value === "") adjust(key, undefined);
+              else if (Number.isFinite(valueAsNumber) && valueAsNumber >= 0 && valueAsNumber <= 100) adjust(key, valueAsNumber);
+            }} />
+        </label>}
+        {change && feedback.privateComponentOverrides?.[key] !== undefined && <button className="button secondary" type="button"
+          onClick={() => adjust(key, undefined)}>{labels.calculated}</button>}
+      </section>)}
+    </div>
+    {!active.length && <p className="muted">{labels.empty}</p>}
+    <section className="inline-panel stack stack-tight homework-final-grade">
+      <h3>{labels.final}</h3>
+      <output aria-label={labels.final}>{final === null ? copy.pending : `${format.format(final)} / ${format.format(maxScore)}`}</output>
+      {recordedGrade != null && (final === null || format.format(final) !== format.format(recordedGrade)) &&
+        <small className="muted">{labels.recorded} · {format.format(recordedGrade)} / {format.format(maxScore)}</small>}
+    </section>
+  </>;
 }
 
 export function HomeworkRubricFields({ rubric, title, locale, readOnly, onChange }: { rubric: HomeworkRubricScore; title: string; locale: string; readOnly: boolean; onChange?: (rubric: HomeworkRubricScore) => void }) {

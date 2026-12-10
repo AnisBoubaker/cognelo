@@ -2,7 +2,7 @@
 
 import { formatZonedDateTime, SideNavigation, sideNavigationItemId, useApplicationTime } from "@cognelo/activity-ui";
 import { useId, useState } from "react";
-import type { HomeworkTestExecution, HomeworkTestResult, HomeworkTestRun } from "../function-tests";
+import { homeworkTestPassed, type HomeworkTestExecution, type HomeworkTestOverrides, type HomeworkTestResult, type HomeworkTestRun } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
 import { homeworkRubricCopy } from "./rubric-copy";
 
@@ -14,6 +14,13 @@ export const testRunLabels = {
 };
 
 type Labels = typeof testRunLabels.en;
+export const reviewTestLabels = {
+  en: { rerun: "Run for diagnostics", diagnostic: "Diagnostic rerun", description: "Uses the current saved tests on the submitted code. Grades stay as saved.", unavailable: "Not recorded", mismatch: "The output did not match.", override: "Override result", automatic: "Use recorded result", recorded: "Recorded result" },
+  fr: { rerun: "Relancer pour le diagnostic", diagnostic: "Exécution de diagnostic", description: "Utilise les tests actuellement enregistrés sur le code soumis. Les notes enregistrées sont conservées.", unavailable: "Non enregistré", mismatch: "La sortie ne correspond pas à celle attendue.", override: "Modifier le résultat", automatic: "Utiliser le résultat enregistré", recorded: "Résultat enregistré" },
+  zh: { rerun: "运行诊断", diagnostic: "诊断重跑", description: "使用当前保存的测试检查已提交的代码，保留原有成绩。", unavailable: "未记录", mismatch: "输出不匹配。", override: "覆盖结果", automatic: "使用记录结果", recorded: "记录结果" },
+  ar: { rerun: "تشغيل للتشخيص", diagnostic: "إعادة تشغيل للتشخيص", description: "يستخدم الاختبارات المحفوظة حاليًا مع الشفرة المسلّمة. تبقى الدرجات المسجلة محفوظة.", unavailable: "غير مسجّل", mismatch: "الناتج غير مطابق.", override: "تعديل النتيجة", automatic: "استخدام النتيجة المسجّلة", recorded: "النتيجة المسجّلة" }
+};
+type Overrides = { values?: HomeworkTestOverrides; change?: (index: number, result: HomeworkTestOverrides[string] | undefined) => void };
 
 export function savedHomeworkTestRun(value: unknown): HomeworkTestRun | undefined {
   if (value && typeof value === "object" && "finishedAt" in value && typeof value.finishedAt === "string" && "cases" in value && Array.isArray(value.cases)) {
@@ -21,62 +28,88 @@ export function savedHomeworkTestRun(value: unknown): HomeworkTestRun | undefine
   }
 }
 
-export function HomeworkTestRunPanel({ run, legacyScored, legacyUnscored, locale }: {
-  run?: HomeworkTestRun; legacyScored?: HomeworkTestResult[]; legacyUnscored?: HomeworkTestResult[]; locale: CodingHomeworkLocale;
+export function HomeworkTestRunPanel({ run, diagnostic, gradedRunAt, unscoredRunAt, legacyScored, legacyUnscored, locale, overrides, unscoredOverrides }: {
+  run?: HomeworkTestRun; diagnostic?: HomeworkTestRun; gradedRunAt?: string; legacyScored?: HomeworkTestResult[];
+  unscoredRunAt?: string; legacyUnscored?: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides; unscoredOverrides?: Overrides;
 }) {
   const labels = testRunLabels[locale];
   const { timeZone } = useApplicationTime();
-  if (run) return <div className="stack">
-    <div className="row wrap homework-test-run-heading"><h3>{labels.latest}</h3><time className="muted" dateTime={run.finishedAt}>{formatZonedDateTime(run.finishedAt, timeZone, locale)}</time></div>
-    {run.interrupted && <p className="inline-panel">{run.error || labels.interrupted}</p>}
-    <FunctionResults cases={run.cases} locale={locale} />
-  </div>;
-  if (!legacyScored?.length && !legacyUnscored?.length) return <p className="muted">{labels.empty}</p>;
+  const scoredRun = run && run.finishedAt === gradedRunAt && run.cases.length === legacyScored?.length;
+  const unscoredRun = run && run.finishedAt === unscoredRunAt && run.cases.length === legacyUnscored?.length;
+  const report = (value: HomeworkTestRun, title: string, edit?: Overrides) => <section className="stack" aria-label={title}>
+    <div className="row wrap homework-test-run-heading"><h3>{title}</h3><time className="muted" dateTime={value.finishedAt}>{formatZonedDateTime(value.finishedAt, timeZone, locale)}</time></div>
+    {value.interrupted && <p className="inline-panel">{value.error || labels.interrupted}</p>}
+    <FunctionResults cases={value.cases} locale={locale} overrides={edit} />
+  </section>;
+  if (!run && !diagnostic && !legacyScored?.length && !legacyUnscored?.length) return <p className="muted">{labels.empty}</p>;
   return <div className="stack">
-    <p className="muted">{labels.legacy}</p>
-    {legacyScored?.length ? <section className="stack"><h3>{labels.scoredRun}</h3><FunctionResults cases={legacyScored} locale={locale} /></section> : null}
-    {legacyUnscored?.length ? <section className="stack"><h3>{labels.unscoredRun}</h3><FunctionResults cases={legacyUnscored} locale={locale} /></section> : null}
+    {diagnostic && report(diagnostic, reviewTestLabels[locale].diagnostic)}
+    {run && report(run, labels.latest, scoredRun ? overrides : unscoredRun ? unscoredOverrides : undefined)}
+    {!scoredRun && legacyScored?.length ? <section className="stack"><h3>{labels.scoredRun}</h3>
+      {legacyScored.every(test => test.expectedOutput === undefined) && <p className="muted">{labels.legacy}</p>}
+      <FunctionResults cases={legacyScored} locale={locale} overrides={overrides} />
+    </section> : null}
+    {!unscoredRun && legacyUnscored?.length ? <section className="stack"><h3>{labels.unscoredRun}</h3>
+      <FunctionResults cases={legacyUnscored} locale={locale} overrides={unscoredOverrides} />
+    </section> : null}
   </div>;
 }
 
-function FunctionResults({ cases, locale }: { cases: HomeworkTestResult[]; locale: CodingHomeworkLocale }) {
+function FunctionResults({ cases, locale, overrides }: { cases: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides }) {
   const id = useId();
   const [selection, setSelection] = useState("");
   const labels = testRunLabels[locale];
-  const functions = new Map<string, HomeworkTestResult[]>();
-  for (const result of cases) {
-    const key = JSON.stringify([result.filePath, result.name]);
+  const functions = new Map<string, Array<{ test: HomeworkTestResult; index: number }>>();
+  cases.forEach((test, index) => {
+    const key = JSON.stringify([test.filePath, test.name]);
     const group = functions.get(key);
-    if (group) group.push(result);
-    else functions.set(key, [result]);
-  }
+    const entry = { test, index };
+    if (group) group.push(entry);
+    else functions.set(key, [entry]);
+  });
   const active = functions.has(selection) ? selection : functions.keys().next().value;
   if (active === undefined) return null;
   const panelId = id + "-panel";
   const results = functions.get(active)!;
+  const change = overrides?.change;
   return <div className="settings-layout homework-test-run-layout">
-    <SideNavigation ariaLabel={labels.functions} items={[...functions].map(([key, tests]) => ({ id: key, label: tests[0].name,
-      text: `${tests[0].filePath} · ${tests.filter(test => test.passed).length}/${tests.length}`, isActive: key === active }))}
+    <SideNavigation ariaLabel={labels.functions} items={[...functions].map(([key, tests]) => ({ id: key, label: tests[0].test.name,
+      text: `${tests[0].test.filePath} · ${tests.filter(({ test, index }) => homeworkTestPassed(test, overrides?.values?.[index])).length}/${tests.length}`, isActive: key === active }))}
       tabs={{ idPrefix: id, panelId, onSelect: setSelection }} />
     <section id={panelId} role="tabpanel" aria-labelledby={sideNavigationItemId(id, active)} tabIndex={0} className="stack homework-test-run-cases">
-      {results.map((test, index) => <TestRunCase key={index} test={test} locale={locale} />)}
+      {results.map(({ test, index }) => <TestRunCase key={index} test={test} locale={locale} override={overrides?.values?.[index]}
+        onOverride={change && (value => change(index, value))} />)}
     </section>
   </div>;
 }
 
-function TestRunCase({ test, locale }: { test: HomeworkTestResult; locale: CodingHomeworkLocale }) {
+function TestRunCase({ test, locale, override, onOverride }: {
+  test: HomeworkTestResult; locale: CodingHomeworkLocale; override?: HomeworkTestOverrides[string]; onOverride?: (value: HomeworkTestOverrides[string] | undefined) => void;
+}) {
   const labels = testRunLabels[locale], copy = homeworkRubricCopy(locale);
-  const status = test.execution === null ? labels.notRun : test.passed ? copy.passed : copy.failed;
+  const review = reviewTestLabels[locale], passed = homeworkTestPassed(test, override);
+  const recorded = test.execution === null ? labels.notRun : test.passed ? copy.passed : copy.failed;
+  const status = override ? passed ? copy.passed : copy.failed : recorded;
   return <section className="inline-panel stack homework-test-run-case">
     <header className="row wrap homework-test-run-heading">
       <h4>{test.title}</h4>
-      <span className={`status-pill ${test.passed ? "is-enabled" : test.execution === null ? "is-neutral" : "is-disabled"}`}>{status}</span>
+      <span className={`status-pill ${passed ? "is-enabled" : !override && test.execution === null ? "is-neutral" : "is-disabled"}`}>{status}</span>
       {test.weight === 0 && <span className="status-pill is-neutral">{labels.unscored}</span>}
+      {override && <small className="muted">{review.recorded} · {recorded}</small>}
+      {onOverride && <label className="row homework-test-override"><span>{review.override}</span>
+        <select value={override ?? ""} onChange={event => {
+          const value = event.currentTarget.value;
+          onOverride(value === "passed" || value === "failed" ? value : undefined);
+        }}><option value="">{review.automatic}</option><option value="passed">{copy.passed}</option><option value="failed">{copy.failed}</option></select>
+      </label>}
     </header>
-    {test.expectedOutput !== undefined && <div className="homework-test-run-outputs">
-      <RunOutput label={labels.expected} value={test.expectedOutput} empty={labels.noOutput} note={labels[test.outputMatchMode ?? "exact"]} />
-      <RunOutput label={labels.actual} value={test.execution?.output} empty={test.execution ? labels.noOutput : labels.notRun} />
-    </div>}
+    <div className="homework-test-run-outputs">
+      <RunOutput label={labels.expected} value={test.expectedOutput} empty={test.expectedOutput === undefined ? review.unavailable : labels.noOutput}
+        note={test.expectedOutput === undefined ? undefined : labels[test.outputMatchMode ?? "exact"]} />
+      <RunOutput label={labels.actual} value={test.execution?.output}
+        empty={test.execution === undefined ? review.unavailable : test.execution === null ? labels.notRun : labels.noOutput} />
+    </div>
+    {test.execution && !test.execution.passed && !test.execution.status && <p className="muted">{review.mismatch}</p>}
     {test.skippedReason && <p className="muted">{labels[test.skippedReason]}</p>}
     {test.execution && <ExecutionDiagnostics execution={test.execution} labels={labels} />}
     {test.referencePassed === false && <div className="stack homework-test-reference-failure">

@@ -49,7 +49,7 @@ export const codingHomeworkGraderPlugin: ActivityPlugin = {
       manualGrading: {
         rendererKey: "coding-homework-grader-manual-grading"
       },
-      aiFeedback: { rendererKey: "homework-rubric-review" },
+      aiFeedback: { rendererKey: "homework-rubric-review", calculatedGradeOnly: true },
       i18n: {
         en: {
           name: "Programming Homework",

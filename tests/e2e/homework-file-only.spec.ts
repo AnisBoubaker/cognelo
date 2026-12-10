@@ -40,8 +40,10 @@ test("file-only homework completes without AI, embeddings or SEB and keeps incom
     await expect(teacherPage.getByRole("menuitem", { name: "Reset this student's challenges", exact: true })).toHaveCount(0);
     await teacherPage.getByRole("menuitem", { name: "Review and grade", exact: true }).click();
     const review = teacherPage.getByRole("dialog", { name: "Review and grade", exact: true });
-    await expect(review.getByRole("tab", { name: "Submitted files", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(review.getByRole("tab", { name: "Questions and answers", exact: true })).toHaveCount(0);
+    await expect(review.getByRole("tab", { name: "Grade overview", exact: true })).toHaveAttribute("aria-selected", "true");
+    await review.getByRole("tab", { name: "Questions and answers", exact: true }).click();
+    await expect(review.locator(".homework-challenge-question")).toHaveCount(0);
+    await review.getByRole("tab", { name: "Submitted code", exact: true }).click();
     await expect(review.locator(".homework-submitted-file-content")).toContainText("int main");
     await review.locator(".review-chat-toolbar").getByRole("button", { name: "Close", exact: true }).click();
     await teacherPage.goto(`/courses/${data.courseId}/activities/${id}`); await openHomeworkEditorSection(teacherPage, "Question Generation");

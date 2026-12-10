@@ -1,5 +1,5 @@
 import { selectedComponents } from "./grading-components";
-import { functionSuiteSchema, maxHomeworkCases, maxHomeworkSuites, type HomeworkFunctionResult, type HomeworkTestResult } from "./function-tests";
+import { functionSuiteSchema, homeworkFunctionTestScore, homeworkTestCounts, maxHomeworkCases, maxHomeworkSuites, type HomeworkFunctionResult, type HomeworkTestOverrides, type HomeworkTestResult } from "./function-tests";
 import { z } from "zod";
 
 export const HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH = 50_000;
@@ -48,12 +48,19 @@ export type HomeworkGradingPolicy = z.infer<typeof homeworkGradingSchema>;
 export type HomeworkCriterion = z.infer<typeof homeworkCriterionSchema>;
 export type HomeworkCriterionScore = HomeworkCriterion & { scorePercent: number | null; feedback: string };
 export type HomeworkRubricScore = { summary: string; criteria: HomeworkCriterionScore[] };
+export type HomeworkComponent = "tests" | "code" | "questions";
+type HomeworkComponentOverrides = Partial<Record<HomeworkComponent, number>>;
 export type HomeworkRubricFeedback = {
   kind: "homework_rubric"; gradingEnabled: boolean;
   reviewEnabled: boolean;
   privateCodePolicyHash?: string;
   codeWeightPercent: number; questionsWeightPercent: number; testWeightPercent: number;
   privateTestCases?: HomeworkTestResult[];
+  privateGradedTestRunAt?: string;
+  privateTestOverrides?: HomeworkTestOverrides;
+  privateUnscoredTestOverrides?: { runKey: string; values: HomeworkTestOverrides };
+  privateComponentOverrides?: HomeworkComponentOverrides;
+  privateTestBaseScore?: number | null;
   testScore?: number | null; testResults?: HomeworkFunctionResult[];
   code: HomeworkRubricScore; questions: Array<HomeworkRubricScore & { id: string }>;
   privateSharedCodeRevision: string | null;
@@ -78,11 +85,21 @@ export function rubricScore(rubric: HomeworkRubricScore): number | null {
   return round(rubric.criteria.reduce((sum, item) => sum + item.scorePercent! * item.weightPercent / 100, 0));
 }
 export function calculateHomeworkFeedback(feedback: HomeworkRubricFeedback): HomeworkRubricFeedback {
-  const codeScore = rubricScore(feedback.code);
+  const overrides = feedback.privateComponentOverrides;
+  const codeScore = overrides?.code ?? rubricScore(feedback.code);
   const scores = feedback.questions.map(rubricScore);
-  const questionsScore = scores.length && scores.every(score => score !== null) ? round(scores.reduce<number>((sum, score) => sum + score!, 0) / scores.length) : null;
-  const complete = feedback.gradingEnabled && (!feedback.testWeightPercent || typeof feedback.testScore === "number") && (feedback.codeWeightPercent === 0 || codeScore !== null) && (feedback.questionsWeightPercent === 0 || questionsScore !== null);
-  return { ...feedback, codeScore, questionsScore, combinedScore: complete ? homeworkPartialScore({ ...feedback, codeScore, questionsScore }) : null };
+  const questionsScore = overrides?.questions ?? (scores.length && scores.every(score => score !== null) ? round(scores.reduce<number>((sum, score) => sum + score!, 0) / scores.length) : null);
+  const savedCases = feedback.privateTestCases;
+  const testResults = feedback.privateTestOverrides && savedCases && feedback.testResults
+    ? homeworkTestCounts(feedback.testResults, savedCases, feedback.privateTestOverrides)
+    : feedback.testResults;
+  const baseTestScore = testResults?.length ? homeworkFunctionTestScore(testResults)
+    : feedback.privateTestBaseScore === undefined ? feedback.testScore : feedback.privateTestBaseScore;
+  const testScore = overrides?.tests ?? baseTestScore;
+  const complete = feedback.gradingEnabled && (!feedback.testWeightPercent || typeof testScore === "number") && (feedback.codeWeightPercent === 0 || codeScore !== null) && (feedback.questionsWeightPercent === 0 || questionsScore !== null);
+  const calculated = { ...feedback, testResults, testScore, codeScore, questionsScore,
+    ...(overrides?.tests !== undefined && !testResults?.length && { privateTestBaseScore: baseTestScore ?? null }) };
+  return { ...calculated, combinedScore: complete ? homeworkPartialScore(calculated) : null };
 }
 export function homeworkFeedbackDraft(policy: HomeworkGradingPolicy, questionIds: string[], sharedCode?: HomeworkRubricScore, privateSharedCodeRevision: string | null = null): HomeworkRubricFeedback {
   const selected = selectedComponents(policy, true);
@@ -93,17 +110,32 @@ export function homeworkFeedbackDraft(policy: HomeworkGradingPolicy, questionIds
 }
 const scoredCriterionSchema = z.object({ id: z.string(), scorePercent: z.number().min(0).max(100).nullable(), feedback: z.string().max(HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH) });
 const scoreRevisionSchema = z.object({ summary: z.string().max(3000), criteria: z.array(scoredCriterionSchema).max(20) });
+const testOverridesSchema = z.record(z.string().regex(/^(0|[1-9]\d?)$/), z.enum(["passed", "failed"]));
 const revisionSchema = z.object({ summary: z.string().max(3000), strengths: z.array(z.string().max(10000)).max(10), improvements: z.array(z.string().max(10000)).max(10),
-  code: scoreRevisionSchema, questions: z.array(scoreRevisionSchema.extend({ id: z.string() })).max(20) });
+  code: scoreRevisionSchema, questions: z.array(scoreRevisionSchema.extend({ id: z.string() })).max(20),
+  privateComponentOverrides: z.partialRecord(z.enum(["tests", "code", "questions"]), z.number().min(0).max(100)).optional(),
+  privateTestOverrides: testOverridesSchema.optional(),
+  privateUnscoredTestOverrides: z.object({ runKey: z.string().length(64), values: testOverridesSchema }).strict().optional() });
 /** Keep immutable criterion identities, descriptions, weights and component policy server-owned. */
-export function reviseHomeworkFeedback(current: HomeworkRubricFeedback, value: unknown): HomeworkRubricFeedback {
+export function reviseHomeworkFeedback(current: HomeworkRubricFeedback, value: unknown, unscoredRun?: { key: string; cases: HomeworkTestResult[] }): HomeworkRubricFeedback {
   const revision = revisionSchema.parse(value);
   const revise = (rubric: HomeworkRubricScore, edited: z.infer<typeof scoreRevisionSchema>): HomeworkRubricScore => {
     if (edited.criteria.length !== rubric.criteria.length || new Set(edited.criteria.map(item => item.id)).size !== rubric.criteria.length || rubric.criteria.some(item => !edited.criteria.some(next => next.id === item.id))) throw new Error("The revised rubric must contain exactly the original criteria.");
     return { summary: edited.summary, criteria: rubric.criteria.map(item => ({ ...item, ...edited.criteria.find(next => next.id === item.id)! })) };
   };
   if (revision.questions.length !== current.questions.length || new Set(revision.questions.map(item => item.id)).size !== current.questions.length || current.questions.some(item => !revision.questions.some(next => next.id === item.id))) throw new Error("The revised feedback must contain exactly the submitted questions.");
+  const componentOverrides = revision.privateComponentOverrides ?? current.privateComponentOverrides;
+  const weights = { tests: current.testWeightPercent, code: current.codeWeightPercent, questions: current.questionsWeightPercent };
+  if (Object.keys(componentOverrides ?? {}).some(key => !current.gradingEnabled || !weights[key as HomeworkComponent])) throw new Error("Only contributing components can be adjusted.");
+  const testOverrides = revision.privateTestOverrides ?? current.privateTestOverrides;
+  if (Object.keys(testOverrides ?? {}).some(index => !current.privateTestCases?.[Number(index)])) throw new Error("Only saved test results can be adjusted.");
+  const unscoredOverrides = revision.privateUnscoredTestOverrides ?? current.privateUnscoredTestOverrides;
+  if (unscoredOverrides && JSON.stringify(unscoredOverrides) !== JSON.stringify(current.privateUnscoredTestOverrides) &&
+      (unscoredOverrides.runKey !== unscoredRun?.key || Object.keys(unscoredOverrides.values).some(index => !unscoredRun.cases[Number(index)]))) {
+    throw new Error("Only cases in the current unscored run can be adjusted.");
+  }
   return calculateHomeworkFeedback({ ...current, summary: revision.summary, strengths: revision.strengths, improvements: revision.improvements,
+    privateComponentOverrides: componentOverrides, privateTestOverrides: testOverrides, privateUnscoredTestOverrides: unscoredOverrides,
     code: revise(current.code, revision.code), questions: current.questions.map(item => ({ ...revise(item, revision.questions.find(next => next.id === item.id)!), id: item.id })) });
 }
 export function homeworkPartialScore(feedback: HomeworkRubricFeedback) {

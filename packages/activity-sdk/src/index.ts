@@ -91,6 +91,7 @@ export type ActivityManualGradingContract = {
 
 export type ActivityAiFeedbackContract = {
   rendererKey?: string;
+  calculatedGradeOnly?: boolean;
 };
 
 export type ActivityAuthoringContract = {

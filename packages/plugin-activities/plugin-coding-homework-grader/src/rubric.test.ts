@@ -49,6 +49,23 @@ describe("homework rubric composition", () => {
     edited.questions[0].criteria[0].scorePercent = 60;
     expect(reviseHomeworkFeedback(draft, edited)).toMatchObject({ code: { criteria: [{ title: "Quality", weightPercent: 100, scorePercent: 90 }] }, combinedScore: 81 });
   });
+  it("recomposes weighted grades from teacher component scores and reversible case overrides", () => {
+    const draft = homeworkFeedbackDraft({ ...policy, testWeightPercent: 30, codeWeightPercent: 50, questionsWeightPercent: 20 }, ["one"]);
+    draft.code.criteria[0].scorePercent = 80;
+    draft.questions[0].criteria[0].scorePercent = 50;
+    const target = { name: "target", filePath: "main.py" };
+    const assessed = calculateHomeworkFeedback({ ...draft, testResults: [{ ...target, weight: 1, passed: 0, total: 1 }],
+      privateTestCases: [{ ...target, title: "One", passed: false }] });
+    expect(assessed.combinedScore).toBe(50);
+    const edited = reviseHomeworkFeedback(assessed, { ...assessed, privateTestOverrides: { 0: "passed" },
+      privateComponentOverrides: { questions: 25 }, combinedScore: 100 });
+    expect(edited).toMatchObject({ testScore: 100, questionsScore: 25, combinedScore: 75, privateTestCases: [{ passed: false }] });
+    const failed = reviseHomeworkFeedback(edited, { ...edited, privateTestOverrides: { 0: "failed" } });
+    expect(failed.combinedScore).toBe(45);
+    expect(reviseHomeworkFeedback(failed, { ...failed, privateTestOverrides: {}, privateComponentOverrides: {} }).combinedScore).toBe(50);
+    expect(() => reviseHomeworkFeedback(assessed, { ...assessed, privateTestOverrides: { 1: "passed" } })).toThrow();
+    expect(() => reviseHomeworkFeedback(assessed, { ...assessed, privateComponentOverrides: { tests: 101 } })).toThrow();
+  });
   it("rejects missing, duplicate, foreign and reordered question identities without mixing students", () => {
     const draft = homeworkFeedbackDraft(policy, ["one", "two"]);
     expect(() => reviseHomeworkFeedback(draft, { ...draft, questions: [draft.questions[0], draft.questions[0]] })).toThrow();

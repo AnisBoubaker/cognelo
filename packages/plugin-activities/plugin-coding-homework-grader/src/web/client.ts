@@ -574,6 +574,9 @@ export function createCodingHomeworkGraderClient(request: Requester) {
     },
     groupGradebookFile: (courseId: string, groupId: string, activityId: string, input: { participantId: string; attemptId: string; path: string }, signal?: AbortSignal) =>
       request<{ path: string; text: string }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/coding-homework-grader/gradebook-file?${new URLSearchParams(input).toString()}`, { signal }),
+    groupGradebookTestDiagnostics: (courseId: string, groupId: string, activityId: string, coreAttemptId: string, signal: AbortSignal) =>
+      request<{ run: import("../function-tests").HomeworkTestRun }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/coding-homework-grader/gradebook-test-diagnostics`,
+        { method: "POST", body: JSON.stringify({ coreAttemptId }), signal }),
     getBankAuthoring: (activityBankId: string, bankActivityId: string) =>
       request<CodingHomeworkAuthoringRecord>(
         `/activity-banks/${activityBankId}/activities/${bankActivityId}/coding-homework-grader/authoring`

@@ -49,7 +49,8 @@ test("homework review keeps a wide aligned dialog, tabbed files, clear answers a
     const dialog = page.getByRole("dialog", { name: "Review and grade", exact: true });
     await expect(page.getByRole("dialog")).toHaveCount(1);
     const panel = dialog.locator(".homework-review-panel"), toolbar = dialog.locator(".review-chat-toolbar");
-    await expect(dialog.getByRole("tab", { name: "Questions and answers", exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tab", { name: "Grade overview", exact: true })).toHaveAttribute("aria-selected", "true");
+    await dialog.getByRole("tab", { name: "Questions and answers", exact: true }).click();
     await expect(dialog.locator(".homework-challenge-question")).toHaveCount(3);
     await expect(dialog.locator(".homework-challenge-question").nth(1)).toContainText("No answer provided.");
     await expect(dialog.locator(".homework-challenge-question").first()).toContainText("Student explanation 1");
@@ -61,6 +62,7 @@ test("homework review keeps a wide aligned dialog, tabbed files, clear answers a
     expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(1081);
     await page.screenshot({ path: "tmp/homework-review-questions-desktop.png" });
 
+    await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
     const grade = dialog.locator(".homework-review-grading");
     await grade.getByRole("spinbutton").fill("82.5");
     await grade.getByLabel("Feedback for the student", { exact: true }).fill("Clear explanation; one question was left unanswered.");
@@ -69,14 +71,13 @@ test("homework review keeps a wide aligned dialog, tabbed files, clear answers a
     await expect(discard).toBeVisible();
     await discard.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(grade.getByRole("spinbutton")).toHaveValue("82.5");
-    await dialog.getByRole("tab", { name: "Submitted files", exact: true }).click();
+    await dialog.getByRole("tab", { name: "Submitted code", exact: true }).click();
     const tabs = dialog.getByRole("tablist", { name: "Submitted files", exact: true });
     await expect(tabs.getByRole("tab", { name: "a-notes.txt", exact: true })).toHaveAttribute("aria-selected", "true");
     const contents = dialog.locator(".homework-submitted-file-panel");
     await expect(contents).toContainText("Student notes for this submission.");
     await tabs.getByRole("tab", { name: "src/main.c", exact: true }).click();
     await expect(contents).toContainText(source);
-    await expect(grade.getByRole("spinbutton")).toHaveValue("82.5");
     await expect(contents.locator("textarea, input, [contenteditable=true]")).toHaveCount(0);
     await page.screenshot({ path: "tmp/homework-review-files-desktop.png" });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -89,6 +90,8 @@ test("homework review keeps a wide aligned dialog, tabbed files, clear answers a
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await page.screenshot({ path: "tmp/homework-review-files-mobile.png" });
     await page.setViewportSize({ width: 1920, height: 1080 });
+    await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
+    await expect(grade.getByRole("spinbutton")).toHaveValue("82.5");
     await grade.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(async () => (await prisma.grade.findFirst({ where: { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId } }))?.normalizedScore).toBe(82.5);
     await dialog.locator(".review-chat-toolbar").getByRole("button", { name: "Close", exact: true }).click();

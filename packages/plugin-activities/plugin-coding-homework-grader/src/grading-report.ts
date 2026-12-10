@@ -1,7 +1,8 @@
 import { exportRecord, type GradingReportBlock, type GradingReportExportHandler } from "@cognelo/activity-sdk/server";
 import { AppError } from "@cognelo/core";
 import { prisma } from "./db-client";
-import type { HomeworkFunctionResult, HomeworkTestResult } from "./function-tests";
+import { homeworkTestPassed, type HomeworkFunctionResult, type HomeworkTestResult } from "./function-tests";
+import { homeworkUnscoredTestResults } from "./function-test-run-history";
 import { currentHomeworkReportTargets } from "./gradebook-actions";
 import { homeworkGradingPolicy, isHomeworkFeedback, rubricScore, type HomeworkRubricFeedback, type HomeworkRubricScore } from "./rubric";
 import { readHomeworkSubmissionTiming } from "./submission-policy";
@@ -64,11 +65,12 @@ export function homeworkGradingReportContent(input: Input, feedback: HomeworkRub
   const sections: Awaited<ReturnType<GradingReportExportHandler>>["sections"] = [];
   const results = feedback?.testResults ?? [];
   const planned = input.audience === "teacher" && !results.length ? policy.functionTests ?? [] : [];
-  const cases = feedback?.privateTestCases ?? planned.flatMap(fn => fn.cases.map(test => ({ name: fn.name, filePath: fn.filePath, title: test.title, passed: null })));
+  const cases = feedback?.privateTestCases?.map((test, index) => ({
+    ...test, passed: homeworkTestPassed(test, feedback.privateTestOverrides?.[index])
+  })) ?? planned.flatMap(fn => fn.cases.map(test => ({ name: fn.name, filePath: fn.filePath, title: test.title, passed: null })));
   if (results.length || planned.length) sections.push({ title: labels.tests,
     blocks: functionBlocks(results.length ? results : planned, results, cases, testPoints, input) });
-  const unscoredResults = Array.isArray(unscored.testResults) ? unscored.testResults as HomeworkFunctionResult[] : [];
-  const unscoredCases = Array.isArray(unscored.privateTestCases) ? unscored.privateTestCases as HomeworkTestResult[] : [];
+  const { results: unscoredResults, cases: unscoredCases } = homeworkUnscoredTestResults(unscored, feedback);
   if (unscoredResults.length) sections.push({ title: copy.unscoredRun, blocks: functionBlocks(unscoredResults, unscoredResults, unscoredCases, 0, input) });
 
   const code = feedback?.code ?? { summary: "", criteria: input.audience === "teacher" && codePoints > 0

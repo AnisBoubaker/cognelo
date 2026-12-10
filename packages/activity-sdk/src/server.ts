@@ -293,9 +293,11 @@ export type PluginAiFeedbackTeacherReviewHandler = {
   ) => Promise<{
     feedback: Record<string, unknown>;
     gradingResult?: PluginGradingResult;
+    resolveRequiredReview?: boolean;
   }> | {
     feedback: Record<string, unknown>;
     gradingResult?: PluginGradingResult;
+    resolveRequiredReview?: boolean;
   };
 };
 

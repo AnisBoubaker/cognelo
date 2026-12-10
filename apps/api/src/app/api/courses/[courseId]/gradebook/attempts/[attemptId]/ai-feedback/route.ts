@@ -6,7 +6,7 @@ import {
   type PluginAiFeedbackTeacherReviewContext,
   type PluginAiGradingBatchGuidance
 } from "@cognelo/activity-sdk/server";
-import { AppError, getActivityAttemptRegradeContext, getTeacherAttemptAiFeedbackReview, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, recordAiFeedbackResearchEvent, prepareAiGradingAttempt, commitPreparedAiGrading, reviseTeacherAttemptAiFeedback, getActivityGradingReviews } from "@cognelo/core";
+import { AppError, getActivityAttemptRegradeContext, getTeacherAttemptAiFeedbackReview, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, recordAiFeedbackResearchEvent, prepareAiGradingAttempt, commitPreparedAiGrading, reviseTeacherAttemptAiFeedback, getActivityGradingReviews, resolveGradebookGradingReviews } from "@cognelo/core";
 import { prisma, type Prisma } from "@cognelo/db";
 import { z } from "zod";
 import { handleRoute, json, options, readJson, requireUser } from "@/lib/http";
@@ -22,7 +22,8 @@ const generateSchema = z.object({
 
 const reviseSchema = z.object({
   feedback: z.unknown(),
-  expectedFeedbackHash: z.string().nullable()
+  expectedFeedbackHash: z.string().nullable(),
+  expectedGradingReviewRevision: z.string().nullable().optional()
 }).strict();
 
 export function OPTIONS() {
@@ -91,7 +92,16 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         body.expectedFeedbackHash,
         tx
       );
-      const reviewPending = (await getActivityGradingReviews([attemptId], tx)).length > 0;
+      let reviewPending = (await getActivityGradingReviews([attemptId], tx)).length > 0;
+      if (revision.resolveRequiredReview && revision.gradingResult && (reviewPending || body.expectedGradingReviewRevision)) {
+        const attempt = await tx.activityAttempt.findUniqueOrThrow({ where: { id: attemptId }, select: { gradebookItemId: true, participantId: true, attemptNumber: true } });
+        const latest = await tx.activityAttempt.findFirst({ where: { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId,
+          assessmentMode: "summative", lifecycle: { in: ["submitted", "graded"] } }, orderBy: { attemptNumber: "desc" }, select: { id: true } });
+        if (latest?.id !== attemptId) throw new AppError(409, "GRADING_REVIEW_CHANGED", "Reopen the latest submission before resolving its grading review.");
+        await resolveGradebookGradingReviews(tx, { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId,
+          courseId, userId: user.id, expectedRevision: body.expectedGradingReviewRevision });
+        reviewPending = false;
+      }
       const revisedAiWeightPercent = (revised.feedback as Record<string, unknown>).aiWeightPercent;
       const grading = revision.gradingResult && !reviewPending
         ? await recordActivityAttemptGradingResult(user, {
@@ -143,7 +153,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       }
       const finalReview = await getTeacherAttemptAiFeedbackReview(user, courseId, attemptId, tx);
       const finalGrade = grading ? await tx.grade.findUnique({ where: { id: grading.grade.id } }) : null;
-      return { ...revised, feedback: finalReview.feedback ?? revised.feedback, feedbackHash: finalReview.feedback?.feedbackHash ?? revised.feedbackHash, gradeUpdatedAt: finalReview.gradeUpdatedAt, grade: finalGrade };
+      return { ...revised, feedback: finalReview.feedback ?? revised.feedback, feedbackHash: finalReview.feedback?.feedbackHash ?? revised.feedbackHash, gradeUpdatedAt: finalReview.gradeUpdatedAt, grade: finalGrade,
+        gradingReviews: finalReview.gradingReviews, gradebookGradingReviews: finalReview.gradebookGradingReviews, gradingReviewRevision: finalReview.gradingReviewRevision };
     });
     return json(saved);
   });

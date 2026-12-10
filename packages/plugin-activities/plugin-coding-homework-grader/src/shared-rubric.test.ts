@@ -14,9 +14,16 @@ describe("shared homework rubric boundary", () => {
   it("merges only the code component and preserves individual answers, question scores and narrative", () => {
     const current = { ...feedback(), summary: "Individual comment" };
     const code = { ...current.code, criteria: [{ ...current.code.criteria[0], scorePercent: 60 }] };
-    const merged = homeworkSharedGrading.mergeFeedback(current, code, "revision", "new-policy");
+    const merged = homeworkSharedGrading.mergeFeedback(current, { code }, "revision", "new-policy");
     expect(merged.feedback).toMatchObject({ codeScore: 60, questionsScore: 40, combinedScore: 54, summary: "Individual comment", privateCodePolicyHash: "new-policy" });
     expect(merged.feedback.questions).toEqual(current.questions);
+  });
+  it("keeps a teacher's code component score shared and preserves individual overrides", () => {
+    const current = { ...feedback(), privateComponentOverrides: { questions: 50 } };
+    const result = homeworkSharedGrading.mergeFeedback(current, { code: current.code, scoreOverride: 90 }, "revision");
+    expect(result.feedback).toMatchObject({ codeScore: 90, questionsScore: 50, combinedScore: 78 });
+    expect(homeworkSharedGrading.mergeFeedback(result.feedback, { code: current.code }, "next").feedback)
+      .toMatchObject({ codeScore: 80, questionsScore: 50, combinedScore: 71, privateComponentOverrides: { questions: 50 } });
   });
   it("publishes under a source lock and targets only current member/submission bindings", async () => {
     const query = vi.fn().mockResolvedValueOnce([{ sharedSourceId: "source" }]).mockResolvedValueOnce([{ metadata: {} }]).mockResolvedValueOnce([{ coreAttemptId: "own" }, { coreAttemptId: "peer" }]);

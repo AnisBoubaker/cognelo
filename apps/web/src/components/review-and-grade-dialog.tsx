@@ -299,6 +299,7 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
     }
     const feedbackChanged = JSON.stringify(feedbackReview.review.feedback) !== JSON.stringify(feedbackReview.draft);
     const gradeChanged = feedbackReview.gradeTouched && parsedGrade !== null;
+    const calculatedOnly = getActivityDefinition(feedbackReview.review.activityTypeKey)?.aiFeedback?.calculatedGradeOnly;
     setFeedbackReview((current) => current ? { ...current, saving: true, error: "" } : current);
     try {
       const feedbackResult = feedbackChanged
@@ -308,10 +309,11 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
             feedbackReview.draft,
             typeof feedbackReview.review.feedback.feedbackHash === "string"
               ? feedbackReview.review.feedback.feedbackHash
-              : null
+              : null,
+            feedbackReview.review.gradingReviewRevision
           )
         : null;
-      const shouldPreserveTeacherGrade = feedbackReview.preserveTeacherGrade && Boolean(feedbackResult?.grade);
+      const shouldPreserveTeacherGrade = !calculatedOnly && feedbackReview.preserveTeacherGrade && Boolean(feedbackResult?.grade);
       const overrideResult = (gradeChanged || shouldPreserveTeacherGrade) && parsedGrade !== null
         ? await api.overrideGradebookGrade(courseId, row.gradebookItemId, row.participantId, {
             score: parsedGrade,
@@ -327,6 +329,7 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
         ...current,
         saving: false,
         review: current.review ? { ...current.review, feedback: savedFeedback,
+          ...(feedbackResult ? { gradingReviews: feedbackResult.gradingReviews, gradebookGradingReviews: feedbackResult.gradebookGradingReviews, gradingReviewRevision: feedbackResult.gradingReviewRevision } : {}),
           ...(overrideResult ? { gradingReviews: [], gradebookGradingReviews: [], gradingReviewRevision: null } : {}) } : current.review,
         draft: savedFeedback,
         gradeDraft: finalGrade === null ? "" : formatGradeNumber(finalGrade),
@@ -582,6 +585,7 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;
+  const calculatedOnly = state.review && getActivityDefinition(state.review.activityTypeKey)?.aiFeedback?.calculatedGradeOnly;
   const teacherRevision = state.review && typeof state.review.feedback.teacherRevision === "number" ? state.review.feedback.teacherRevision : 0;
   const readOnly = row.assessmentMode === "formative" || state.selectedAttemptIndex > 0;
   return (
@@ -625,13 +629,14 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
       {state.review?.gradesReleased ? <p className="inline-panel muted">{t("courseDetail.feedbackReviewReleasedNote")}</p> : null}
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
-        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, readOnly, t })
+        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, readOnly, maxScore: row.maxScore,
+          recordedGrade: state.selectedAttemptIndex === 0 ? state.initialGrade : undefined, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
       {!state.loading && state.review && state.draft && renderer && !readOnly ? (
         <div className="stack">
-          <ReviewGradeField id={`review-grade-${row.gradebookItemId}-${row.participantId}`} maxScore={row.maxScore}
-            value={state.gradeDraft} disabled={state.saving} onChange={onGradeChange} t={t} />
+          {!calculatedOnly && <ReviewGradeField id={`review-grade-${row.gradebookItemId}-${row.participantId}`} maxScore={row.maxScore}
+            value={state.gradeDraft} disabled={state.saving} onChange={onGradeChange} t={t} />}
           <div className="row wrap dialog-actions">
             <button className="button primary" disabled={state.saving} type="button" onClick={() => void onSave()}>
               <AppIcon name="save" />

@@ -812,6 +812,7 @@ export default function GradebookActivityResultsPage() {
     }
     const feedbackChanged = JSON.stringify(feedbackReview.review.feedback) !== JSON.stringify(feedbackReview.draft);
     const gradeChanged = feedbackReview.gradeTouched && parsedGrade !== null;
+    const calculatedOnly = getActivityDefinition(feedbackReview.review.activityTypeKey)?.aiFeedback?.calculatedGradeOnly;
     setFeedbackReview((current) => current ? { ...current, saving: true, error: "" } : current);
     try {
       const feedbackResult = feedbackChanged
@@ -821,7 +822,8 @@ export default function GradebookActivityResultsPage() {
             feedbackReview.draft,
             typeof feedbackReview.review.feedback.feedbackHash === "string"
               ? feedbackReview.review.feedback.feedbackHash
-              : null
+              : null,
+            feedbackReview.review.gradingReviewRevision
           )
         : null;
       if (feedbackResult) {
@@ -832,12 +834,13 @@ export default function GradebookActivityResultsPage() {
               ? { ...candidate, score: feedbackResult.grade.normalizedScore }
               : candidate
           ),
-          review: current.review ? { ...current.review, feedback: feedbackResult.feedback } : current.review,
+          review: current.review ? { ...current.review, feedback: feedbackResult.feedback, gradingReviews: feedbackResult.gradingReviews,
+            gradebookGradingReviews: feedbackResult.gradebookGradingReviews, gradingReviewRevision: feedbackResult.gradingReviewRevision } : current.review,
           draft: feedbackResult.feedback,
           initialGrade: feedbackResult.grade?.normalizedScore ?? current.initialGrade
         } : current);
       }
-      const shouldPreserveTeacherGrade = feedbackReview.preserveTeacherGrade && Boolean(feedbackResult?.grade);
+      const shouldPreserveTeacherGrade = !calculatedOnly && feedbackReview.preserveTeacherGrade && Boolean(feedbackResult?.grade);
       const overrideResult = (gradeChanged || shouldPreserveTeacherGrade) && parsedGrade !== null
         ? await api.overrideGradebookGrade(courseId, row.gradebookItemId, row.participantId, {
             score: parsedGrade,
@@ -1430,6 +1433,7 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
   const [showMessages, setShowMessages] = useState(false);
   const row = state.rows[state.selectedIndex];
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;
+  const calculatedOnly = state.review && getActivityDefinition(state.review.activityTypeKey)?.aiFeedback?.calculatedGradeOnly;
   const teacherRevision = state.review && typeof state.review.feedback.teacherRevision === "number" ? state.review.feedback.teacherRevision : 0;
   return (
     <>
@@ -1461,13 +1465,14 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
       {state.review?.gradesReleased ? <p className="inline-panel muted">{t("courseDetail.feedbackReviewReleasedNote")}</p> : null}
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
-        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, t })
+        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, maxScore: row?.maxScore,
+          recordedGrade: state.initialGrade, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
       {!state.loading && state.review && state.draft && renderer ? (
         <div className="stack">
-          <ReviewGradeField id={`review-grade-${row.gradebookItemId}-${row.participantId}`} maxScore={row.maxScore}
-            value={state.gradeDraft} disabled={state.saving} onChange={onGradeChange} t={t} />
+          {!calculatedOnly && <ReviewGradeField id={`review-grade-${row.gradebookItemId}-${row.participantId}`} maxScore={row.maxScore}
+            value={state.gradeDraft} disabled={state.saving} onChange={onGradeChange} t={t} />}
           <div className="row wrap dialog-actions">
             <button className="button primary" disabled={state.saving} type="button" onClick={() => void onSave()}>
               <AppIcon name="save" />

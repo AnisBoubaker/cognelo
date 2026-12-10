@@ -6,13 +6,14 @@ import { zipSync, strToU8 } from "fflate";
 import { dirname } from "node:path/posix";
 import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { homeworkSourceLanguage } from "./source-language";
-import type { HomeworkFunctionSuite, HomeworkFunctionCase, HomeworkFunctionResult, HomeworkTestResult, HomeworkTestExecution } from "./function-tests";
+import { homeworkFunctionTestScore, type HomeworkFunctionSuite, type HomeworkFunctionCase, type HomeworkFunctionResult, type HomeworkTestResult, type HomeworkTestExecution } from "./function-tests";
 
 export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
 type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFunctionSuite, test: HomeworkFunctionCase) => Promise<HomeworkTestExecution>;
 type GradingRunOptions = {
   cases?: HomeworkTestResult[];
+  diagnostics?: boolean;
   prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>;
   checkIsolation?: (language: Language, suite: HomeworkFunctionSuite, test: HomeworkFunctionCase, execution: HomeworkTestExecution) => Promise<void>;
 };
@@ -44,7 +45,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       try {
         if (options.prepare) replacement = await options.prepare(student, candidate[0], teacher);
       } catch (error) {
-        if (suite.weight > 0 || !(error instanceof HomeworkIsolationReview)) throw error;
+        if ((suite.weight > 0 && !options.diagnostics) || !(error instanceof HomeworkIsolationReview)) throw error;
       }
     }
     const hybrid = replacement === null ? null : teacher.map(file => file.path === suite.filePath
@@ -58,7 +59,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       result.referencePassed = checkedReference.passed;
       if (!checkedReference.passed) {
         result.referenceFailure = checkedReference;
-        if (suite.weight > 0) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
+        if (suite.weight > 0 && !options.diagnostics) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
       }
       if (!hybrid) {
         result.skippedReason = !candidate.length ? "missing" : candidate.length > 1 ? "ambiguous" : "signature";
@@ -71,9 +72,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
     }
     results.push({ filePath: suite.filePath, name: suite.name, weight: suite.weight, passed, total: suite.cases.length });
   }
-  const weight = results.reduce((sum, fn) => sum + fn.weight, 0);
-  const score = weight ? results.reduce((sum, fn) => sum + fn.weight * fn.passed / fn.total, 0) * 100 / weight : null;
-  return { testScore: score === null ? null : Math.round(score * 10000) / 10000, testResults: results, privateTestCases };
+  return { testScore: homeworkFunctionTestScore(results), testResults: results, privateTestCases };
 }
 
 /** Uploaded paths stay below project/. Only this service creates Judge0 entry scripts. */

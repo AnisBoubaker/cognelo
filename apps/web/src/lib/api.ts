@@ -2262,7 +2262,8 @@ export const api = {
     courseId: string,
     attemptId: string,
     feedback: unknown,
-    expectedFeedbackHash: string | null
+    expectedFeedbackHash: string | null,
+    expectedGradingReviewRevision?: string | null
   ) =>
     request<{
       feedback: Record<string, unknown>;
@@ -2270,9 +2271,12 @@ export const api = {
       feedbackHash: string;
       gradeUpdatedAt: string | null;
       grade: GradebookMutationGrade | null;
+      gradingReviews: TeacherAiFeedbackReview["gradingReviews"];
+      gradebookGradingReviews: TeacherAiFeedbackReview["gradebookGradingReviews"];
+      gradingReviewRevision: TeacherAiFeedbackReview["gradingReviewRevision"];
     }>(
       `/courses/${courseId}/gradebook/attempts/${attemptId}/ai-feedback`,
-      { method: "PATCH", body: JSON.stringify({ feedback, expectedFeedbackHash }) }
+      { method: "PATCH", body: JSON.stringify({ feedback, expectedFeedbackHash, expectedGradingReviewRevision }) }
     ),
   recordActivityAttemptAiFeedbackViewed: (courseId: string, attemptId: string) =>
     request<{ recorded: number }>(`/courses/${courseId}/gradebook/attempts/${attemptId}/ai-feedback/view`, { method: "POST" }),

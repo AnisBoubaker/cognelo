@@ -10,6 +10,8 @@ import type { CodingHomeworkLocale } from "./messages";
 import { HomeworkChallengeQuestion } from "./homework-challenge-question";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
 import { HomeworkTestRunPanel, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
+import { homeworkReviewLabels } from "./homework-rubric-review";
+import { homeworkRubricCopy } from "./rubric-copy";
 import { homeworkWorkflowCopy } from "./workflow-copy";
 
 type CodingHomeworkManualGradingRow = {
@@ -41,8 +43,8 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
   const { timeZone } = useApplicationTime();
   const notifications = useNotifications();
   const dialogs = useDialogs();
-  const copy = homeworkWorkflowCopy(locale), id = useId();
-  const [tab, setTab] = useState<"questions" | "files" | "tests">("questions");
+  const copy = homeworkWorkflowCopy(locale), labels = homeworkReviewLabels[locale], id = useId();
+  const [tab, setTab] = useState<"overview" | "files" | "rubric" | "tests" | "questions">("overview");
   const [score, setScore] = useState(row.score === null ? "" : formatGradeNumber(row.score));
   const [feedback, setFeedback] = useState("");
   const busy = isSavingOverride || isSavingRegrade || isSavingDelete;
@@ -66,10 +68,12 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
     await onOverrideGrade({ score: parsedScore, maxScore: row.maxScore, reason: feedback.trim() || null, feedbackText: feedback.trim() || null });
   }
 
-  const hasQuestions = Boolean(selectedAttempt?.questions.length);
   const run = savedHomeworkTestRun(selectedAttempt?.metadata.privateLatestTestRun);
-  const tabs = [...(hasQuestions ? [{ key: "questions" as const, label: copy.questionsAndAnswers }] : []), { key: "files" as const, label: copy.submittedFiles },
-    ...(run ? [{ key: "tests" as const, label: testRunLabels[locale].tab }] : [])];
+  const tabs = [
+    { key: "overview" as const, label: labels.overview }, { key: "files" as const, label: labels.files },
+    { key: "rubric" as const, label: homeworkRubricCopy(locale).code }, { key: "tests" as const, label: testRunLabels[locale].tab },
+    { key: "questions" as const, label: copy.questionsAndAnswers }
+  ];
   const activeTab = tabs.find(item => item.key === tab)?.key ?? tabs[0].key;
   return <section className="dialog-panel answer-overlay test-review-overlay homework-review-panel" role={embedded ? undefined : "dialog"}
     aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : t("courseDetail.reviewAndGrade")} onMouseDown={event => event.stopPropagation()}>
@@ -98,8 +102,8 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
     </div>
     {loading && <p className="muted" role="status">{t("common.loading")}</p>}
     {error && <div className="row" role="status"><span>{copy.reviewUnavailable}</span><button className="secondary" type="button" onClick={() => onIncludeAttemptsChange(includeAttempts)}><ActionIcon name="refresh" />{copy.retry}</button></div>}
-    {!loading && !error && selectedAttempt && <div className="homework-review-layout">
-      <div className="homework-review-content">
+    {!loading && !error && selectedAttempt && <div className="homework-review-content">
+      <div className="stack">
         <div className="tab-strip" role="tablist" aria-label={copy.reviewTabs} onKeyDown={event => {
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
@@ -125,20 +129,30 @@ export function CodingHomeworkManualGradingPanel({ embedded = false, locale, rea
         <div id={`${id}-files-panel`} role="tabpanel" aria-labelledby={`${id}-files-tab`} hidden={activeTab !== "files"}>
           {activeTab === "files" && <HomeworkFileViewer key={selectedAttempt.id} files={selectedAttempt.files} readFile={readFile} locale={locale} submitted />}
         </div>
-        {run && <div id={`${id}-tests-panel`} role="tabpanel" aria-labelledby={`${id}-tests-tab`} hidden={activeTab !== "tests"}>
+        <div id={`${id}-rubric-panel`} role="tabpanel" aria-labelledby={`${id}-rubric-tab`} hidden={activeTab !== "rubric"}>
+          <p className="muted">{labels.noRubric}</p>
+        </div>
+        <div id={`${id}-tests-panel`} role="tabpanel" aria-labelledby={`${id}-tests-tab`} hidden={activeTab !== "tests"}>
           {activeTab === "tests" && <HomeworkTestRunPanel key={selectedAttempt.id} run={run} locale={locale} />}
-        </div>}
+        </div>
+        <div id={`${id}-overview-panel`} role="tabpanel" aria-labelledby={`${id}-overview-tab`} hidden={activeTab !== "overview"}>
+          <div className="homework-review-layout">
+            {readOnly ? <aside className="inline-panel muted">{t("courseDetail.attemptReviewReadOnly")}</aside> : <form className="inline-panel stack homework-review-grading" onSubmit={submitOverride}>
+              <div className="field"><label htmlFor={`${id}-score`}>{labels.manual}</label>
+                <input id={`${id}-score`} required inputMode="decimal" min={0} max={row.maxScore} step="any" type="number" disabled={busy} value={score} onChange={event => setScore(event.target.value)} /></div>
+              <div className="field"><label htmlFor={`${id}-feedback`}>{copy.reviewFeedback}</label>
+                <textarea id={`${id}-feedback`} rows={6} disabled={busy} value={feedback} onChange={event => setFeedback(event.target.value)} /></div>
+              <div className="row"><button className="secondary" disabled={busy} type="button" onClick={onClose}><ActionIcon name="close" />{t("common.cancel")}</button>
+                <button disabled={busy} type="submit"><ActionIcon name="save" />{isSavingOverride ? t("common.saving") : t("common.save")}</button></div>
+              <button className="secondary" disabled={busy} type="button" onClick={() => void onDeleteSubmission()}><ActionIcon name="remove" />{isSavingDelete ? t("common.saving") : t("courseDetail.deleteSubmission")}</button>
+            </form>}
+            <section className="inline-panel stack stack-tight homework-final-grade">
+              <h3>{labels.final}</h3>
+              <output aria-label={labels.final}>{score === "" ? "—" : `${score} / ${formatGradeNumber(row.maxScore)}`}</output>
+            </section>
+          </div>
+        </div>
       </div>
-      {readOnly ? <aside className="inline-panel muted">{t("courseDetail.attemptReviewReadOnly")}</aside> : <form className="inline-panel stack homework-review-grading" onSubmit={submitOverride}>
-        <h3>{copy.grading}</h3>
-        <div className="field"><label htmlFor={`${id}-score`}>{t("courseDetail.overrideGradePrompt", { max: formatGradeNumber(row.maxScore) })}</label>
-          <input id={`${id}-score`} required inputMode="decimal" min={0} max={row.maxScore} step="any" type="number" disabled={busy} value={score} onChange={event => setScore(event.target.value)} /></div>
-        <div className="field"><label htmlFor={`${id}-feedback`}>{copy.reviewFeedback}</label>
-          <textarea id={`${id}-feedback`} rows={6} disabled={busy} value={feedback} onChange={event => setFeedback(event.target.value)} /></div>
-        <div className="row"><button className="secondary" disabled={busy} type="button" onClick={onClose}><ActionIcon name="close" />{t("common.cancel")}</button>
-          <button disabled={busy} type="submit"><ActionIcon name="save" />{isSavingOverride ? t("common.saving") : t("common.save")}</button></div>
-        <button className="secondary" disabled={busy} type="button" onClick={() => void onDeleteSubmission()}><ActionIcon name="remove" />{isSavingDelete ? t("common.saving") : t("courseDetail.deleteSubmission")}</button>
-      </form>}
     </div>}
     {!loading && !error && !selectedAttempt && <p className="muted">{t("courseDetail.noAnswers")}</p>}
   </section>;

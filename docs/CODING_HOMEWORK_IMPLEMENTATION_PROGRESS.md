@@ -328,3 +328,5 @@ Function-test generation streams the current stage and completed case count. Dra
 Function weight 0 runs and reports the suite without contributing to the weighted score. An entirely unscored run records feedback without setting or replacing a grade. See [Function tests](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#function-tests).
 
 Private teacher solution functions now support standalone body edits after hand-in. Prototype, file topology, and requirements remain fixed. Repairs advance the solution revision for subsequent reference checks and grading. See [private solution editing](../packages/plugin-activities/plugin-coding-homework-grader/docs/REFERENCE.md#prepared-files-and-private-solution).
+
+Teacher review now opens on Grade overview and separates submitted code, the code rubric, tests, and questions. Component and case decisions use the reviewed submission's ordinary grading save. Legacy runs can collect new diagnostics with the current tests. See [teacher grading and test run details](../packages/plugin-activities/plugin-coding-homework-grader/docs/GRADING.md#teacher-grading).

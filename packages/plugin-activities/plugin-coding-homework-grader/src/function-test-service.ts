@@ -162,7 +162,7 @@ export const homeworkApproveFunctionTest: PluginRouteDefinition = {
   }
 };
 
-export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[]) {
+export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], diagnosticSignal?: AbortSignal) {
   if (language !== "c" && language !== "python") throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Function grading supports C and Python.");
   const owner = { ownerKind: "course_activity" as const, ownerId: activityId };
   const rules = await savedProvidedTargets(activityId);
@@ -182,11 +182,12 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   }
   if (suites.some(suite => homeworkSourceLanguage(suite.filePath) !== language)) throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Select target functions in the homework language.");
   for (const suite of suites) assertValidTestMatchers(suite.cases);
-  const execute = await homeworkJudge0Executor(language);
+  diagnosticSignal?.throwIfAborted();
+  const execute = await homeworkJudge0Executor(language, diagnosticSignal);
   let originalBuild: boolean | undefined;
-  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare,
+  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare, diagnostics: Boolean(diagnosticSignal),
     async checkIsolation(lang, suite, test, run) {
-      if (!suite.weight || run.passed) return;
+      if (diagnosticSignal || !suite.weight || run.passed) return;
       const error = run.compileOutput || run.stderr;
       if (language === "c" && run.status === "Compilation Error") {
         originalBuild ??= await execute.originalCBuilds(student);

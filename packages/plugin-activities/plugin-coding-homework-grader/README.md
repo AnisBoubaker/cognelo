@@ -46,7 +46,7 @@ Students may submit some or all challenge answers blank. Manual submission first
 
 Teacher gradebook menus offer **Download submitted files (ZIP)** as soon as files are handed in, including while questions are pending. **Download all submitted files (ZIP)** follows the current section filter and includes one numbered student folder per current hand-in; team members each have a folder. Drafts, cancelled/deleted work and former team bindings are excluded. Downloads preserve folders/bytes, include no teacher-only attachments and change no attempts or grades. These actions are provided through the [shared activity contract](../../../docs/GRADEBOOK_PLUGIN_ACTIONS.md), with progress and Cancel.
 
-Teacher **Review and grade** uses the shared wide dialog and aligned toolbar. Without rubric grading it retains Questions and answers / Submitted files tabs; with rubric grading it shows submitted code beside the code rubric and each individual answer beside the generic answer rubric. Submitted files use the same read-only left-tab viewer and load on demand for the selected learner/submission. Numbered question cards show the submitted code and answer, including an explicit unanswered state. Grade and feedback stay beside the content on wide screens; historical/formative review remains read-only.
+Teacher **Review and grade** opens on **Grade overview**, followed by **Submitted code**, **Code rubric**, **Test results**, and **Questions and answers**. Teachers can adjust each contributing component and see the weighted final grade update. Code and question criteria remain editable in their tabs. With all components disabled, the manual score in Grade overview supplies the final grade. See [teacher grading](docs/GRADING.md#teacher-grading).
 
 Student row actions, Logs and core Student results use current account names. Earlier profile/admin name changes appear when refreshed; pending enrollment names remain a core fallback. See [gradebook participant names](../../../docs/GRADEBOOK_IMPLEMENTATION_PLAN.md#current-participant-names).
 
@@ -58,7 +58,7 @@ Rubric grading adds a shared **Grading** tab with a whole-project code rubric an
 
 Under **Grading → General**, independently enable function tests, the code rubric, or challenge-answer assessment. The selected components share 100 points. Tests and unfinished rubrics can be saved together. These hold the rubrics/directions; Challenge questions also holds the warning rule and remains available when selected at 0%. Turning assessment off retains its drafts/preferences and suspends question grading/flags. One Save/Cancel covers every section.
 
-In **Review and grade**, **Test results** shows the selected submission’s latest grading run by function, with expected and actual output and compiler diagnostics. See [test run details](docs/GRADING.md#test-run-details).
+**Test results** shows expected and actual output and compiler diagnostics by function. Teachers can override saved test outcomes and run the current tests for diagnostics on older submissions. See [test run details](docs/GRADING.md#test-run-details).
 
 **Rerun automatic grading** offers the configured function tests, AI code rubric, and AI challenge-answer assessment for the selected submission or report section. See [teacher grading](docs/GRADING.md#teacher-grading).
 

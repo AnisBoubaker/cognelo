@@ -68,6 +68,25 @@ export type HomeworkTestResult = {
 
 export type HomeworkTestRun = { finishedAt: string; cases: HomeworkTestResult[]; interrupted?: true; error?: string };
 
+export type HomeworkTestOverrides = Record<string, "passed" | "failed">;
+
+export function homeworkTestPassed(test: HomeworkTestResult, override?: HomeworkTestOverrides[string]) {
+  return override === undefined ? test.passed : override === "passed";
+}
+
+export function homeworkTestCounts(results: HomeworkFunctionResult[], cases: HomeworkTestResult[], overrides: HomeworkTestOverrides) {
+  return results.map(fn => {
+    const matches = cases.flatMap((test, index) => test.filePath === fn.filePath && test.name === fn.name ? [{ test, index }] : []);
+    return matches.length === fn.total ? { ...fn, passed: matches.filter(({ test, index }) => homeworkTestPassed(test, overrides[index])).length } : fn;
+  });
+}
+
+export function homeworkFunctionTestScore(results: HomeworkFunctionResult[]) {
+  const scored = results.filter(fn => fn.total > 0 && fn.weight > 0);
+  const weight = scored.reduce((sum, fn) => sum + fn.weight, 0);
+  if (!weight) return null;
+  return Math.round(scored.reduce((sum, fn) => sum + fn.weight * fn.passed / fn.total, 0) * 1_000_000 / weight) / 10_000;
+}
 
 export type HomeworkTestGenerationProgress =
   | { stage: "requirements" | "drafting" }
