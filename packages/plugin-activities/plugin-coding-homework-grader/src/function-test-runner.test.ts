@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { evaluateFunctionTests, functionTestArchive } from "./function-test-runner";
+import { prepareCTestDependencies } from "./c-test-dependencies";
+import { parseCodingHomeworkSourceFiles } from "./parsers";
 import { functionSuiteSchema } from "./function-tests";
 import { calculateHomeworkFeedback, defaultHomeworkGrading, homeworkFeedbackDraft } from "./rubric";
 
@@ -25,6 +27,34 @@ describe("isolated homework function tests", () => {
       expect(result.testScore).toBe(0);
       expect(result.privateTestCases[0]).toMatchObject({ execution: null, skippedReason: reason });
     }
+  });
+  it("imports missing C declarations and transitive helpers without replacing reference symbols", async () => {
+    const teacher = [{ path: "main.c", text: "#define CAPACITY 20\nint shared(int value){return value;}\nint target(void){return 0;}" }];
+    const student = [{ path: "main.c", text: "int target(void){return helper(shared(2)).value;}" },
+      { path: "support.h", text: "typedef struct { int value; } Value;\nValue helper(int value);" },
+      { path: "support.c", text: '#include "support.h"\nstatic int bias = 2;\nstatic int offset(int n){return n + bias;}\nValue helper(int value){return (Value){offset(value)};}\nint shared(void){return 0;}\nint supplied(void){return 0;}' }];
+    const parse = async (files: typeof student) => (await parseCodingHomeworkSourceFiles(files.map(file => ({
+      path: file.path, content: file.text, languageKey: "c"
+    })))).functions;
+    const [referenceFunctions, studentFunctions] = await Promise.all([parse(teacher), parse(student)]);
+    const context = { teacher, student, target: studentFunctions[0], referenceFunctions, studentFunctions,
+      protectedNames: new Set(["supplied"]), providedPaths: new Set<string>() };
+    const support = prepareCTestDependencies(context);
+    const compile = (compileOutput: string) => ({ ...execution(false), status: "Compilation Error", compileOutput });
+    expect(support.addMissing(compile("error: unknown type name 'Value'\nundefined reference to `helper'"))).toBe(true);
+    expect(support.addMissing(compile("error: implicit declaration of function ‘offset’"))).toBe(true);
+    expect(support.addMissing(compile("error: 'bias' undeclared (first use in this function)"))).toBe(true);
+    expect(support.addMissing(compile("undefined reference to `shared'\nundefined reference to `supplied'"))).toBe(false);
+    expect(support.addMissing(compile("error: implicit declaration of function 'shared'"))).toBe(true);
+    expect(support.prelude()).toContain("typedef struct { int value; } Value;");
+    expect(support.prelude()).toContain("Value helper(int value);");
+    expect(support.prelude()).toContain("static int offset(int n)");
+    expect(support.prelude()).toContain("static int bias = 2;");
+    expect(support.prelude()).toContain("int shared(int value);");
+    expect(support.prelude()).not.toContain("int shared(void)");
+    expect(support.prelude()).not.toContain("int supplied(void)");
+    expect(prepareCTestDependencies({ ...context, providedPaths: new Set(["support.c"]) })
+      .addMissing(compile("undefined reference to `helper'"))).toBe(false);
   });
   it("aborts a grade for a failing reference case or runner outage", async () => {
     const compileFailure = { ...execution(false), output: "", status: "Compilation Error", compileOutput: "compiler diagnostic" };
@@ -56,6 +86,9 @@ describe("isolated homework function tests", () => {
     const archive = unzipSync(Buffer.from(js, "base64"));
     expect(strFromU8(archive["project/src/functions.py"])).toBe(teacher[0].text);
     expect(strFromU8(archive.run)).toContain("driver.py");
+    const cArchive = unzipSync(Buffer.from(functionTestArchive("c", "/usr/bin/gcc",
+      [{ path: "main.c", text: "int f(int x){return x;}" }], { filePath: "main.c" }, { ...testCase, code: 'printf("%d", f(3));' }), "base64"));
+    expect(strFromU8(cArchive.compile)).toContain("LC_ALL=C '/usr/bin/gcc'");
     expect(() => functionTestArchive("python", "/bin/python3", [...teacher, { path: "../outside.py", text: "" }], suite, testCase)).toThrow();
   });
   it("keeps mixed grades pending until each contributing component is assessed, counting a real zero", () => {

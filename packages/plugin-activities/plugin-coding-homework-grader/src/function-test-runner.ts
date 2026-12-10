@@ -1,5 +1,4 @@
-import { HomeworkIsolationReview, isolationTools } from "./function-isolation";
-import type { CodingHomeworkParsedFunction } from "./algorithm";
+import { HomeworkIsolationReview, isolationTools, type HomeworkIsolationContext, type HomeworkPreparedFunction } from "./function-isolation";
 import { matchesHomeworkOutput } from "./output-matcher";
 import { AppError, readExecutionServiceJson, resolveExecutionRunner, runJudge0Job } from "@cognelo/core";
 import { zipSync, strToU8 } from "fflate";
@@ -14,7 +13,9 @@ type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFu
 type GradingRunOptions = {
   cases?: HomeworkTestResult[];
   diagnostics?: boolean;
-  prepare?: (files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) => Promise<string>;
+  prepare?: (context: HomeworkIsolationContext) => Promise<HomeworkPreparedFunction>;
+  protectedNames?: ReadonlySet<string>;
+  providedPaths?: ReadonlySet<string>;
   checkIsolation?: (language: Language, suite: HomeworkFunctionSuite, test: HomeworkFunctionCase, execution: HomeworkTestExecution) => Promise<void>;
 };
 const setupError = (message: string) => new AppError(409, "HOMEWORK_TEST_SETUP", message);
@@ -39,18 +40,27 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       throw setupError(`Select a unique reference definition for ${suite.filePath}: ${suite.name}.`);
     }
     const start = original.startOffset, end = original.endOffset;
-    let replacement: string | null = null;
+    let prepared: HomeworkPreparedFunction | null = null;
     if (candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature)) {
-      replacement = candidate[0].functionCode;
+      prepared = { replacement: () => candidate[0].functionCode };
       try {
-        if (options.prepare) replacement = await options.prepare(student, candidate[0], teacher);
+        if (options.prepare) prepared = await options.prepare({ student, teacher, target: candidate[0], studentFunctions: submitted,
+          referenceFunctions: reference, protectedNames: options.protectedNames ?? new Set(), providedPaths: options.providedPaths ?? new Set() });
       } catch (error) {
         if ((suite.weight > 0 && !options.diagnostics) || !(error instanceof HomeworkIsolationReview)) throw error;
       }
     }
-    const hybrid = replacement === null ? null : teacher.map(file => file.path === suite.filePath
-      ? { ...file, text: file.text.slice(0, start) + replacement + file.text.slice(end) } : file);
+    const additions = new Map(prepared?.fileAdditions?.map(file => [file.path, file]));
+    const build = (replacement: string) => [
+      ...teacher.map(file => {
+        const text = file.path === suite.filePath ? file.text.slice(0, start) + replacement + file.text.slice(end) : file.text;
+        const addition = additions.get(file.path);
+        return { ...file, text: addition ? text + "\n" + addition.text : text };
+      }),
+      ...[...additions.values()].filter(file => !teacher.some(source => source.path === file.path))
+    ];
     let passed = 0;
+    let repairsRemaining = 5;
     for (const test of suite.cases) {
       const result: HomeworkTestResult = { filePath: suite.filePath, name: suite.name, title: test.title, passed: false, weight: suite.weight,
         expectedOutput: test.expectedOutput, outputMatchMode: test.outputMatchMode ?? "exact", execution: null };
@@ -61,11 +71,15 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
         result.referenceFailure = checkedReference;
         if (suite.weight > 0 && !options.diagnostics) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
       }
-      if (!hybrid) {
+      if (!prepared) {
         result.skippedReason = !candidate.length ? "missing" : candidate.length > 1 ? "ambiguous" : "signature";
         continue;
       }
-      result.execution = await execute(language, hybrid, suite, test);
+      result.execution = await execute(language, build(prepared.replacement()), suite, test);
+      while (repairsRemaining > 0 && prepared.repair?.(result.execution)) {
+        repairsRemaining--;
+        result.execution = await execute(language, build(prepared.replacement()), suite, test);
+      }
       await options.checkIsolation?.(language, suite, test, result.execution);
       result.passed = result.execution.passed;
       if (result.passed) passed++;
@@ -89,7 +103,8 @@ export function functionTestArchive(language: Language, executable: string, file
   if (language === "c") {
     const units = sources.filter(file => /\.c$/i.test(file.path) && file.path !== suite.filePath).map(file => quote("project/" + file.path));
     archive["driver.c"] = strToU8(`#include <stdio.h>\n#include "project/${suite.filePath}"\nstatic void cognelo_run_case(void) {\n${test.code}\n}\n#undef main\nint main(void) { cognelo_run_case(); return 0; }\n`);
-    archive.compile = script([quote(executable), "-std=gnu11 -Dmain=cognelo_reference_main -Iproject driver.c", ...units, "-lm -pthread -o program"].join(" "));
+    // Keep missing-symbol diagnostics stable across worker locales.
+    archive.compile = script(["LC_ALL=C", quote(executable), "-std=gnu11 -Dmain=cognelo_reference_main -Iproject driver.c", ...units, "-lm -pthread -o program"].join(" "));
     archive.run = script("exec ./program");
   } else {
     const filename = "project/" + suite.filePath;
@@ -138,5 +153,5 @@ export async function homeworkJudge0Executor(language: Language, signal?: AbortS
     return { passed, status: status === 3 ? "" : (job.status?.description ?? "").slice(0, 200),
       output: stdout.slice(0, 4000), compileOutput: decode(job.compile_output).slice(0, 4000), stderr: decode(job.stderr).slice(0, 4000) };
   };
-  return Object.assign(execute, isolationTools(runner, project.id, executable, language));
+  return Object.assign(execute, isolationTools(runner, project.id, executable, language, signal));
 }

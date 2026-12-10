@@ -25,11 +25,31 @@ for (const language of ["c", "python"] as const) {
       const helper = language === "c" ? "src/helper.c" : "src/helper.py";
       const extraPath = language === "c" ? "src/labyrinth.c" : "src/labyrinth.py";
       const extras = ["lab_afficher_grille", "lab_calculer_deplacements_possibles", "lab_choisir_deplacement", "lab_est_cases_adjacentes", "lab_est_une_sortie", "lab_resoudre_profondeur", "pile_empiler", "pile_depiler"];
+      const sharedHelper = language === "c" ? "int shared_choice(void){return 0;}" : "def shared_choice(): return 0";
       const extraSource = extras.map(name => language === "c" ? `int ${name}(void){return 0;}` : `def ${name}(): return 0`).join("\n");
       const ref = (language === "c" ? "#define HW_ARG int\nint target(HW_ARG x); int step(void); int starter(void){return 9;} int dep(int x){return x+step();} int target(HW_ARG x){return dep(x)*2;}" : "from .helper import step\ndef starter(): return 9\ndef dep(x):\n    return x + step()\n\ndef target(x):\n    return dep(x) * 2\n");
       const submitted = (language === "c" ? '#include "constants.h"\n' : "FACTOR = 2\n") + ref.replace("#define HW_ARG int", "#define HW_ARG long").replace(/x\s*\+\s*step\(\)/, "0").replace(/\*\s*2/, "* FACTOR");
-      const archive = (text: string, dependency: number) => Buffer.from(zipSync({ [path]: strToU8(text), [extraPath]: strToU8(dependency === 99 ? (language === "c" ? "static int student_helper(void){return 0;}\n" : "def student_helper(): return 0\n") + extraSource.replace("return 0", "return student_helper()") : extraSource), ...(language === "c" && dependency === 99 ? { "src/constants.h": strToU8("#define FACTOR 2\n") } : {}),
-        [helper]: strToU8(language === "c" ? `int step(void){return ${dependency};}` : `def step(): return ${dependency}`) })).toString("base64");
+      const supportingFiles: Record<string, Uint8Array> = language === "c" ? {
+        "src/student_support.h": strToU8("typedef struct { int value; } StudentValue;\nStudentValue student_helper(StudentValue value);\n"),
+        "src/student_support.c": strToU8("#include \"student_support.h\"\nstatic const int student_bias = 4;\nstatic int add_bias(int value){return value + student_bias;}\nStudentValue student_helper(StudentValue value){value.value = add_bias(value.value); return value;}\n")
+      } : {
+        "src/student_support.py": strToU8("from .support_values import student_bias\ndef adjust(value): return value + student_bias\n"),
+        "src/support_values.py": strToU8("student_bias = 4\n")
+      };
+      const studentExtraSource = language === "c"
+        ? '#include "student_support.h"\nint shared_choice(int value){return value;}\n' + extraSource
+          .replace("lab_afficher_grille(void){return 0;}", "lab_afficher_grille(void){return student_helper((StudentValue){-4}).value;}")
+          .replace("lab_est_cases_adjacentes(void){return 0;}", "lab_est_cases_adjacentes(void){return shared_choice(0);}")
+        : "from .student_support import adjust\ndef student_helper(value): return adjust(value)\ndef shared_choice(value): return value\n" + extraSource
+          .replace("lab_afficher_grille(): return 0", "lab_afficher_grille(): return student_helper(-4)")
+          .replace("lab_est_cases_adjacentes(): return 0", "lab_est_cases_adjacentes(): return shared_choice(0)");
+      const archive = (text: string, dependency: number) => Buffer.from(zipSync({
+        [path]: strToU8(text), [extraPath]: strToU8(dependency === 99 ? studentExtraSource : language === "c" ? extraSource : sharedHelper + "\n" + extraSource),
+        ...(language === "c" && dependency !== 99 ? { "src/shared_choice.c": strToU8(sharedHelper) } : {}),
+        ...(dependency === 99 ? supportingFiles : {}),
+        ...(language === "c" && dependency === 99 ? { "src/constants.h": strToU8("#define FACTOR 2\n") } : {}),
+        [helper]: strToU8(language === "c" ? `int step(void){return ${dependency};}` : `def step(): return ${dependency}`)
+      })).toString("base64");
       const code = language === "c" ? 'printf("%d", target(4));' : "print(target(4))";
       await responseJson(await api.put(apiBase + "/teacher-solution", { data: { fileName: "solution.zip", base64: archive(ref, 1) } }));
       await responseJson(await api.post(apiBase + "/assignment-pdf", { data: { fileName: "assignment.pdf", mimeType: "application/pdf",
@@ -495,31 +515,25 @@ for (const language of ["c", "python"] as const) {
         }).toEqual({ 0: "passed" });
         expect((await prisma.grade.findUniqueOrThrow({ where: { id: scoredGrade.id } })).rawScore).toBe(100);
       }
-      // The original hand-in contains a working private helper that is absent from the hybrid.
-      // A scoped, persisted review must protect the existing grade from an automatic zero.
+      // Pull in the helper and its declarations without using the student's changed reference signature.
       const saved = await responseJson<{ assignment: Record<string, unknown> & { settings: Record<string, unknown> }; requirements: { requirements: unknown } }>(await api.get(apiBase + "/authoring"));
-      const helperCase = language === "c" ? 'printf("%d", lab_afficher_grille());' : "print(lab_afficher_grille())";
+      const dependencyCases = ["lab_afficher_grille", "lab_est_cases_adjacentes"].map(name => ({
+        filePath: extraPath, name, weight: 1, cases: [{ title: "Check supporting code", stdin: "", expectedOutput: "0",
+          code: language === "c" ? `printf("%d", ${name}());` : `print(${name}())` }]
+      }));
       await responseJson(await api.put(apiBase + "/authoring", { data: { assignment: { ...saved.assignment, settings: {
-        ...saved.assignment.settings, grading: { ...grading, testWeightPercent: 100, codeWeightPercent: 0,
-          functionTests: [{ filePath: extraPath, name: "lab_afficher_grille", weight: 1, cases: [{ title: "Isolated helper", code: helperCase, stdin: "", expectedOutput: "0" }] }] }
+        ...saved.assignment.settings, grading: { ...grading, testWeightPercent: 100, codeWeightPercent: 0, functionTests: dependencyCases }
       } }, requirements: saved.requirements.requirements } }));
-      const deferred = await responseJson<{ deferred: string }>(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Verify isolation" } }));
-      expect(deferred.deferred).toContain("isolating lab_afficher_grille");
-      expect(await prisma.activityGradingReview.count({ where: { attemptId, reasonCode: "coding-homework-grader.isolation" } })).toBe(1);
-      expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(100);
-      if (language === "c") {
-        const { dialog, panel } = await openTestResults();
-        const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
-        await expect(latest.getByRole("tab", { name: /^lab_afficher_grille\b/ })).toBeVisible();
-        await expect(latest.getByRole("tab", { name: /^target\b/ })).toHaveCount(0);
-        await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("0");
-        await expect(latest.getByLabel("Compiler output", { exact: true })).toContainText("student_helper");
-        await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
-        await dialog.getByRole("spinbutton", { name: /Tests.*Score/ }).fill("92");
-        await dialog.getByRole("button", { name: "Save review", exact: true }).click();
-        await expect.poll(async () => (await prisma.grade.findUniqueOrThrow({ where: { id: scoredGrade.id } })).rawScore).toBe(92);
-        expect(await prisma.activityGradingReview.count({ where: { attemptId, status: "required" } })).toBe(0);
-      }
+      await responseJson(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: { reason: "Verify supporting code and teacher precedence" } }));
+      expect(await prisma.activityGradingReview.count({ where: { attemptId, status: "required" } })).toBe(0);
+      expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(50);
+      const { panel } = await openTestResults();
+      const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
+      await expect(latest.getByRole("tab", { name: /^lab_afficher_grille.*1\/1/ })).toBeVisible();
+      await expect(latest.getByLabel("Actual output", { exact: true })).toHaveText("0");
+      await latest.getByRole("tab", { name: /^lab_est_cases_adjacentes/ }).click();
+      await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("0");
+      await expect(latest.getByLabel(language === "c" ? "Compiler output" : "Standard error", { exact: true })).toContainText("shared_choice");
     } finally { await model.close(); await student.dispose(); }
   });
 }

@@ -5,8 +5,9 @@ import { HomeworkIsolationReview } from "./function-isolation";
 import { assessFunctionCase, homeworkSpecification, loadHomeworkRequirements, publicCase, requirementModel } from "./function-test-requirements";
 import { assertValidTestMatchers } from "./test-matcher-validation";
 import { checkGeneratedCases, homeworkCaseFingerprint, referenceCaseChecker } from "./function-reference-check";
-import { savedProvidedTargets } from "./saved-provided-targets";
+import { codingHomeworkSubmissionRequirementsSchema } from "./authoring";
 import { isProvided } from "./provided-targets";
+import { cCallSignatureError } from "./c-test-dependencies";
 import { z } from "zod";
 import { AppError, generateAiAgentText, getQuestionAuthoringAiAgentConnection } from "@cognelo/core";
 import type { PluginRouteContext, PluginRouteDefinition } from "@cognelo/activity-sdk/server";
@@ -165,7 +166,12 @@ export const homeworkApproveFunctionTest: PluginRouteDefinition = {
 export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], diagnosticSignal?: AbortSignal) {
   if (language !== "c" && language !== "python") throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Function grading supports C and Python.");
   const owner = { ownerKind: "course_activity" as const, ownerId: activityId };
-  const rules = await savedProvidedTargets(activityId);
+  const requirementSet = await prisma.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId }, select: { requirements: true } });
+  const rules = codingHomeworkSubmissionRequirementsSchema.parse(requirementSet?.requirements ?? {});
+  const protectedNames = new Set([
+    ...rules.requiredFunctions.filter(fn => fn.required !== false).map(fn => fn.name),
+    ...(rules.providedFunctions ?? []).map(fn => fn.name)
+  ]);
   suites = suites.filter(suite => !isProvided(rules, suite.filePath, suite.name));
   if (!suites.length) throw new AppError(409, "HOMEWORK_TEST_TARGET", "Choose a student function for test grading.");
   const revision = suites.some(suite => suite.cases.some(usesGenerationReview)) ? (await homeworkSpecification(owner)).revision : null;
@@ -184,12 +190,15 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   for (const suite of suites) assertValidTestMatchers(suite.cases);
   diagnosticSignal?.throwIfAborted();
   const execute = await homeworkJudge0Executor(language, diagnosticSignal);
+  const referenceNames = new Set(reference.functions.map(fn => fn.functionName));
   let originalBuild: boolean | undefined;
-  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare, diagnostics: Boolean(diagnosticSignal),
+  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare,
+    protectedNames, providedPaths: new Set(rules.providedFiles), diagnostics: Boolean(diagnosticSignal),
     async checkIsolation(lang, suite, test, run) {
       if (diagnosticSignal || !suite.weight || run.passed) return;
       const error = run.compileOutput || run.stderr;
       if (language === "c" && run.status === "Compilation Error") {
+        if (cCallSignatureError(run, referenceNames)) return;
         originalBuild ??= await execute.originalCBuilds(student);
         if (originalBuild) throw new HomeworkIsolationReview(suite.name, "original-build", error.match(/['‘]([A-Za-z_]\w{0,100})['’] undeclared/)?.[1]);
       } else if (language === "python" && /(?:NameError|ModuleNotFoundError|ImportError|AttributeError|SyntaxError|IndentationError):/.test(error)) {

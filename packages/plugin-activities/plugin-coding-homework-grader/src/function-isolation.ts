@@ -1,8 +1,34 @@
 import { randomUUID } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
 import { AppError, runJudge0Job, type ResolvedExecutionRunner } from "@cognelo/core";
+import { z } from "zod";
 import type { CodingHomeworkParsedFunction } from "./algorithm";
+import { prepareCTestDependencies } from "./c-test-dependencies";
+import { pythonDependencyPreparation } from "./python-test-dependencies";
 import type { HomeworkTestFile } from "./function-test-runner";
+import type { HomeworkTestExecution } from "./function-tests";
+
+export type HomeworkIsolationContext = {
+  student: HomeworkTestFile[];
+  teacher: HomeworkTestFile[];
+  target: CodingHomeworkParsedFunction;
+  studentFunctions: CodingHomeworkParsedFunction[];
+  referenceFunctions: CodingHomeworkParsedFunction[];
+  protectedNames: ReadonlySet<string>;
+  providedPaths: ReadonlySet<string>;
+};
+
+export type HomeworkPreparedFunction = {
+  replacement: () => string;
+  fileAdditions?: HomeworkTestFile[];
+  repair?: (execution: HomeworkTestExecution) => boolean;
+};
+
+const pythonSupportSchema = z.object({
+  before: z.string().max(2_000_000),
+  after: z.string().max(2_000_000),
+  files: z.array(z.object({ path: z.string(), text: z.string().max(2_000_000) })).max(1000)
+});
 
 type Job = Awaited<ReturnType<typeof runJudge0Job>>;
 const quote = (arg: string) => "'" + arg.replaceAll("'", "'\\''") + "'";
@@ -21,47 +47,63 @@ function sourceArchive(files: HomeworkTestFile[]) {
   }
   return archive;
 }
-export function isolationTools(runner: ResolvedExecutionRunner, projectId: number, executable: string, language: "c" | "python") {
+export function isolationTools(runner: ResolvedExecutionRunner, projectId: number, executable: string, language: "c" | "python", signal?: AbortSignal) {
   async function job(archive: Record<string, Uint8Array>, compile: string | null, run: string): Promise<Job> {
     if (compile) archive.compile = strToU8("#!/bin/bash\nset -eu\n" + compile);
     archive.run = strToU8("#!/bin/bash\nset -eu\n" + run);
     const result = await runJudge0Job(runner, { language_id: projectId, additional_files: Buffer.from(zipSync(archive, { level: 0 })).toString("base64"),
       cpu_time_limit: 2, wall_time_limit: 5, memory_limit: 128000, enable_network: false,
       enable_per_process_and_thread_time_limit: runner.settings.enablePerProcessAndThreadLimits,
-      enable_per_process_and_thread_memory_limit: runner.settings.enablePerProcessAndThreadLimits });
+      enable_per_process_and_thread_memory_limit: runner.settings.enablePerProcessAndThreadLimits }, { signal });
     if (!result.status?.id || result.status.id >= 13) throw new AppError(503, "HOMEWORK_TEST_RUNNER_FAILED", "Judge0 could not inspect the original project.");
     return result;
   }
   return {
-    async prepare(files: HomeworkTestFile[], fn: CodingHomeworkParsedFunction, teacher: HomeworkTestFile[]) {
+    async prepare(context: HomeworkIsolationContext): Promise<HomeworkPreparedFunction> {
+      const { student: files, teacher, target: fn, providedPaths, protectedNames } = context;
       const file = files.find(item => item.path === fn.sourcePath)!;
       if (language === "python") {
-        const identifiers = new Set(fn.functionCode.match(/\b[A-Z][A-Z_0-9]*\b/g) ?? []);
-        if (![...file.text.matchAll(/^([A-Z][A-Z_0-9]*)\s*(?:[:=])/gm)].some(m => identifiers.has(m[1]))) return fn.functionCode;
-        const archive = sourceArchive([file]);
-        archive["target.txt"] = strToU8(fn.functionCode);
-        archive["prepare.py"] = strToU8(pythonConstantPreparation);
-        const result = await job(archive, null, `exec ${quote(executable)} -I -S prepare.py ${quote("project/" + file.path)}\n`);
-        if (result.status?.id !== 3) return fn.functionCode;
-        return Buffer.from(String(result.stdout ?? ""), "base64").toString("utf8").trimEnd() || fn.functionCode;
+        const archive = sourceArchive(files.filter(item => !providedPaths.has(item.path)));
+        for (const [path, content] of Object.entries(sourceArchive(teacher))) archive["reference/" + path.slice("project/".length)] = content;
+        archive["plan.json"] = strToU8(JSON.stringify({ path: fn.sourcePath, code: fn.functionCode, startLine: fn.startLine,
+          studentPaths: files.filter(item => !providedPaths.has(item.path)).map(item => item.path),
+          teacherPaths: teacher.map(item => item.path), protectedNames: [...protectedNames] }));
+        archive["prepare.py"] = strToU8(pythonDependencyPreparation);
+        const result = await job(archive, null, `exec ${quote(executable)} -I -S prepare.py\n`);
+        if (result.status?.id !== 3) return { replacement: () => fn.functionCode };
+        try {
+          const plan = pythonSupportSchema.parse(JSON.parse(Buffer.from(String(result.stdout ?? ""), "base64").toString("utf8")));
+          const paths = new Set(files.map(item => item.path).filter(path => !providedPaths.has(path)));
+          if (plan.files.some(item => !paths.has(item.path) || item.path === fn.sourcePath)) throw new Error("Unexpected support file.");
+          return { replacement: () => [plan.before, fn.functionCode, plan.after].filter(Boolean).join("\n") + "\n", fileAdditions: plan.files };
+        } catch {
+          throw new HomeworkIsolationReview(fn.functionName);
+        }
       }
+      const dependencies = prepareCTestDependencies(context);
+      const prepared = (before: string[] = [], after: string[] = []): HomeworkPreparedFunction => ({
+        replacement: () => ["\n", ...before, '#pragma GCC diagnostic push', '#pragma GCC diagnostic error "-Wimplicit-function-declaration"', '#pragma GCC diagnostic error "-Wincompatible-pointer-types"',
+          '#pragma GCC diagnostic error "-Wint-conversion"', dependencies.prelude(), fn.functionCode, "#pragma GCC diagnostic pop", ...after, "\n"].join("\n"),
+        repair: dependencies.addMissing
+      });
       const identifiers = (text: string) => text.match(/[A-Za-z_]\w*/g) ?? [];
       const defineNames = (sources: HomeworkTestFile[]) => new Set(sources.flatMap(f =>
         [...f.text.matchAll(/^\s*#\s*define\s+([A-Za-z_]\w*)/gm)].map(m => m[1])));
       const shared = defineNames(teacher);
-      const missing = new Set([...defineNames(files)].filter(name => !shared.has(name) && !name.startsWith("__")));
+      const missing = new Set([...defineNames(files.filter(item => !providedPaths.has(item.path)))].filter(name => !shared.has(name) && !dependencies.owns(name) && !name.startsWith("__")));
       const used = identifiers(fn.functionCode);
-      if (!used.some(name => missing.has(name))) return fn.functionCode;
+      if (!used.some(name => missing.has(name))) return prepared();
       const start = fn.startOffset;
-      if (start === undefined) return fn.functionCode;
-      const archive = sourceArchive(files), marker = "COGNELO_" + randomUUID().replaceAll("-", "");
+      if (start === undefined) return prepared();
+      const macroSources = [...files.filter(item => !providedPaths.has(item.path)), ...teacher.filter(item => providedPaths.has(item.path))];
+      const archive = sourceArchive(macroSources), marker = "COGNELO_" + randomUUID().replaceAll("-", "");
       archive["project/" + file.path] = strToU8(file.text.slice(0, start) + "\n" + marker + "\n" + file.text.slice(start));
       archive.wanted = strToU8([...missing].join("\n"));
       // Snapshot visible definitions at this function after GCC resolves real includes, guards and redefinitions.
       const collect = `NR==FNR {wanted[$1]=1; next} $1=="#define" && ($2 in wanted) {defs[$2]=$0} $1=="#undef" {delete defs[$2]} $0=="${marker}" {for (k in defs) print defs[k]; print "${marker}"; exit}`;
       const result = await job(archive, `${quote(executable)} -std=gnu11 -Iproject -E -dD -P ${quote("project/" + file.path)} -o expanded\n`,
         `awk ${quote(collect)} wanted expanded\n`);
-      if (result.status?.id !== 3) return fn.functionCode;
+      if (result.status?.id !== 3) return prepared();
       const snapshot = Buffer.from(String(result.stdout ?? ""), "base64").toString("utf8").trimEnd().split("\n");
       if (snapshot.pop() !== marker) throw new HomeworkIsolationReview(fn.functionName);
       const definitions = new Map<string, string>();
@@ -80,7 +122,7 @@ export function isolationTools(runner: ResolvedExecutionRunner, projectId: numbe
       const constants = [...needed];
       const before = constants.map((name, i) => `#ifndef ${name}\n#define ${name} ${definitions.get(name)}\n#define ${marker}_${i} 1\n#endif`);
       const after = constants.map((name, i) => `#ifdef ${marker}_${i}\n#undef ${name}\n#undef ${marker}_${i}\n#endif`);
-      return constants.length ? "\n" + [...before, fn.functionCode, ...after].join("\n") + "\n" : fn.functionCode;
+      return prepared(before, after);
     },
     async originalCBuilds(files: HomeworkTestFile[]) {
       const units = files.filter(f => /\.c$/i.test(f.path)).map(f => quote("project/" + f.path));
@@ -92,47 +134,3 @@ export function isolationTools(runner: ResolvedExecutionRunner, projectId: numbe
     }
   };
 }
-
-// AST offsets are UTF-8 byte offsets. Only replace global name loads in the target's own scope.
-// Strings, local variables, attributes, nested scopes and the teacher's helpers remain intact.
-const pythonConstantPreparation = String.raw`import ast, collections, symtable, sys
-source = open(sys.argv[1], "rb").read()
-text = open("target.txt", encoding="utf-8").read()
-module = ast.parse(source)
-values = {}
-writes = collections.Counter()
-for stmt in module.body:
-    for n in ast.walk(stmt):
-        if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
-            writes[n.id] += 1
-        if isinstance(n, ast.alias):
-            writes[n.asname or n.name.split(".")[0]] += 1
-    targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target] if isinstance(stmt, ast.AnnAssign) else []
-    for var in targets:
-        if isinstance(var, ast.Name) and var.id.isupper() and stmt.value is not None:
-            try:
-                value = ast.literal_eval(stmt.value)
-                if type(value) in (int, float) and len(repr(value)) <= 128:
-                    values[var.id] = repr(value)
-            except (ValueError, TypeError, OverflowError):
-                pass
-fn = ast.parse(text).body[0]
-symbols = next(t for t in symtable.symtable(text, "target", "exec").get_children() if t.get_name() == fn.name)
-data = text.encode("utf8")
-lines = [0]
-for line in data.splitlines(keepends=True):
-    lines.append(lines[-1] + len(line))
-edits = []
-def visit(n):
-    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-        return
-    if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id in values and writes[n.id] == 1 and symbols.lookup(n.id).is_global():
-        edits.append((lines[n.lineno-1]+n.col_offset, lines[n.end_lineno-1]+n.end_col_offset, ("("+values[n.id]+")").encode()))
-    for child in ast.iter_child_nodes(n):
-        visit(child)
-for stmt in fn.body:
-    visit(stmt)
-for start, end, replacement in sorted(edits, reverse=True):
-    data = data[:start] + replacement + data[end:]
-sys.stdout.buffer.write(data)
-`;

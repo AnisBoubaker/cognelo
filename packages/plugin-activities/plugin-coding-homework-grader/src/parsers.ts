@@ -278,6 +278,32 @@ function serializeCFunctionAst(signature: ParsedCSignature, body: string) {
 
 export function tokenizeCSourceIdentity(source: string) { return tokenizeC(source, true); }
 
+/** Read standalone file-scope declarations separately from parsed function definitions. */
+export function cTopLevelDeclarations(source: string, functions: readonly CodingHomeworkParsedFunction[]) {
+  const masked = maskCNonCode(source).replace(/^[\t ]*(?:#|%:|\?\?=)(?:[^\r\n\\]|\\[^\r\n]|\\\r?\n)*/gm,
+    directive => directive.replace(/[^\r\n]/g, " "));
+  const bodies = new Map(functions.flatMap(fn => fn.startOffset === undefined || fn.endOffset === undefined ? [] : [[fn.startOffset, fn.endOffset]]));
+  const declarations: string[] = [];
+  let start = 0, depth = 0;
+  for (let i = 0; i < masked.length; i++) {
+    const end = bodies.get(i);
+    if (end !== undefined && depth === 0) {
+      i = end - 1;
+      start = end;
+      continue;
+    }
+    const token = masked[i];
+    if (token === "{" || token === "(" || token === "[") depth++;
+    else if (token === "}" || token === ")" || token === "]") depth = Math.max(0, depth - 1);
+    else if (token === ";" && depth === 0) {
+      const first = firstNonWhitespaceIndex(masked, start, i);
+      if (first < i) declarations.push(source.slice(first, i + 1));
+      start = i + 1;
+    }
+  }
+  return declarations;
+}
+
 const logicalCSource = (source: string) => source.replace(/(?:\\|\?\?\/)[\t ]*\r?\n/g, "");
 
 export function cPreprocessorDirectives(source: string) {
