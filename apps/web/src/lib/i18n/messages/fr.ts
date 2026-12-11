@@ -1478,6 +1478,7 @@ export const frMessages = {
       regradeReason: "Correction automatique relancée par l’enseignant",
       regradeUnavailable: "Aucune tentative soumise n'est disponible pour le recalcul.",
       regradeError: "Impossible de recalculer cette tentative.",
+      testComponentSaved: "Note des tests enregistrée.",
       regradeAwaitingRubric: "Tests recalculés. Générez ou saisissez une note de grille pour calculer la note finale.",
       regradeCalculatingTotal: "Calcul de la note totale du test",
       testRegradeIncomplete: "Certaines activités nécessitent une vérification : {activities}. Les résultats réussis ont été enregistrés ; la note totale du test reste inchangée.",

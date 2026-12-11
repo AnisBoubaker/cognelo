@@ -8,7 +8,7 @@ import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-vie
 import { homeworkRubricCopy } from "./rubric-copy";
 import { QuestionCodeContext } from "./question-code-context";
 import type { StudentQuestionContext } from "../question-context";
-import type { HomeworkFunctionResult, HomeworkTestOverrides, HomeworkTestResult, HomeworkTestRun } from "../function-tests";
+import type { HomeworkFunctionResult, HomeworkTestOverrides, HomeworkTestResult } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
 import { HomeworkTestRunPanel, reviewTestLabels, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
 
@@ -26,15 +26,14 @@ export const homeworkReviewLabels = {
   ar: { overview: "نظرة عامة على الدرجة", files: "الشفرة المسلّمة", manual: "الدرجة اليدوية", final: "الدرجة النهائية", recorded: "الدرجة المسجّلة", empty: "لا يوجد مكوّن نشط للتقييم.", noRubric: "لم تُضبط معايير تقييم الشفرة.", noQuestions: "لم تُسلّم أسئلة الفهم.", calculated: "استخدام الدرجة المحسوبة", cancel: "إلغاء", team: "يتشارك أعضاء الفريق درجة تقييم الشفرة، وتبقى درجات الإجابات فردية." }
 };
 
-export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runDiagnostics,
+export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runTests,
   maxScore = 100, recordedGrade }: {
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
-  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runDiagnostics?: (signal: AbortSignal) => Promise<HomeworkTestRun>;
+  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runTests?: (signal: AbortSignal) => Promise<void>;
   maxScore?: number; recordedGrade?: number | null;
 }) {
   const copy = homeworkRubricCopy(locale), labels = homeworkReviewLabels[locale], testLabels = reviewTestLabels[locale];
   const [tab, setTab] = useState("overview"), id = useId();
-  const [freshDiagnostics, setFreshDiagnostics] = useState<HomeworkTestRun>();
   const [running, setRunning] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const notifications = useNotifications();
@@ -60,14 +59,13 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
     { key: "questions", label: copy.questionTab }
   ];
 
-  async function collectDiagnostics() {
-    if (!runDiagnostics || operation.current) return;
+  async function runGradingTests() {
+    if (!runTests || operation.current) return;
     const controller = new AbortController();
     operation.current = controller;
     setRunning(true);
     try {
-      const report = await runDiagnostics(controller.signal);
-      if (!controller.signal.aborted) setFreshDiagnostics(report);
+      await runTests(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted && error instanceof Error) notifications.error(error.message);
     } finally {
@@ -105,11 +103,10 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       {tab === "rubric" && (feedback.code.criteria.length || feedback.code.summary ? <HomeworkRubricFields rubric={feedback.code} title={copy.code}
         locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} /> : <p className="muted">{labels.noRubric}</p>)}
       {tab === "tests" && <>
-        {!readOnly && runDiagnostics && <div className="row wrap">
-          <button className="button secondary" type="button" disabled={running} onClick={() => void collectDiagnostics()}><ActionIcon name="run" />{testLabels.rerun}</button>
-          <small className="muted">{testLabels.description}</small>
+        {!readOnly && runTests && <div className="row wrap">
+          <button className="button secondary" type="button" disabled={running} onClick={() => void runGradingTests()}><ActionIcon name="run" />{testLabels.rerun}</button>
         </div>}
-        <HomeworkTestRunPanel run={lastRun} diagnostic={freshDiagnostics ?? savedHomeworkTestRun(submission.diagnosticTestRun)}
+        <HomeworkTestRunPanel run={lastRun}
           gradedRunAt={feedback.privateGradedTestRunAt} legacyScored={feedback.privateTestCases}
           unscoredRunAt={typeof unscored.finishedAt === "string" ? unscored.finishedAt : undefined}
           legacyUnscored={Array.isArray(unscored.privateTestCases) ? unscored.privateTestCases as HomeworkTestResult[] : undefined} locale={locale}
@@ -131,7 +128,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
         </section>;
       }) : <p className="muted">{labels.noQuestions}</p>)}
     </section>
-    {running && createPortal(<ProgressDialog open title={testLabels.rerun} progressLabel={testLabels.diagnostic}
+    {running && createPortal(<ProgressDialog open title={testLabels.rerun} progressLabel={testLabels.running}
       cancelLabel={labels.cancel} onCancel={() => operation.current?.abort()} />, document.body)}
   </div>;
 }

@@ -7,18 +7,18 @@ import type { CodingHomeworkLocale } from "./messages";
 import { homeworkRubricCopy } from "./rubric-copy";
 
 export const testRunLabels = {
-  en: { tab: "Test results", latest: "Latest test run", functions: "Tested functions", empty: "No test run has been recorded for this submission.", legacy: "Only pass and fail results were saved for this run.", unscored: "Unscored", unscoredRun: "Saved unscored test results", scoredRun: "Saved grading test results", expected: "Expected output", actual: "Actual output", noOutput: "No output", notRun: "Not run", compiler: "Compiler output", stderr: "Standard error", referenceFailed: "Teacher solution failed", interrupted: "The test run stopped before it finished.", exact: "Exact output", contains_lines: "Contains lines", regex: "Regular expression", missing: "The submitted function is missing.", ambiguous: "The submission contains more than one matching function.", signature: "The submitted function signature differs from the reference." },
-  fr: { tab: "Résultats des tests", latest: "Dernière exécution des tests", functions: "Fonctions testées", empty: "Aucune exécution de tests n’a été enregistrée pour cette remise.", legacy: "Seuls les résultats de réussite et d’échec ont été enregistrés pour cette exécution.", unscored: "Non noté", unscoredRun: "Résultats enregistrés des tests non notés", scoredRun: "Résultats enregistrés des tests de notation", expected: "Sortie attendue", actual: "Sortie obtenue", noOutput: "Aucune sortie", notRun: "Non exécuté", compiler: "Sortie du compilateur", stderr: "Sortie d’erreur", referenceFailed: "Échec de la solution enseignante", interrupted: "L’exécution des tests s’est arrêtée avant la fin.", exact: "Sortie exacte", contains_lines: "Contient les lignes", regex: "Expression régulière", missing: "La fonction est absente de la remise.", ambiguous: "La remise contient plusieurs fonctions correspondantes.", signature: "La signature de la fonction soumise diffère de celle de référence." },
-  zh: { tab: "测试结果", latest: "最近一次测试", functions: "已测试的函数", empty: "此提交没有已保存的测试运行。", legacy: "此次运行只保存了通过或失败的结果。", unscored: "不计分", unscoredRun: "已保存的不计分测试结果", scoredRun: "已保存的评分测试结果", expected: "预期输出", actual: "实际输出", noOutput: "无输出", notRun: "未运行", compiler: "编译器输出", stderr: "标准错误", referenceFailed: "教师解答未通过", interrupted: "测试运行提前停止。", exact: "完全匹配的输出", contains_lines: "包含指定行", regex: "正则表达式", missing: "提交中缺少该函数。", ambiguous: "提交中有多个匹配的函数。", signature: "提交的函数签名与参考签名不同。" },
-  ar: { tab: "نتائج الاختبارات", latest: "آخر تشغيل للاختبارات", functions: "الدوال المختبرة", empty: "لم يُسجّل تشغيل للاختبارات لهذا التسليم.", legacy: "حُفظت نتائج النجاح والفشل فقط لهذا التشغيل.", unscored: "بلا درجة", unscoredRun: "النتائج المحفوظة للاختبارات غير المحتسبة", scoredRun: "النتائج المحفوظة لاختبارات التقييم", expected: "الناتج المتوقع", actual: "الناتج الفعلي", noOutput: "لا يوجد ناتج", notRun: "لم يُشغّل", compiler: "مخرجات المترجم", stderr: "مخرجات الخطأ القياسية", referenceFailed: "أخفق حل المدرّس", interrupted: "توقف تشغيل الاختبارات قبل اكتماله.", exact: "تطابق الناتج", contains_lines: "يحتوي على الأسطر", regex: "تعبير نمطي", missing: "الدالة غير موجودة في التسليم.", ambiguous: "يحتوي التسليم على أكثر من دالة مطابقة.", signature: "يختلف توقيع الدالة المسلّمة عن التوقيع المرجعي." }
+  en: { tab: "Test results", functions: "Tested functions", empty: "No test run has been recorded for this submission.", legacy: "Only pass and fail results were saved for this run.", unscored: "Unscored", expected: "Expected output", actual: "Actual output", noOutput: "No output", notRun: "Not run", compiler: "Compiler output", stderr: "Standard error", referenceFailed: "Teacher solution failed", interrupted: "The test run stopped before it finished. The test score was kept.", exact: "Exact output", contains_lines: "Contains lines", regex: "Regular expression", missing: "The submitted function is missing.", ambiguous: "The submission contains more than one matching function.", signature: "The submitted function signature differs from the reference." },
+  fr: { tab: "Résultats des tests", functions: "Fonctions testées", empty: "Aucune exécution de tests n’a été enregistrée pour cette remise.", legacy: "Seuls les résultats de réussite et d’échec ont été enregistrés pour cette exécution.", unscored: "Non noté", expected: "Sortie attendue", actual: "Sortie obtenue", noOutput: "Aucune sortie", notRun: "Non exécuté", compiler: "Sortie du compilateur", stderr: "Sortie d’erreur", referenceFailed: "Échec de la solution enseignante", interrupted: "L’exécution s’est arrêtée avant la fin. La note des tests est conservée.", exact: "Sortie exacte", contains_lines: "Contient les lignes", regex: "Expression régulière", missing: "La fonction est absente de la remise.", ambiguous: "La remise contient plusieurs fonctions correspondantes.", signature: "La signature de la fonction soumise diffère de celle de référence." },
+  zh: { tab: "测试结果", functions: "已测试的函数", empty: "此提交没有已保存的测试运行。", legacy: "此次运行只保存了通过或失败的结果。", unscored: "不计分", expected: "预期输出", actual: "实际输出", noOutput: "无输出", notRun: "未运行", compiler: "编译器输出", stderr: "标准错误", referenceFailed: "教师解答未通过", interrupted: "测试提前停止，保留原有测试成绩。", exact: "完全匹配的输出", contains_lines: "包含指定行", regex: "正则表达式", missing: "提交中缺少该函数。", ambiguous: "提交中有多个匹配的函数。", signature: "提交的函数签名与参考签名不同。" },
+  ar: { tab: "نتائج الاختبارات", functions: "الدوال المختبرة", empty: "لم يُسجّل تشغيل للاختبارات لهذا التسليم.", legacy: "حُفظت نتائج النجاح والفشل فقط لهذا التشغيل.", unscored: "بلا درجة", expected: "الناتج المتوقع", actual: "الناتج الفعلي", noOutput: "لا يوجد ناتج", notRun: "لم يُشغّل", compiler: "مخرجات المترجم", stderr: "مخرجات الخطأ القياسية", referenceFailed: "أخفق حل المدرّس", interrupted: "توقّف تشغيل الاختبارات قبل اكتماله. بقيت درجة الاختبارات محفوظة.", exact: "تطابق الناتج", contains_lines: "يحتوي على الأسطر", regex: "تعبير نمطي", missing: "الدالة غير موجودة في التسليم.", ambiguous: "يحتوي التسليم على أكثر من دالة مطابقة.", signature: "يختلف توقيع الدالة المسلّمة عن التوقيع المرجعي." }
 };
 
 type Labels = typeof testRunLabels.en;
 export const reviewTestLabels = {
-  en: { rerun: "Run for diagnostics", diagnostic: "Diagnostic rerun", description: "Uses the current saved tests on the submitted code. Grades stay as saved.", unavailable: "Not recorded", mismatch: "The output did not match.", override: "Override result", automatic: "Use recorded result", recorded: "Recorded result" },
-  fr: { rerun: "Relancer pour le diagnostic", diagnostic: "Exécution de diagnostic", description: "Utilise les tests actuellement enregistrés sur le code soumis. Les notes enregistrées sont conservées.", unavailable: "Non enregistré", mismatch: "La sortie ne correspond pas à celle attendue.", override: "Modifier le résultat", automatic: "Utiliser le résultat enregistré", recorded: "Résultat enregistré" },
-  zh: { rerun: "运行诊断", diagnostic: "诊断重跑", description: "使用当前保存的测试检查已提交的代码，保留原有成绩。", unavailable: "未记录", mismatch: "输出不匹配。", override: "覆盖结果", automatic: "使用记录结果", recorded: "记录结果" },
-  ar: { rerun: "تشغيل للتشخيص", diagnostic: "إعادة تشغيل للتشخيص", description: "يستخدم الاختبارات المحفوظة حاليًا مع الشفرة المسلّمة. تبقى الدرجات المسجلة محفوظة.", unavailable: "غير مسجّل", mismatch: "الناتج غير مطابق.", override: "تعديل النتيجة", automatic: "استخدام النتيجة المسجّلة", recorded: "النتيجة المسجّلة" }
+  en: { rerun: "Run tests", running: "Running tests", unavailable: "Not recorded", mismatch: "The output did not match.", override: "Override result", automatic: "Use recorded result", recorded: "Recorded result" },
+  fr: { rerun: "Exécuter les tests", running: "Exécution des tests", unavailable: "Non enregistré", mismatch: "La sortie ne correspond pas à celle attendue.", override: "Modifier le résultat", automatic: "Utiliser le résultat enregistré", recorded: "Résultat enregistré" },
+  zh: { rerun: "运行测试", running: "正在运行测试", unavailable: "未记录", mismatch: "输出不匹配。", override: "覆盖结果", automatic: "使用记录结果", recorded: "记录结果" },
+  ar: { rerun: "تشغيل الاختبارات", running: "إعادة تشغيل الاختبارات", unavailable: "غير مسجّل", mismatch: "الناتج غير مطابق.", override: "تعديل النتيجة", automatic: "استخدام النتيجة المسجّلة", recorded: "النتيجة المسجّلة" }
 };
 type Overrides = { values?: HomeworkTestOverrides; change?: (index: number, result: HomeworkTestOverrides[string] | undefined) => void };
 
@@ -28,31 +28,31 @@ export function savedHomeworkTestRun(value: unknown): HomeworkTestRun | undefine
   }
 }
 
-export function HomeworkTestRunPanel({ run, diagnostic, gradedRunAt, unscoredRunAt, legacyScored, legacyUnscored, locale, overrides, unscoredOverrides }: {
-  run?: HomeworkTestRun; diagnostic?: HomeworkTestRun; gradedRunAt?: string; legacyScored?: HomeworkTestResult[];
+export function HomeworkTestRunPanel({ run, gradedRunAt, unscoredRunAt, legacyScored, legacyUnscored, locale, overrides, unscoredOverrides }: {
+  run?: HomeworkTestRun; gradedRunAt?: string; legacyScored?: HomeworkTestResult[];
   unscoredRunAt?: string; legacyUnscored?: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides; unscoredOverrides?: Overrides;
 }) {
   const labels = testRunLabels[locale];
   const { timeZone } = useApplicationTime();
-  const scoredRun = run && run.finishedAt === gradedRunAt && run.cases.length === legacyScored?.length;
-  const unscoredRun = run && run.finishedAt === unscoredRunAt && run.cases.length === legacyUnscored?.length;
-  const report = (value: HomeworkTestRun, title: string, edit?: Overrides) => <section className="stack" aria-label={title}>
-    <div className="row wrap homework-test-run-heading"><h3>{title}</h3><time className="muted" dateTime={value.finishedAt}>{formatZonedDateTime(value.finishedAt, timeZone, locale)}</time></div>
-    {value.interrupted && <p className="inline-panel">{value.error || labels.interrupted}</p>}
-    <FunctionResults cases={value.cases} locale={locale} overrides={edit} />
+  const graded = run && run.finishedAt === gradedRunAt && run.cases.length === legacyScored?.length;
+  const unscored = run && run.finishedAt === unscoredRunAt && run.cases.length === legacyUnscored?.length;
+  const saved = legacyScored?.length ? { cases: legacyScored, overrides }
+    : legacyUnscored?.length ? { cases: legacyUnscored, overrides: unscoredOverrides } : undefined;
+  const visible = run && (graded || unscored || run.interrupted || !saved) ? {
+    cases: run.cases, overrides: graded ? overrides : unscored ? unscoredOverrides : undefined,
+    finishedAt: run.finishedAt, interrupted: run.interrupted, error: run.error
+  } : saved;
+  if (!visible) return <p className="muted">{labels.empty}</p>;
+  const finishedAt = "finishedAt" in visible ? visible.finishedAt : undefined;
+  const interrupted = "interrupted" in visible && visible.interrupted;
+  return <section className="stack" aria-label={labels.tab}>
+    {finishedAt && <time className="muted" dateTime={finishedAt}>{formatZonedDateTime(finishedAt, timeZone, locale)}</time>}
+    {interrupted && <div className="inline-panel stack stack-tight">
+      <strong>{labels.interrupted}</strong>{visible.error && <p>{visible.error}</p>}
+    </div>}
+    {!finishedAt && visible.cases.every(test => test.expectedOutput === undefined) && <p className="muted">{labels.legacy}</p>}
+    <FunctionResults cases={visible.cases} locale={locale} overrides={visible.overrides} />
   </section>;
-  if (!run && !diagnostic && !legacyScored?.length && !legacyUnscored?.length) return <p className="muted">{labels.empty}</p>;
-  return <div className="stack">
-    {diagnostic && report(diagnostic, reviewTestLabels[locale].diagnostic)}
-    {run && report(run, labels.latest, scoredRun ? overrides : unscoredRun ? unscoredOverrides : undefined)}
-    {!scoredRun && legacyScored?.length ? <section className="stack"><h3>{labels.scoredRun}</h3>
-      {legacyScored.every(test => test.expectedOutput === undefined) && <p className="muted">{labels.legacy}</p>}
-      <FunctionResults cases={legacyScored} locale={locale} overrides={overrides} />
-    </section> : null}
-    {!unscoredRun && legacyUnscored?.length ? <section className="stack"><h3>{labels.unscoredRun}</h3>
-      <FunctionResults cases={legacyUnscored} locale={locale} overrides={unscoredOverrides} />
-    </section> : null}
-  </div>;
 }
 
 function FunctionResults({ cases, locale, overrides }: { cases: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides }) {

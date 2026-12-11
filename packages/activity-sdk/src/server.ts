@@ -162,6 +162,8 @@ export type PluginGradingResult = {
   feedback?: Record<string, unknown>;
   analyticsPayload?: Record<string, unknown>;
   metadata?: Record<string, unknown>;
+  /** Retain a completed component when an explicit final override or required review gates the total. */
+  componentFeedback?: { feedback: Record<string, unknown>; feedbackRef: string; feedbackVersion: number; feedbackHash: string };
 };
 
 export type PluginGradingDeferredResult = {
@@ -180,6 +182,7 @@ export type PluginGradingHandler = (input: {
   coreAttemptId: string;
   pluginAttemptRef?: string | null;
   activity: ServerActivityRecord;
+  signal?: AbortSignal;
 }) => Promise<PluginGradingResult | PluginGradingDeferredResult>;
 
 export type PluginStudentGradeReportHandler = (input: {

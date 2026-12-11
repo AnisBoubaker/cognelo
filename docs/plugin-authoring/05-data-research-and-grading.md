@@ -118,6 +118,8 @@ For a nonblocking teacher signal, implement `evaluationFlags.activityTypeKeys/ge
 
 This adapter supplies automatic evidence only. Core independently owns source-bound teacher confirmation, clearing, manual flags and reset, with required reasons, optimistic concurrency and atomic research/audit records. Do not put human decisions into plugin feedback or erase them on reassessment; new submitted source starts fresh. Activities without an automatic detector still receive the core teacher-decision action.
 
+A standalone grading handler may include `componentFeedback` with its grade result and expected attempt/grade versions. If a required review or explicit final grade blocks recomposition, core retains that component feedback without replacing the recorded total. Use the abort signal for runner work before publication.
+
 When automatic evidence cannot determine a final grade, use the shared [required grading review contract](../GRADING_REVIEWS.md). Standalone submission accepts `reviewRequired`; a deferred grading result or composite result can return the same neutral request. Return no automatic grade for that result. Keep detailed evidence in your plugin and expose only a safe staff reason. Core supplies review state, grade/release blocking, shared notices and explicit final-score resolution. No separate activity type, plugin-owned gradebook scan or bespoke release flag is needed.
 
 ## Continuing A Submitted Attempt

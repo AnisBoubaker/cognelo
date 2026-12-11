@@ -10,6 +10,7 @@ import { AppIcon } from "@/components/app-icon";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { GradingReportDownloadButton } from "@/components/grading-report-download";
 import { ReviewGradeField } from "@/components/review-grade-field";
+import { regradeReviewAttempt } from "@/lib/gradebook-review-run";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ProgressDialog, useDialogs, useNotifications } from "@cognelo/activity-ui";
@@ -393,6 +394,31 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
     }
   }
 
+  async function runReviewTests(signal: AbortSignal) {
+    if (!feedbackReview?.review || feedbackReview.saving || feedbackReview.selectedAttemptIndex !== 0) return;
+    if (hasUnsavedFeedbackReview(feedbackReview) && !await dialogs.confirm({
+      message: t("courseDetail.feedbackReviewDiscardConfirm"), confirmVariant: "danger"
+    })) return;
+    signal.throwIfAborted();
+    const attemptId = feedbackReview.review.attemptId;
+    setFeedbackReview(current => current ? { ...current, saving: true, error: "" } : current);
+    try {
+      const { review, outcome, failure } = await regradeReviewAttempt(courseId, attemptId, t("courseDetail.regradeReason"), signal);
+      const score = outcome?.result?.grade.normalizedScore;
+      setFeedbackReview(current => current?.review?.attemptId === attemptId ? {
+        ...current, review, draft: review.feedback, gradeTouched: false,
+        initialGrade: score ?? current.initialGrade,
+        gradeDraft: score == null ? current.gradeDraft : formatGradeNumber(score)
+      } : current);
+      await onSaved?.();
+      if (failure) throw failure;
+      if (outcome?.deferred) notifications.warning(outcome.deferred);
+      else notifications.success(t(outcome?.componentSaved ? "courseDetail.testComponentSaved" : "courseDetail.reviewAndGradeSaved"));
+    } finally {
+      setFeedbackReview(current => current?.review?.attemptId === attemptId ? { ...current, saving: false } : current);
+    }
+  }
+
   async function deleteSelectedSubmission(selectedAttempt: ReviewAttempt | null) {
     if (!selectedAttempt) {
       notifications.error(t("courseDetail.deleteSubmissionUnavailable"));
@@ -515,6 +541,7 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
           } : current)}
           onSelectAttemptIndex={(selectedAttemptIndex) => void selectFeedbackAttemptIndex(selectedAttemptIndex)}
           onSave={saveFeedbackReview}
+          onRunTests={runReviewTests}
           t={t}
         />
         ) : <LoadingReviewDialog t={t} />
@@ -575,13 +602,14 @@ function LoadingReviewDialog({ t }: {
   );
 }
 
-function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, t }: {
+function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, onRunTests, t }: {
   row: CourseGradebookRow;
   state: FeedbackReviewState;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;
   onGradeChange: (grade: string) => void;
   onSelectAttemptIndex: (index: number) => void;
   onSave: () => Promise<void>;
+  onRunTests: (signal: AbortSignal) => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;
@@ -629,7 +657,7 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
       {state.review?.gradesReleased ? <p className="inline-panel muted">{t("courseDetail.feedbackReviewReleasedNote")}</p> : null}
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
-        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, readOnly, maxScore: row.maxScore,
+        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, readOnly, maxScore: row.maxScore,
           recordedGrade: state.selectedAttemptIndex === 0 ? state.initialGrade : undefined, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
@@ -637,7 +665,7 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
         <div className="stack">
           {!calculatedOnly && <ReviewGradeField id={`review-grade-${row.gradebookItemId}-${row.participantId}`} maxScore={row.maxScore}
             value={state.gradeDraft} disabled={state.saving} onChange={onGradeChange} t={t} />}
-          <div className="row wrap dialog-actions">
+          <div className="row wrap dialog-actions review-grade-actions">
             <button className="button primary" disabled={state.saving} type="button" onClick={() => void onSave()}>
               <AppIcon name="save" />
               {state.saving ? t("common.saving") : t("courseDetail.saveReview")}

@@ -12,7 +12,6 @@ type Language = "c" | "python";
 type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFunctionSuite, test: HomeworkFunctionCase) => Promise<HomeworkTestExecution>;
 type GradingRunOptions = {
   cases?: HomeworkTestResult[];
-  diagnostics?: boolean;
   prepare?: (context: HomeworkIsolationContext) => Promise<HomeworkPreparedFunction>;
   protectedNames?: ReadonlySet<string>;
   providedPaths?: ReadonlySet<string>;
@@ -47,7 +46,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
         if (options.prepare) prepared = await options.prepare({ student, teacher, target: candidate[0], studentFunctions: submitted,
           referenceFunctions: reference, protectedNames: options.protectedNames ?? new Set(), providedPaths: options.providedPaths ?? new Set() });
       } catch (error) {
-        if ((suite.weight > 0 && !options.diagnostics) || !(error instanceof HomeworkIsolationReview)) throw error;
+        if (suite.weight > 0 || !(error instanceof HomeworkIsolationReview)) throw error;
       }
     }
     const additions = new Map(prepared?.fileAdditions?.map(file => [file.path, file]));
@@ -69,7 +68,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       result.referencePassed = checkedReference.passed;
       if (!checkedReference.passed) {
         result.referenceFailure = checkedReference;
-        if (suite.weight > 0 && !options.diagnostics) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
+        if (suite.weight > 0) throw setupError(`Reference solution failed “${test.title}” for ${suite.name}. Check the test code and expected output.`);
       }
       if (!prepared) {
         result.skippedReason = !candidate.length ? "missing" : candidate.length > 1 ? "ambiguous" : "signature";

@@ -1477,6 +1477,7 @@ export const zhMessages = {
       regradeReason: "教师重新运行了自动评分",
       regradeUnavailable: "没有可重新评分的已提交尝试。",
       regradeError: "无法重新评分这次尝试。",
+      testComponentSaved: "测试分数已保存。",
       regradeAwaitingRubric: "测试已重新评分。请生成或输入评分量规分数以计算最终成绩。",
       regradeCalculatingTotal: "正在计算测验总分",
       testRegradeIncomplete: "部分活动需要检查：{activities}。已保存成功的评分结果；测验总分保持不变。",

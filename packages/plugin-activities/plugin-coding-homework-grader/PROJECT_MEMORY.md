@@ -113,7 +113,7 @@ See [reference](docs/REFERENCE.md) for routes/persistence and [historical decisi
 
 - Teacher report actions stay in the host-owned Activity actions menu across activity types; the context-sensitive Back link stays visible. Keep plugin permissions, eligibility, handlers and confirmation/reason flows unchanged. See [shared report actions](../../../docs/ACTION_BUTTONS.md#activity-report-actions).
 
-- The [teacher test-run tab](docs/GRADING.md#test-run-details) reads the exact submission’s private run snapshot. Capture output and match rules at execution time, before any isolation review can interrupt scoring. Publish successful staged AI diagnostics with the review, preserve last-run ordering, and keep raw outputs outside feedback edits, learner projections and exports.
+- The [teacher test-run tab](docs/GRADING.md#test-run-details) shows one run. Use the ordinary regrade route for Run tests, refresh the exact review, and apply successful results to the Tests component. A fresh run replaces Test and case overrides. Link diagnostic output to grading outcomes only by exact run identity. An incomplete execution retains its diagnostics and leaves the recorded score in place.
 
 - The homework automatic-grading contract lists configured, runnable components for exact eligible hand-ins. Selected components compose with compatible saved scores, and only a selected code rubric propagates shared code changes. Tests-only use the deterministic rerun; staged selections preserve individual final overrides. See [teacher grading](docs/GRADING.md#teacher-grading).
 

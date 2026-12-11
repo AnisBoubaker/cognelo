@@ -446,21 +446,25 @@ for (const language of ["c", "python"] as const) {
         await dialog.getByRole("tab", { name: "Grade overview", exact: true }).click();
         await expect(dialog.locator('output[aria-label="Final grade"]')).toHaveText("100 / 100");
         await dialog.getByRole("button", { name: "Save review", exact: true }).click();
-        const gradeBeforeDiagnostics = async () => prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
-        await expect.poll(async () => (await gradeBeforeDiagnostics()).normalizedScore).toBe(100);
+        const savedGrade = async () => prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } });
+        await expect.poll(async () => (await savedGrade()).normalizedScore).toBe(100);
+        await dialog.getByRole("spinbutton", { name: /Tests.*Score/ }).fill("90");
+        await dialog.getByRole("button", { name: "Save review", exact: true }).click();
+        await expect.poll(async () => (await savedGrade()).normalizedScore).toBe(90);
 
         // Simulate a legacy result whose pass/fail snapshot predates saved outputs.
         await prisma.$executeRaw`UPDATE "PluginCodingHomeworkSubmission" SET metadata=metadata-'privateLatestTestRun' WHERE "coreAttemptId"=${attemptId}`;
         const legacy = await openTestResults();
         await expect(legacy.panel.getByText("Only pass and fail results were saved for this run.")).toBeVisible();
-        const savedGrade = await gradeBeforeDiagnostics();
-        expect((await student.post(`${endpoint}/gradebook-test-diagnostics`, { data: { coreAttemptId: attemptId } })).status()).toBe(403);
-        await legacy.panel.getByRole("button", { name: "Run for diagnostics", exact: true }).click();
-        const diagnostic = legacy.panel.getByRole("region", { name: "Diagnostic rerun", exact: true });
-        await diagnostic.getByRole("tab", { name: /^dep\b/ }).click({ timeout: 30_000 });
-        await expect(diagnostic.getByLabel("Expected output", { exact: true })).toHaveText("5");
-        await expect(diagnostic.getByLabel("Actual output", { exact: true })).toHaveText("0");
-        expect(await gradeBeforeDiagnostics()).toEqual(savedGrade);
+        expect((await student.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: {} })).status()).toBe(403);
+        await legacy.panel.getByRole("button", { name: "Run tests", exact: true }).click();
+        await expect.poll(async () => (await savedGrade()).normalizedScore, { timeout: 30_000 }).toBe(75);
+        const latest = legacy.panel.getByRole("region", { name: "Test results", exact: true });
+        await latest.getByRole("tab", { name: /^dep\b/ }).click();
+        await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("5");
+        await expect(latest.getByLabel("Actual output", { exact: true })).toHaveText("0");
+        await expect(latest.getByRole("combobox", { name: "Override result", exact: true })).toHaveValue("");
+        await expect(legacy.panel.getByRole("tablist", { name: "Tested functions", exact: true })).toHaveCount(1);
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.setViewportSize({ width: 1280, height: 900 });
@@ -505,7 +509,7 @@ for (const language of ["c", "python"] as const) {
       expect(releasedUnscored).not.toContain("privateTestCases");
       if (language === "c") {
         const { dialog, panel } = await openTestResults();
-        const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
+        const latest = panel.getByRole("region", { name: "Test results", exact: true });
         await latest.getByRole("tab", { name: /^dep\b/ }).click();
         await latest.getByRole("combobox", { name: "Override result", exact: true }).selectOption("passed");
         await dialog.getByRole("button", { name: "Save review", exact: true }).click();
@@ -528,12 +532,26 @@ for (const language of ["c", "python"] as const) {
       expect(await prisma.activityGradingReview.count({ where: { attemptId, status: "required" } })).toBe(0);
       expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(50);
       const { panel } = await openTestResults();
-      const latest = panel.getByRole("region", { name: "Latest test run", exact: true });
+      const latest = panel.getByRole("region", { name: "Test results", exact: true });
       await expect(latest.getByRole("tab", { name: /^lab_afficher_grille.*1\/1/ })).toBeVisible();
       await expect(latest.getByLabel("Actual output", { exact: true })).toHaveText("0");
       await latest.getByRole("tab", { name: /^lab_est_cases_adjacentes/ }).click();
       await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("0");
       await expect(latest.getByLabel(language === "c" ? "Compiler output" : "Standard error", { exact: true })).toContainText("shared_choice");
+      if (language === "c") {
+        const reviewPath = `${course}/gradebook/attempts/${attemptId}/ai-feedback`;
+        const saved = await responseJson<{ review: { feedback: Record<string, unknown> & { feedbackHash: string } } }>(await api.get(reviewPath));
+        await responseJson(await api.patch(reviewPath, { data: { expectedFeedbackHash: saved.review.feedback.feedbackHash,
+          feedback: { ...saved.review.feedback, privateComponentOverrides: { tests: 37 } } } }));
+        await prisma.activityGradingReview.create({ data: { targetKey: `attempt:${attemptId}`, attemptId, pluginKey: "coding-homework-grader",
+          reasonCode: "coding-homework-grader.isolation", message: "An earlier execution requires review." } });
+        const pending = await responseJson<{ result: null; componentSaved: boolean }>(await api.post(`${course}/gradebook/attempts/${attemptId}/regrade`, { data: {} }));
+        expect(pending).toMatchObject({ result: null, componentSaved: true });
+        expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(37);
+        const updated = await responseJson<{ review: { feedback: { testScore: number }; gradingReviews: unknown[] } }>(await api.get(reviewPath));
+        expect(updated.review.feedback.testScore).toBe(50);
+        expect(updated.review.gradingReviews).toHaveLength(1);
+      }
     } finally { await model.close(); await student.dispose(); }
   });
 }

@@ -1479,6 +1479,7 @@ export const enMessages = {
       regradeReason: "Teacher reran automatic grading",
       regradeUnavailable: "No submitted attempt is available to regrade.",
       regradeError: "Unable to regrade this attempt.",
+      testComponentSaved: "Test score saved.",
       regradeAwaitingRubric: "Tests were regraded. Generate or enter a rubric score to calculate the final grade.",
       regradeCalculatingTotal: "Calculating the Test total",
       testRegradeIncomplete: "Some activities need attention: {activities}. Successful results were saved; the Test total was left unchanged.",

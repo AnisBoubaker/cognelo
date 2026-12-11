@@ -52,7 +52,6 @@ All routes are under `coding-homework-grader/` and retain the host's course/grou
 | `challenge-answers` PUT/POST | Serialized autosave and final submission, including server-saved expiry. |
 | `manage-submissions` GET/DELETE/POST | Scoped staff list, whole-hand-in cancellation and `{ action: "reset-challenges", submissionId, reason }` individual reset, including queued work. |
 | `gradebook-attempts` GET; `gradebook-file` GET | Grading-staff review and on-demand retained file text for the exact participant/submission. |
-| `gradebook-test-diagnostics` POST | Runs the current saved function tests on the exact submitted attempt supplied as `coreAttemptId`. Returns a separate staff-only diagnostic report and leaves grading records intact. |
 
 `PluginCodingHomeworkDraft` owns revisions/file hashes/folders. `PluginCodingHomeworkTeacherSolution` owns private files/parsed signatures. Existing submission/file/question tables hold frozen work and derived output; status adds `cancelled`. Assignment settings hold protected workflow keys and the prepared snapshot ID; direct `assignment.settings` input cannot overwrite these keys. Snapshots retain immutable core material-index IDs. `workflowVersion: 2` distinguishes new records from legacy analysis artifacts.
 

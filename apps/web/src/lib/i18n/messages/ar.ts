@@ -1419,6 +1419,7 @@ export const arMessages = {
       regradeReason: "أعاد المدرّس تشغيل التصحيح التلقائي",
       regradeUnavailable: "لا توجد محاولة مسلمة متاحة لإعادة التصحيح.",
       regradeError: "تعذر إعادة تصحيح هذه المحاولة.",
+      testComponentSaved: "حُفظت درجة الاختبارات.",
       regradeAwaitingRubric: "أُعيد تصحيح الاختبارات. أنشئ درجة المعيار أو أدخلها لحساب الدرجة النهائية.",
       regradeCalculatingTotal: "جارٍ حساب الدرجة الإجمالية للاختبار",
       testRegradeIncomplete: "تحتاج بعض الأنشطة إلى مراجعة: {activities}. حُفظت النتائج الناجحة وبقيت الدرجة الإجمالية للاختبار دون تغيير.",

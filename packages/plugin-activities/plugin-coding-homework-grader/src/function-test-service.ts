@@ -163,7 +163,7 @@ export const homeworkApproveFunctionTest: PluginRouteDefinition = {
   }
 };
 
-export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], diagnosticSignal?: AbortSignal) {
+export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], signal?: AbortSignal) {
   if (language !== "c" && language !== "python") throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Function grading supports C and Python.");
   const owner = { ownerKind: "course_activity" as const, ownerId: activityId };
   const requirementSet = await prisma.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId }, select: { requirements: true } });
@@ -188,14 +188,14 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   }
   if (suites.some(suite => homeworkSourceLanguage(suite.filePath) !== language)) throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Select target functions in the homework language.");
   for (const suite of suites) assertValidTestMatchers(suite.cases);
-  diagnosticSignal?.throwIfAborted();
-  const execute = await homeworkJudge0Executor(language, diagnosticSignal);
+  signal?.throwIfAborted();
+  const execute = await homeworkJudge0Executor(language, signal);
   const referenceNames = new Set(reference.functions.map(fn => fn.functionName));
   let originalBuild: boolean | undefined;
   const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare,
-    protectedNames, providedPaths: new Set(rules.providedFiles), diagnostics: Boolean(diagnosticSignal),
+    protectedNames, providedPaths: new Set(rules.providedFiles),
     async checkIsolation(lang, suite, test, run) {
-      if (diagnosticSignal || !suite.weight || run.passed) return;
+      if (!suite.weight || run.passed) return;
       const error = run.compileOutput || run.stderr;
       if (language === "c" && run.status === "Compilation Error") {
         if (cCallSignatureError(run, referenceNames)) return;

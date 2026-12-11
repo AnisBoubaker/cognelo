@@ -2214,11 +2214,11 @@ export const api = {
         body: JSON.stringify(input)
       }
     ),
-  regradeActivityAttempt: (courseId: string, attemptId: string, input?: { reason?: string | null }, onProgress?: (progress: TestRegradeProgress) => void) =>
-    request<{ result: { attempt: GradebookMutationAttempt; grade: GradebookMutationGrade } | null; deferred?: string; items?: TestRegradeItemResult[] }>(
+  regradeActivityAttempt: (courseId: string, attemptId: string, input?: { reason?: string | null }, onProgress?: (progress: TestRegradeProgress) => void, signal?: AbortSignal) =>
+    request<{ result: { attempt: GradebookMutationAttempt; grade: GradebookMutationGrade } | null; deferred?: string; componentSaved?: boolean; items?: TestRegradeItemResult[] }>(
       `/courses/${courseId}/gradebook/attempts/${attemptId}/regrade`,
       {
-        method: "POST",
+        method: "POST", signal,
         ...(onProgress ? { headers: { Accept: "application/x-ndjson" } } : {}),
         body: JSON.stringify(input ?? {})
       }, onProgress
