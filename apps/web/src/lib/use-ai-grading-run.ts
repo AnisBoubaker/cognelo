@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AiGradingRunSummary, AutomaticGradingOption } from "@cognelo/contracts";
+import type { AiGradingRunSummary, AutomaticGradingOption, GradingTeamScope } from "@cognelo/contracts";
 import { api } from "./api";
 import { useI18n } from "./i18n";
 import { useNotifications } from "@cognelo/activity-ui";
 
-type Input = { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; componentIds?: string[] };
+type Input = { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; componentIds?: string[]; teamScope?: GradingTeamScope };
 export function useAiGradingRun(courseId: string, activityId: string, onChanged: () => Promise<void>, groupId?: string) {
   const [options, setOptions] = useState<AutomaticGradingOption[]>([]);
   const [run, setRun] = useState<AiGradingRunSummary | null>(null);

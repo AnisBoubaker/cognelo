@@ -1,27 +1,30 @@
 import { prisma, type Prisma } from "@cognelo/db";
-import { AnswerExportRequestSchema, type AnswerExportStudent, type CurrentUser } from "@cognelo/contracts";
+import { AnswerExportRequestSchema, GradingTeamScopeSchema, type AnswerExportStudent, type CurrentUser } from "@cognelo/contracts";
 import { exportRecord, getSubmissionExportHandler, type AnswerExportBlock, type AnswerExportLabels, type ServerActivityRecord, type SubmissionExportInput } from "@cognelo/activity-sdk/server";
 import { assertCanViewCourseGradebook } from "./authorization";
 import { AppError, forbidden, notFound } from "./errors";
 import { getCourseTimeSettings } from "./course-time";
+import { gradingTeamParticipants } from "./gradebook-team-scope";
 
 export type AnswerExportSection = { promptPdfs?: Array<{ name: string; bytes: Uint8Array }>; title: string; prompt: AnswerExportBlock[]; answer: AnswerExportBlock[]; grading: AnswerExportBlock[]; score?: string | null };
 export type AnswerExportDocument = { gradebookGrade?: string | null; gradebookComment?: string; participantId: string; name: string; email: string; groupTitle: string;
   attempts: Array<{ id: string; number: number; submittedAt: string | null; score?: string | null; sections: AnswerExportSection[] }> };
 
-async function exportScope(user: CurrentUser, courseId: string, activityId: string, groupId?: string) {
+async function exportScope(user: CurrentUser, courseId: string, activityId: string, groupId?: string, teamId?: string) {
   const capabilities = await assertCanViewCourseGradebook(user, courseId);
   if (groupId && capabilities.gradingGroupIds !== null && !capabilities.gradingGroupIds.includes(groupId)) throw forbidden();
+  const teamScope = teamId === undefined ? undefined : GradingTeamScopeSchema.parse({ groupId, teamId });
   const activity = await prisma.activity.findFirst({ where: { id: activityId, courseId }, include: { activityType: true, course: { select: { title: true, subject: { select: { title: true } } } } } });
   if (!activity) throw notFound("Activity");
   if (activity.activityType.key !== "test" && !getSubmissionExportHandler(activity.activityType.key)) throw new AppError(409, "ANSWER_EXPORT_UNSUPPORTED", "Answer export is not supported for this activity type.");
   const where: Prisma.ActivityAttemptWhereInput = { courseId, activityId, lifecycle: { in: ["submitted", "graded"] },
-    participant: { role: "student" }, ...(groupId ? { groupId } : capabilities.gradingGroupIds !== null ? { groupId: { in: capabilities.gradingGroupIds } } : {}) };
+    participant: teamScope ? await gradingTeamParticipants(courseId, activityId, teamScope) : { role: "student" },
+    ...(groupId ? { groupId } : capabilities.gradingGroupIds !== null ? { groupId: { in: capabilities.gradingGroupIds } } : {}) };
   return { activity, where };
 }
 
-export async function listAnswerExportStudents(user: CurrentUser, courseId: string, activityId: string, groupId?: string): Promise<AnswerExportStudent[]> {
-  const { where } = await exportScope(user, courseId, activityId, groupId);
+export async function listAnswerExportStudents(user: CurrentUser, courseId: string, activityId: string, groupId?: string, teamId?: string): Promise<AnswerExportStudent[]> {
+  const { where } = await exportScope(user, courseId, activityId, groupId, teamId);
   const attempts = await prisma.activityAttempt.findMany({ where, orderBy: [{ attemptNumber: "desc" }, { id: "desc" }], select: {
     id: true, participantId: true, groupId: true, attemptNumber: true, submittedAt: true, assessmentMode: true,
     participant: { select: { firstName: true, lastName: true, email: true } }, group: { select: { title: true } }
@@ -41,9 +44,9 @@ export async function listAnswerExportStudents(user: CurrentUser, courseId: stri
 
 export async function buildAnswerExport(user: CurrentUser, courseId: string, activityId: string, value: unknown, labels: AnswerExportLabels) {
   const input = AnswerExportRequestSchema.parse(value);
-  const { activity, where } = await exportScope(user, courseId, activityId, input.groupId);
+  const { activity, where } = await exportScope(user, courseId, activityId, input.groupId, input.teamId);
   const ids = [...new Set(input.participantIds)];
-  const students = await listAnswerExportStudents(user, courseId, activityId, input.groupId);
+  const students = await listAnswerExportStudents(user, courseId, activityId, input.groupId, input.teamId);
   const selected = students.filter((student) => ids.includes(student.participantId));
   if (selected.length !== ids.length) throw new AppError(400, "ANSWER_EXPORT_SUBMISSION_REQUIRED", "Every selected student must have a submitted attempt in the permitted section.");
   const selectedAttemptIds = selected.flatMap((student) => input.attemptId

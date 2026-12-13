@@ -10,6 +10,8 @@ Exporting reads stored answers and the latest recorded grading evidence; it neve
 
 ## Content and boundaries
 
+**Export team answers** in a team’s Student results menu opens the same PDF/ZIP options. Both roster lookup and export execution restrict enrollments to the named team in the section’s configured assignment grouping. A stale selection containing a former member is rejected.
+
 `grading.supportsAnswerExport` advertises the capability. A server plugin registers `submissionExport.getContent`, scoped by activity type, to project its own submitted work into Markdown, code, and tables. Core authorizes and selects students/attempts; the API owns document layout and downloads. Core never queries plugin tables or guesses their payload formats.
 
 - MCQ: selected choices; optional question text and available choices; optional answer key and saved feedback. Question numbers remain when prompts are omitted.

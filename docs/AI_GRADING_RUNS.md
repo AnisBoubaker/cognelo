@@ -33,6 +33,8 @@ An action result may set `preserveFinalGradeOverride`, `synchronizeSharedGrading
 
 For activities declaring shared grading components, a kept batch writes all prepared individuals before synchronizing shared scores in the same transaction. Existing individual overrides remain intact.
 
+Team-menu runs retain the section and team IDs in run guidance. Creation, preparation and the final Keep/finish transaction recheck membership against the activity’s assigned grouping. The component choices, eligible attempts and examples remain team-scoped through the setup dialog. Edited team-run instructions apply to that run.
+
 The host never updates plugin tables directly, deletes immutable model evidence, runs code during publication, or stores private provider credentials in a run. Submitted answers and authored configurations remain untouched.
 
 ## Migration and verification

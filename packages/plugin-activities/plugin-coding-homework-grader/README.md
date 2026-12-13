@@ -72,6 +72,8 @@ Teacher activity reports use the shared three-dot **Activity actions** menu for 
 
 ## Read by topic
 
+- [Team grading actions](../../../docs/TEAM_ACTIVITY_SUBMISSIONS.md) for automatic grading, teammate review, required reviews and team answer exports from Student results.
+
 - [Administrator system logs](../../../docs/SYSTEM_ERRORS.md#administrator-system-logs) for diagnosing upload-storage and streamed test-generation failures.
 
 - [Rubric authoring, AI/manual assessment, team scores and released results](docs/GRADING.md)

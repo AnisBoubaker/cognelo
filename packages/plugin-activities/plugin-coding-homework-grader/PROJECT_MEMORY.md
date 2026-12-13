@@ -1,5 +1,7 @@
 # Programming Homework memory
 
+- Team result menus use the host’s authorized attempt selection and existing Homework grading components. Preserve each member’s private challenge answers, final override and required-review state. See [team grading](../../../docs/TEAM_ACTIVITY_SUBMISSIONS.md).
+
 - Streamed test-generation failures use the shared system log reporter. Keep exception details in the administrator’s explicit detail view and preserve the existing support-code response to the caller. See [system logs](../../../docs/SYSTEM_ERRORS.md#administrator-system-logs).
 
 - [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.

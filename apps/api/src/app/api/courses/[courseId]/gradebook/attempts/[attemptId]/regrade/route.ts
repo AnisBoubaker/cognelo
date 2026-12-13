@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { resolvePluginGradingHandler } from "@cognelo/activity-sdk/server";
-import { AppError, getActivityAttemptRegradeContext, getActivityGradingReviews, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, regradeTestAttempt, requestActivityGradingReview } from "@cognelo/core";
+import { AppError, assertGradingTeamAttempts, getActivityAttemptRegradeContext, getActivityGradingReviews, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, regradeTestAttempt, requestActivityGradingReview } from "@cognelo/core";
+import { GradingTeamScopeSchema } from "@cognelo/contracts";
 import { prisma, type Prisma } from "@cognelo/db";
 import type { TestRegradeProgress } from "@cognelo/contracts";
 import { handleRoute, json, options, progressJson, readJson, requireUser } from "@/lib/http";
@@ -15,9 +16,11 @@ export async function POST(request: NextRequest, { params }: Params) {
   return handleRoute(async () => {
     const user = await requireUser();
     const { courseId, attemptId } = await params;
-    const body = (await readJson(request)) as { reason?: unknown };
+    const body = (await readJson(request)) as { reason?: unknown; teamScope?: unknown };
     const reason = typeof body.reason === "string" ? body.reason : null;
     const context = await getActivityAttemptRegradeContext(user, courseId, attemptId);
+    const teamScope = GradingTeamScopeSchema.optional().parse(body.teamScope);
+    if (teamScope) await assertGradingTeamAttempts(courseId, context.activityId, teamScope, [attemptId]);
     if (context.activityTypeKey === "test") {
       if (request.headers.get("accept")?.includes("application/x-ndjson")) {
         return progressJson<TestRegradeProgress>((report) => regradeTestAttempt(user, courseId, attemptId, reason, report));
@@ -43,7 +46,14 @@ export async function POST(request: NextRequest, { params }: Params) {
 
     request.signal.throwIfAborted();
     if ("deferred" in gradingResult) {
-      if (gradingResult.reviewRequired) await requestActivityGradingReview(user, { attemptId, review: gradingResult.reviewRequired });
+      if (gradingResult.reviewRequired) {
+        const input = { attemptId, review: gradingResult.reviewRequired };
+        if (teamScope) await prisma.$transaction(async tx => {
+          await assertGradingTeamAttempts(courseId, context.activityId, teamScope, [attemptId], tx);
+          await requestActivityGradingReview(user, input, tx);
+        }, { isolationLevel: "Serializable" });
+        else await requestActivityGradingReview(user, input);
+      }
       return json({ result: null, deferred: gradingResult.reason, metadata: gradingResult.metadata ?? {} });
     }
 
@@ -62,8 +72,10 @@ export async function POST(request: NextRequest, { params }: Params) {
       reason
     };
     const feedback = gradingResult.componentFeedback;
-    if (!feedback) return json({ result: await recordActivityAttemptGradingResult(user, input) });
+    if (!feedback && !teamScope) return json({ result: await recordActivityAttemptGradingResult(user, input) });
     return json(await prisma.$transaction(async tx => {
+      if (teamScope) await assertGradingTeamAttempts(courseId, context.activityId, teamScope, [attemptId], tx);
+      if (!feedback) return { result: await recordActivityAttemptGradingResult(user, input, tx) };
       const [attempt] = await tx.$queryRaw<Array<{ gradebookItemId: string; participantId: string; updatedAt: Date }>>`
         SELECT "gradebookItemId", "participantId", "updatedAt" FROM "ActivityAttempt" WHERE id=${attemptId} FOR UPDATE`;
       if (!attempt) throw new AppError(409, "GRADING_CONFLICT", "The submitted attempt changed during grading. Refresh and retry.");
@@ -81,6 +93,6 @@ export async function POST(request: NextRequest, { params }: Params) {
       }
       await recordActivityAttemptAiFeedback(user, courseId, { ...feedback, attemptId, allowUngradedFeedback: true, preserveFinalGradeOverride: true }, tx);
       return { result: null, componentSaved: true };
-    }));
+    }, teamScope ? { isolationLevel: "Serializable" } : undefined));
   });
 }

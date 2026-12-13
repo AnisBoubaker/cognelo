@@ -84,4 +84,5 @@ export * from "./student-course-export-policy";
 
 export { trustedActivityClientIp, withActivityRequestIp } from "./activity-ip";
 export * from "./system-logs";
+export { assertGradingTeamAttempts } from "./gradebook-team-scope";
 export { logSystemFailure } from "./system-log-events";

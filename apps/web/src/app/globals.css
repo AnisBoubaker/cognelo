@@ -3666,7 +3666,7 @@ button:hover > .disclosure-indicator {
 }
 
 .gradebook-team-header {
-  align-items: baseline;
+  align-items: center;
   background: var(--surface-2);
   border-block: 1px solid var(--line);
   display: flex;

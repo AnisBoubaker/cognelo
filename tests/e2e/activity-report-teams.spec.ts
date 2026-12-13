@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/bank-course";
+import { prisma } from "@cognelo/db";
 import { createCourseActivity, responseJson } from "./fixtures/activity-suite";
 
 test("activity results group teammates and filter assigned sections from the tab bar", async ({ bankCourse: data, teacherApi: api, teacherPage: page }, testInfo) => {
@@ -47,6 +48,13 @@ test("activity results group teammates and filter assigned sections from the tab
   await expect(firstTeam.getByText("Second Student", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Wrong team", exact: true })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Students without a team", exact: true }).filter({ hasText: "Ungrouped Student" })).toBeVisible();
+  const menuButton = firstTeam.getByRole("button", { name: /Team actions for Blue/ });
+  await expect(menuButton).toBeVisible();
+  expect((await menuButton.boundingBox())!.x).toBeLessThan((await firstTeam.getByRole("heading", { name: "Blue" }).boundingBox())!.x);
+  await expect(page.getByRole("group", { name: "Students without a team", exact: true }).getByRole("button", { name: /Team actions/ })).toHaveCount(0);
+  await menuButton.click();
+  await expect(page.getByRole("menuitem", { name: "Run automatic grading for team" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   const barBox = (await toolbar.boundingBox())!, filterBox = (await filter.boundingBox())!;
   const backBox = (await page.getByRole("link", { name: "Back to course content", exact: true }).boundingBox())!;
   expect(filterBox.y).toBeGreaterThan(backBox.y + backBox.height);
@@ -69,4 +77,75 @@ test("activity results group teammates and filter assigned sections from the tab
   await expect(firstTeam.getByText("First Student", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("team-results-mobile.png") });
+
+  const teamId = (await prisma.studentTeam.findFirstOrThrow({ where: { groupingId: firstGrouping } })).id;
+  const scope = { groupId: data.groupId, teamId };
+  const items = await prisma.gradebookItem.findMany({ where: { courseId: data.courseId, activityId } });
+  const attemptIds: string[] = [];
+  try {
+    for (const [groupId, participantId] of [[data.groupId, one], [data.groupId, two], [second, three]]) {
+      const item = items.find(item => item.groupId === groupId)!;
+      const attempt = await prisma.activityAttempt.create({ data: {
+        courseId: data.courseId, groupId, participantId, activityId, gradebookItemId: item.id, groupActivityId: item.groupActivityId,
+        pluginKey: "coding-homework-grader", pluginVersion: "test", attemptNumber: 1, lifecycle: "submitted", submittedAt: new Date()
+      } });
+      attemptIds.push(attempt.id);
+    }
+    await prisma.activityGradingReview.create({ data: { attemptId: attemptIds[0], targetKey: "attempt:" + attemptIds[0],
+      pluginKey: "coding-homework-grader", reasonCode: "fixture.review", message: "Check the fixture submission." } });
+    const report = `${course}/gradebook/activities/${activityId}`;
+    const eligible = await responseJson<{ students: Array<{ participantId: string }> }>(await api.get(`${report}/answers-export?groupId=${scope.groupId}&teamId=${teamId}`));
+    expect(eligible.students.map(student => student.participantId).sort()).toEqual([one, two].sort());
+    expect((await api.post(`${report}/ai-grading-runs`, { data: { attemptIds, teamScope: scope } })).status()).toBe(409);
+    expect((await api.post(`${report}/ai-grading-runs`, { data: { attemptIds: [attemptIds[0]], templateAttemptIds: [attemptIds[2]], teamScope: scope } })).status()).toBe(409);
+    expect((await api.post(`${course}/gradebook/attempts/${attemptIds[2]}/regrade`, { data: { teamScope: scope } })).status()).toBe(409);
+    expect((await api.post(`${report}/answers-export`, { data: { participantIds: [three], ...scope } })).status()).toBe(400);
+
+    const options = [{ id: "tests", kind: "component", standaloneRegrade: true, labels: { en: "Run tests" }, attemptIds },
+      { id: "code", kind: "component", batchGuidance: true, labels: { en: "Assess code" }, attemptIds }];
+    let created: Record<string, unknown> | undefined;
+    await page.route(`**${report}/ai-grading-runs*`, route => {
+      if (route.request().method() === "POST") {
+        created = route.request().postDataJSON();
+        return route.fulfill({ status: 409, json: { error: { code: "FIXTURE_STOP", message: "Fixture stopped before grading." } } });
+      }
+      return route.fulfill({ json: { run: null, automaticGradingOptions: options } });
+    });
+    const regraded: string[] = [];
+    await page.route("**/gradebook/attempts/*/regrade", route => {
+      expect(route.request().postDataJSON().teamScope).toEqual(scope);
+      regraded.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
+      return route.fulfill({ json: { result: null, componentSaved: true } });
+    });
+    await page.route(`**${report}/ai-grading-batch`, route => {
+      expect(route.request().postDataJSON().attemptIds.sort()).toEqual(attemptIds.slice(0, 2).sort());
+      return route.fulfill({ json: { available: true, instructions: "Grade these copies.", templates: [] } });
+    });
+    await page.reload();
+    await menuButton.click();
+    await expect(page.getByRole("menuitem", { name: "Review members needing teacher review (1)" })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Export team answers" }).click();
+    const exportDialog = page.getByRole("dialog");
+    await expect(exportDialog.getByText("First Student", { exact: true })).toBeVisible();
+    await expect(exportDialog.getByText("Second Student", { exact: true })).toBeVisible();
+    await expect(exportDialog.getByText("Third Student", { exact: true })).toHaveCount(0);
+    await exportDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: "Run automatic grading for team" }).click();
+    const choice = page.getByRole("dialog", { name: "Rerun automatic grading" });
+    await expect(choice.getByText(/Eligible students: 2/)).toBeVisible();
+    await choice.getByLabel("Assess code").uncheck();
+    await choice.getByRole("button", { name: "Rerun automatic grading" }).click();
+    await expect.poll(() => [...regraded].sort()).toEqual(attemptIds.slice(0, 2).sort());
+    await menuButton.click();
+    await page.getByRole("menuitem", { name: "Run automatic grading for team" }).click();
+    await choice.getByLabel("Run tests").uncheck();
+    await choice.getByRole("button", { name: "Rerun automatic grading" }).click();
+    await page.getByRole("button", { name: "Start AI grading" }).click();
+    await expect.poll(() => created?.componentIds).toEqual(["code"]);
+    expect(created?.teamScope).toEqual(scope);
+    expect((created?.attemptIds as string[]).sort()).toEqual(attemptIds.slice(0, 2).sort());
+  } finally {
+    await prisma.activityAttempt.deleteMany({ where: { activityId, id: { in: attemptIds } } });
+  }
 });

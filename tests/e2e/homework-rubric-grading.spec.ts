@@ -87,7 +87,7 @@ test("homework authoring keeps grading drafts and guidance separate; manual rubr
   } finally { await student.dispose(); }
 });
 
-test("team AI grading shares code, grades answers individually and preserves individual overrides", async ({ bankCourse: data, teacherApi: api, studentPage }) => {
+test("team AI grading shares code, grades answers individually and preserves individual overrides", async ({ bankCourse: data, teacherApi: api, teacherPage, studentPage }) => {
   test.setTimeout(120_000);
   const longFeedback = "Evidence-based criterion feedback\n\n" + "main.c:1, add: « return a+1; » supports the assessment of this criterion.\n".repeat(200);
   const model = await homeworkModelFixture(data, { rubricFeedback: longFeedback }), student = await createAuthenticatedApi("student");
@@ -132,7 +132,9 @@ test("team AI grading shares code, grades answers individually and preserves ind
     expect((await api.patch(`${course}/gradebook/items/${partialAttempt.gradebookItemId}/release`, { data: { released: true } })).status()).toBe(409);
     const sourceBefore = await prisma.$queryRaw<Array<{ shared: unknown }>>`SELECT metadata->'sharedCodeRubric' AS shared FROM "PluginCodingHomeworkSubmission" WHERE "activityId"=${id} AND kind='team_source'`;
     const runs = `${course}/gradebook/activities/${id}/ai-grading-runs`;
-    const createRun = async () => (await responseJson<{ run: { id: string } }>(await model.api.post(runs, { data: { attemptIds: attempts.map(attempt => attempt.id) } }))).run.id;
+    const createRun = async () => (await responseJson<{ run: { id: string } }>(await model.api.post(runs, { data: {
+      attemptIds: attempts.map(attempt => attempt.id), teamScope: { groupId: data.groupId, teamId: grouping.teams[0].id }
+    } }))).run.id;
     const discarded = await createRun(), discardedPath = `${course}/gradebook/ai-grading-runs/${discarded}`;
     await responseJson(await model.api.post(`${discardedPath}/attempts/${attempts[0].id}`));
     expect(await prisma.grade.count({ where: { selectedAttemptId: { in: attempts.map(attempt => attempt.id) } } })).toBe(1);
@@ -150,6 +152,15 @@ test("team AI grading shares code, grades answers individually and preserves ind
     const grade = (attemptId: string) => prisma.grade.findFirstOrThrow({ where: { participantId: attempts.find(attempt => attempt.id === attemptId)!.participantId, gradebookItemId: attempts.find(attempt => attempt.id === attemptId)!.gradebookItemId } });
     expect((await grade(ownAttempt.id)).normalizedScore).toBe(80);
     expect((await grade(peerAttempt.id)).normalizedScore).toBe(68);
+    await teacherPage.goto(`/courses/${data.courseId}/gradebook/activities/${id}?report=students`);
+    await teacherPage.getByRole("button", { name: /Team actions for Team/ }).click();
+    await teacherPage.getByRole("menuitem", { name: "Review team submissions" }).click();
+    const teamReview = teacherPage.getByRole("dialog", { name: "Review and grade" });
+    await expect(teamReview.getByText("1 / 2", { exact: true })).toBeVisible();
+    await teamReview.getByRole("button", { name: "Next student" }).click();
+    await expect(teamReview.getByText("2 / 2", { exact: true })).toBeVisible();
+    await expect(teamReview.getByRole("button", { name: "Next student" })).toBeDisabled();
+    await teamReview.getByRole("button", { name: "Close", exact: true }).click();
     const storedReviews = await prisma.$queryRaw<Array<{ rubric: { code: { criteria: Array<{ feedback: string }> }; questions: Array<{ criteria: Array<{ feedback: string }> }> } }>>`SELECT rubric FROM "PluginCodingHomeworkReview" WHERE "submissionId"=${ownAttempt.pluginAttemptRef} AND metadata->>'status'='completed'`;
     expect(storedReviews.length).toBeGreaterThan(0);
     expect(storedReviews[0].rubric.code.criteria[0].feedback).toBe(longFeedback);

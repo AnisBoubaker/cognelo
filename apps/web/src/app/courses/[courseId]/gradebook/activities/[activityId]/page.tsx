@@ -10,7 +10,7 @@ import { useActivityBatchActions } from "@/lib/use-activity-batch-actions";
 import { WorkInspectionDialog } from "@/components/work-inspection-dialog";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { ActivityLogs } from "@/components/activity-logs";
-import type { ActivityStudentAction, AutomaticGradingOption } from "@cognelo/contracts";
+import type { ActivityStudentAction, AutomaticGradingOption, GradingTeamScope } from "@cognelo/contracts";
 import { useGradebookPluginActions } from "@/lib/use-gradebook-plugin-actions";
 import { useGradingReportDownload } from "@/components/grading-report-download";
 import type { GradebookPluginAction } from "@/lib/api";
@@ -67,6 +67,9 @@ import { excludeAiGradingTemplateTargets } from "@/lib/ai-grading-batch";
 import { type Locale, useI18n } from "@/lib/i18n";
 import { latestCompletedTestAttempt, type TestReviewAllSubmission } from "@/lib/test-review-all";
 
+type ReportTeam = { scope: GradingTeamScope; label: string };
+type BatchPlan = { attemptIds: string[]; componentIds?: string[]; team?: ReportTeam };
+
 export default function GradebookActivityResultsPage() {
   const params = useParams<{ courseId: string; activityId: string }>();
   const searchParams = useSearchParams();
@@ -100,7 +103,7 @@ export default function GradebookActivityResultsPage() {
   const inProgressAttemptsRef = useRef(inProgressAttempts);
   inProgressAttemptsRef.current = inProgressAttempts;
   const [savingGradeKey, setSavingGradeKey] = useState<string | null>(null);
-  const [gradingChoice, setGradingChoice] = useState<{ scope: string; row?: CourseGradebookRow;
+  const [gradingChoice, setGradingChoice] = useState<{ scope: string; row?: CourseGradebookRow; team?: ReportTeam;
     options: AutomaticGradingOption[]; selected: string[] } | null>(null);
   const gradingChoiceOpen = gradingChoice?.scope === scopeKey;
   const gradingChoiceCancel = useRef<HTMLButtonElement>(null);
@@ -112,7 +115,10 @@ export default function GradebookActivityResultsPage() {
     completed?: number;
     total?: number;
     progress?: number;
+    cancel?: () => void;
   } | null>(null);
+  const batchRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => batchRequest.current?.abort(), [scopeKey]);
   const [aiGradingBatchDialog, setAiGradingBatchDialog] = useState<{
     loading: boolean;
     ready: boolean;
@@ -121,14 +127,17 @@ export default function GradebookActivityResultsPage() {
     updateInstructions: boolean;
     templates: Array<{ attemptId: string; participantName: string; attemptNumber: number; questionCount?: number }>;
     selectedTemplateAttemptIds: string[];
-    plan?: { attemptIds: string[]; componentIds: string[] };
+    plan: BatchPlan;
     error: string;
   } | null>(null);
+  const guidanceRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => guidanceRequest.current?.abort(), [scopeKey]);
   const [reviewAndGradeRow, setReviewAndGradeRow] = useState<CourseGradebookRow | null>(null);
+  const [reviewTeam, setReviewTeam] = useState<{ team: ReportTeam; participants: string[] } | null>(null);
   const [inspectionRow, setInspectionRow] = useState<CourseGradebookRow | null>(null);
   const [evaluationFlagRow, setEvaluationFlagRow] = useState<CourseGradebookRow | null>(null);
   const [submissionDeletionRow, setSubmissionDeletionRow] = useState<CourseGradebookRow | null>(null);
-  const [answerExportTarget, setAnswerExportTarget] = useState<{ participantId?: string } | null>(null);
+  const [answerExportTarget, setAnswerExportTarget] = useState<{ participantId?: string; team?: ReportTeam } | null>(null);
   const [showGradeExport, setShowGradeExport] = useState(false);
   const [showActivitySettings, setShowActivitySettings] = useState(searchParams.get("settings") === "1");
   const [showActivityMessenger, setShowActivityMessenger] = useState(false);
@@ -195,6 +204,12 @@ export default function GradebookActivityResultsPage() {
   }, [activityId, courseId, groupId, requestStudentProgress, scopeKey]);
 
   const aiGrading = useAiGradingRun(courseId, activityId, refresh, groupId);
+  useEffect(() => {
+    setAiGradingBatchDialog(null);
+    setReviewTeam(null);
+    setReviewAndGradeRow(null);
+    setAnswerExportTarget(null);
+  }, [scopeKey]);
   const refreshAiActions = aiGrading.refreshActions;
   useEffect(() => { if (gradebook) void refreshAiActions().catch(() => {}); }, [gradebook, refreshAiActions]);
 
@@ -573,10 +588,8 @@ export default function GradebookActivityResultsPage() {
     finally { setSavingGradeKey(null); }
   }
 
-  function gradingOptionsFor(row?: CourseGradebookRow) {
-    const attempt = row ? selectedSubmittedAttempt(row) : null;
-    if (row) return row.assessmentMode === "summative" && attempt ? aiGrading.options.filter(option => option.attemptIds.includes(attempt.id)) : [];
-    const eligible = new Set(rows.filter(item => item.assessmentMode === "summative").map(item => selectedSubmittedAttempt(item)?.id));
+  function gradingOptionsFor(targetRows: CourseGradebookRow[] = rows) {
+    const eligible = new Set(targetRows.filter(item => item.assessmentMode === "summative").map(item => selectedSubmittedAttempt(item)?.id));
     return aiGrading.options.flatMap(option => {
       const attemptIds = option.attemptIds.filter(id => eligible.has(id));
       return attemptIds.length ? [{ ...option, attemptIds }] : [];
@@ -585,61 +598,66 @@ export default function GradebookActivityResultsPage() {
 
   const gradingBusy = Boolean(savingGradeKey || aiGrading.busy || aiGrading.run);
 
-  function openAutomaticGrading(row?: CourseGradebookRow) {
-    const options = gradingOptionsFor(row);
+  function openAutomaticGrading(row?: CourseGradebookRow, team?: ReportTeam) {
+    const options = gradingOptionsFor(row ? [row] : team ? rowsForTeam(team) : rows);
     if (!options.length || gradingBusy) return;
-    if (options.length === 1) void runAutomaticGrading(options, row);
-    else setGradingChoice({ scope: scopeKey, row, options, selected: options.map(option => option.id) });
+    if (options.length === 1) void runAutomaticGrading(options, row, false, team);
+    else setGradingChoice({ scope: scopeKey, row, team, options, selected: options.map(option => option.id) });
   }
 
-  async function runAutomaticGrading(options: AutomaticGradingOption[], row?: CourseGradebookRow, confirmed = false) {
+  async function runAutomaticGrading(options: AutomaticGradingOption[], row?: CourseGradebookRow, confirmed = false, team?: ReportTeam) {
     const components = options.filter(option => option.kind === "component");
     if (components.length && !(components.length === 1 && components[0].standaloneRegrade)) {
       const selected = row ? selectedSubmittedAttempt(row) : null;
       const attemptIds = selected ? [selected.id] : [...new Set(components.flatMap(option => option.attemptIds))];
       const componentIds = components.map(option => option.id);
       if (!row && components.some(option => option.batchGuidance)) {
-        await openAiGradingBatchDialog({ attemptIds, componentIds });
+        await openAiGradingBatchDialog({ attemptIds, componentIds, team });
         return;
       }
       if (!confirmed && !await dialogs.confirm({ message: row ? t("courseDetail.regradeConfirm", { name: row.participantName })
-        : t("courseDetail.regradeAllConfirm", { count: attemptIds.length }) })) return;
+        : batchConfirmation(attemptIds.length, team) })) return;
       if (scopeRef.current !== scopeKey) return;
-      await aiGrading.start({ attemptIds, componentIds });
+      await aiGrading.start({ attemptIds, componentIds, teamScope: team?.scope });
       return;
     }
     const deterministic = options.find(option => option.kind === "regrade" || option.standaloneRegrade);
     if (deterministic) {
       if (row) await regradeRow(row, confirmed);
-      else await regradeAllRows(confirmed, new Set(deterministic.attemptIds));
+      else if (!await regradeAllRows(confirmed, new Set(deterministic.attemptIds), team)) return;
     }
-    if (scopeRef.current !== scopeKey || !options.some(option => option.kind === "ai")) return;
+    const ai = options.find(option => option.kind === "ai");
+    if (scopeRef.current !== scopeKey || !ai) return;
     if (row) await generateAiFeedbackForRow(row, confirmed);
-    else if (activityActions.aiAssessmentChangesGrade) await openAiGradingBatchDialog();
-    else await generateAiFeedbackForAllRows(undefined, confirmed);
+    else if (activityActions.aiAssessmentChangesGrade) await openAiGradingBatchDialog({ attemptIds: ai.attemptIds, team });
+    else await startAiBatch({ attemptIds: ai.attemptIds, team }, confirmed);
   }
 
-  function aiFeedbackBatchTargets(excludedAttemptIds: readonly string[] = []) {
-    const eligible = groupedRows.flatMap((row) => {
+  function aiFeedbackBatchTargets(plan: BatchPlan, excludedAttemptIds: readonly string[] = []) {
+    const allowed = new Set(plan.attemptIds);
+    const eligible = (plan.team ? rowsForTeam(plan.team) : groupedRows).flatMap((row) => {
       if (!getGradebookActivityActions(row.activityTypeKey).canAssessWithAi) return [];
       const attempt = selectedSubmittedAttempt(row);
-      return attempt ? [{ row, attempt }] : [];
+      return attempt && allowed.has(attempt.id) ? [{ row, attempt }] : [];
     });
     return excludeAiGradingTemplateTargets(eligible, excludedAttemptIds);
   }
 
-  async function openAiGradingBatchDialog(plan?: { attemptIds: string[]; componentIds: string[] }) {
-    const eligible = aiFeedbackBatchTargets().filter(({ attempt }) => !plan || plan.attemptIds.includes(attempt.id));
+  async function openAiGradingBatchDialog(plan: BatchPlan) {
+    const eligible = aiFeedbackBatchTargets(plan);
     if (!eligible.length) {
       notifications.error(t("courseDetail.aiFeedbackUnavailable"));
       return;
     }
+    guidanceRequest.current?.abort();
+    const controller = new AbortController();
+    guidanceRequest.current = controller;
     setAiGradingBatchDialog({
       loading: true,
       ready: false,
       submitting: false,
       instructions: activityTypeKey === "test" ? null : "",
-      updateInstructions: activityTypeKey !== "test" && canManageCourse,
+      updateInstructions: !plan.team && activityTypeKey !== "test" && canManageCourse,
       templates: [],
       selectedTemplateAttemptIds: [],
       plan,
@@ -648,37 +666,45 @@ export default function GradebookActivityResultsPage() {
     try {
       const preparationAttemptIds = [...new Set([
         ...eligible.map(({ attempt }) => attempt.id),
-        ...groupedRows.flatMap((row) => row.attempts.flatMap((attempt) =>
+        ...(plan.team ? rowsForTeam(plan.team) : groupedRows).flatMap((row) => row.attempts.flatMap((attempt) =>
           attempt.assessmentMode === "summative" && (attempt.lifecycle === "submitted" || attempt.lifecycle === "graded") ? [attempt.id] : []
         ))
       ])];
-      const setup = await api.prepareActivityAiGradingBatch(courseId, activityId, preparationAttemptIds);
+      const setup = await api.prepareActivityAiGradingBatch(courseId, activityId, preparationAttemptIds, controller.signal);
+      if (controller.signal.aborted || scopeRef.current !== scopeKey) return;
       if (!setup.available) {
         setAiGradingBatchDialog(null);
         if (activityTypeKey === "test") {
-          await generateAiFeedbackForAllRows();
+          await startAiBatch(plan, false);
         } else {
           notifications.error(t("courseDetail.aiBatchUnavailable"));
         }
         return;
       }
-      setAiGradingBatchDialog({
+      setAiGradingBatchDialog(current => current?.plan === plan ? {
+        ...current,
         loading: false,
         ready: true,
         submitting: false,
         instructions: setup.instructions,
-        updateInstructions: setup.instructions !== null && canManageCourse,
+        updateInstructions: !plan.team && setup.instructions !== null && canManageCourse,
         templates: setup.templates,
         selectedTemplateAttemptIds: [],
         error: ""
-      });
+      } : current);
     } catch (error) {
-      setAiGradingBatchDialog((current) => current ? {
+      if (controller.signal.aborted) return;
+      setAiGradingBatchDialog((current) => current?.plan === plan ? {
         ...current,
         loading: false,
         error: error instanceof Error ? error.message : t("courseDetail.aiFeedbackError")
       } : current);
     }
+  }
+
+  function closeGuidance() {
+    guidanceRequest.current?.abort();
+    setAiGradingBatchDialog(null);
   }
 
   async function startGuidedAiGradingBatch() {
@@ -689,20 +715,20 @@ export default function GradebookActivityResultsPage() {
       return;
     }
     const plan = aiGradingBatchDialog.plan;
-    const eligible = aiFeedbackBatchTargets(aiGradingBatchDialog.selectedTemplateAttemptIds).filter(({ attempt }) => !plan || plan.attemptIds.includes(attempt.id));
+    const eligible = aiFeedbackBatchTargets(plan, aiGradingBatchDialog.selectedTemplateAttemptIds);
     if (!eligible.length) {
       setAiGradingBatchDialog({ ...aiGradingBatchDialog, error: t("courseDetail.aiBatchNoTargets") });
       return;
     }
     setAiGradingBatchDialog({ ...aiGradingBatchDialog, submitting: true, error: "" });
     try {
-      if (instructions && aiGradingBatchDialog.updateInstructions) {
+      if (!plan.team && instructions && aiGradingBatchDialog.updateInstructions) {
         await api.updateActivityAiGradingInstructions(courseId, activityId, eligible[0].attempt.id, instructions);
       }
       const templateAttemptIds = aiGradingBatchDialog.selectedTemplateAttemptIds;
+      if (scopeRef.current !== scopeKey) return;
       setAiGradingBatchDialog(null);
-      if (plan) await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), componentIds: plan.componentIds, instructions, templateAttemptIds });
-      else await generateAiFeedbackForAllRows({ instructions, templateAttemptIds });
+      await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), componentIds: plan.componentIds, teamScope: plan.team?.scope, instructions, templateAttemptIds });
     } catch (error) {
       setAiGradingBatchDialog((current) => current ? {
         ...current,
@@ -712,8 +738,8 @@ export default function GradebookActivityResultsPage() {
     }
   }
 
-  async function generateAiFeedbackForAllRows(guidance?: { instructions?: string; templateAttemptIds: string[] }, confirmed = false) {
-    const eligible = aiFeedbackBatchTargets(guidance?.templateAttemptIds);
+  async function startAiBatch(plan: BatchPlan, confirmed: boolean) {
+    const eligible = aiFeedbackBatchTargets(plan);
     if (!eligible.length) {
       notifications.error(t("courseDetail.aiFeedbackUnavailable"));
       return;
@@ -721,9 +747,10 @@ export default function GradebookActivityResultsPage() {
     const confirmKey = activityActions.aiAssessmentChangesGrade
       ? "courseDetail.aiAssessmentGradingAllConfirm"
       : "courseDetail.aiAssessmentFeedbackAllConfirm";
-    if (!guidance && !confirmed && !await dialogs.confirm({ message: t(confirmKey, { count: eligible.length }) })) return;
+    if (!confirmed && !await dialogs.confirm({ message: plan.team ? batchConfirmation(eligible.length, plan.team) : t(confirmKey, { count: eligible.length }) })) return;
+    if (scopeRef.current !== scopeKey) return;
     setSavingGradeKey("__all:ai-feedback");
-    try { await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), ...guidance }); }
+    try { await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), componentIds: plan.componentIds, teamScope: plan.team?.scope }); }
     finally { setSavingGradeKey(null); }
   }
 
@@ -897,7 +924,11 @@ export default function GradebookActivityResultsPage() {
     }
   }
 
-  async function regradeAllRows(confirmed: boolean, attemptIds: ReadonlySet<string>) {
+  function batchConfirmation(count: number, team?: ReportTeam) {
+    return team ? t("courseDetail.teamGradingConfirm", { team: team.label, count }) : t("courseDetail.regradeAllConfirm", { count });
+  }
+
+  async function regradeAllRows(confirmed: boolean, attemptIds: ReadonlySet<string>, team?: ReportTeam) {
     const rowsWithAttempts = groupedRows.filter(
       (row) =>
         getGradebookActivityActions(row.activityTypeKey).canRerunAutomaticGrading &&
@@ -907,15 +938,17 @@ export default function GradebookActivityResultsPage() {
       notifications.error(t("courseDetail.regradeUnavailable"));
       return;
     }
-    if (!confirmed && !await dialogs.confirm({ message: t("courseDetail.regradeAllConfirm", { count: rowsWithAttempts.length }) })) {
+    if (!confirmed && !await dialogs.confirm({ message: batchConfirmation(rowsWithAttempts.length, team) })) {
       return;
     }
-
+    if (scopeRef.current !== scopeKey || batchRequest.current) return;
+    const controller = new AbortController();
+    batchRequest.current = controller;
     setSavingGradeKey("__all:regrade");
     setProgressOperation({
       title: t("courseDetail.regradeRunning"),
       completed: 0,
-      total: rowsWithAttempts.length
+      total: rowsWithAttempts.length, message: team?.label, cancel: () => controller.abort()
     });
     try {
       let graded = 0;
@@ -923,37 +956,44 @@ export default function GradebookActivityResultsPage() {
       let failed = 0;
       const issues: string[] = [];
       for (const [index, row] of rowsWithAttempts.entries()) {
+        if (controller.signal.aborted) break;
         const attempt = selectedSubmittedAttempt(row);
         if (attempt) {
+          setProgressOperation(current => current ? { ...current, message: row.participantName } : current);
           try {
-            const response = await api.regradeActivityAttempt(courseId, attempt.id, { reason: t("courseDetail.regradeReason") }, (progress) => {
+            const response = await api.regradeActivityAttempt(courseId, attempt.id, { reason: t("courseDetail.regradeReason"), teamScope: team?.scope }, (progress) => {
               setProgressOperation((current) => current ? { ...current,
                 progress: ((index + progress.completed / progress.total) / rowsWithAttempts.length) * 100,
                 message: `${row.participantName} · ${progress.activityTitle ?? t("courseDetail.regradeCalculatingTotal")}`
               } : current);
-            });
+            }, controller.signal);
             if (response.result) graded += 1;
             else {
               if (response.items?.some((item) => item.status === "failed")) failed += 1;
               else pending += 1;
+              if (response.deferred) issues.push(`${row.participantName}: ${response.deferred}`);
               for (const item of response.items ?? []) {
                 if (item.status !== "graded") issues.push(`${row.participantName}: ${item.title}`);
               }
             }
           } catch {
+            if (controller.signal.aborted) break;
             failed += 1;
           }
         }
         setProgressOperation((current) => current ? { ...current, completed: index + 1,
           progress: (index + 1) / rowsWithAttempts.length * 100 } : current);
       }
+      if (scopeRef.current !== scopeKey) return;
       await refresh();
-      const summary = t("courseDetail.regradeBatchSummary", { graded, pending, failed });
-      if (pending || failed) notifications.warning(`${summary}${issues.length ? ` ${issues.join("; ")}` : ""}`);
+      const summary = t(controller.signal.aborted ? "courseDetail.regradeBatchCancelled" : "courseDetail.regradeBatchSummary", { graded, pending, failed });
+      if (pending || failed || controller.signal.aborted) notifications.warning(`${summary}${issues.length ? ` ${issues.join("; ")}` : ""}`);
       else notifications.success(summary);
+      return !controller.signal.aborted;
     } catch (err) {
       notifications.error(err instanceof Error ? err.message : t("courseDetail.regradeError"));
     } finally {
+      batchRequest.current = null;
       setSavingGradeKey(null);
       setProgressOperation(null);
     }
@@ -981,11 +1021,44 @@ export default function GradebookActivityResultsPage() {
     }
     return [...sections];
   }, [groupedRows]);
+  function rowsForTeam(team: ReportTeam) {
+    return groupedRows.filter(row => row.groupId === team.scope.groupId && row.team?.id === team.scope.teamId);
+  }
+  const teamReviewRows = reviewTeam ? rowsForTeam(reviewTeam.team).filter(row =>
+    reviewTeam.participants.includes(row.participantId) && hasSubmittedAttempt(row)) : undefined;
+  const activeReviewRow = reviewAndGradeRow && (teamReviewRows
+    ? teamReviewRows.find(row => row.participantId === reviewAndGradeRow.participantId)
+    : groupedRows.find(row => row.gradebookItemId === reviewAndGradeRow.gradebookItemId && row.participantId === reviewAndGradeRow.participantId) ?? reviewAndGradeRow);
+
+  function teamMenu(team: ReportTeam, teamRows: CourseGradebookRow[]): ActivityReportMenuAction[] {
+    const actions: ActivityReportMenuAction[] = [];
+    const submitted = teamRows.filter(hasSubmittedAttempt);
+    const pending = submitted.filter(row => row.gradingReviews?.length);
+    function review(selected: CourseGradebookRow[]) {
+      if (!selected.length) return;
+      setReviewTeam({ team, participants: selected.map(row => row.participantId) });
+      setReviewAndGradeRow(selected[0]);
+    }
+    if (teamRows.some(row => row.assessmentMode === "summative") && (activityActions.canRerunAutomaticGrading || activityActions.canAssessWithAi)) actions.push({
+      id: "team-grade", label: t("courseDetail.teamAutomaticGrading"), icon: "refresh",
+      disabled: gradingBusy || !gradingOptionsFor(teamRows).length, onSelect: () => openAutomaticGrading(undefined, team)
+    });
+    if (activityActions.canReviewAndGrade && (supportsAiFeedbackReview(activityTypeKey) || getManualGradingRenderer(activityTypeKey))) {
+      actions.push({ id: "team-review", label: t("courseDetail.teamReview"), icon: "review", disabled: !submitted.length, onSelect: () => review(submitted) });
+      if (pending.length) actions.push({ id: "team-required-reviews", label: t("courseDetail.teamRequiredReviews", { count: pending.length }),
+        icon: "review", onSelect: () => review(pending) });
+    }
+    if (canExportActivityAnswers(activityTypeKey)) actions.push({ id: "team-export", label: t("courseDetail.teamExport"), icon: "download",
+      disabled: !teamRows.some(row => row.attempts.some(attempt => ["submitted", "graded"].includes(attempt.lifecycle))),
+      onSelect: () => setAnswerExportTarget({ team }) });
+    return actions;
+  }
   const sectionOptions = useMemo(() => [...(activityGradebook?.activityGroups ?? [])].sort((a, b) =>
     a.title.localeCompare(b.title, locale, { numeric: true })
   ), [activityGradebook, locale]);
 
   async function openReviewAndGrade(row: CourseGradebookRow) {
+    setReviewTeam(null);
     if (supportsAiFeedbackReview(row.activityTypeKey) || getManualGradingRenderer(row.activityTypeKey)) {
       setReviewAndGradeRow(row);
       return;
@@ -1024,7 +1097,7 @@ export default function GradebookActivityResultsPage() {
         studentActionBusy={studentActions.busy}
         onStudentAction={action => void studentActions.execute(action)}
         onReopenSubmission={reopenSubmission}
-        onAutomaticGrading={gradingOptionsFor(row).length ? () => openAutomaticGrading(row) : undefined}
+        onAutomaticGrading={gradingOptionsFor([row]).length ? () => openAutomaticGrading(row) : undefined}
         automaticGradingBusy={gradingBusy}
         onReviewEvaluationFlag={setEvaluationFlagRow}
         t={t}
@@ -1045,6 +1118,7 @@ export default function GradebookActivityResultsPage() {
     disabled: gradingBusy, onSelect: () => openAutomaticGrading() });
   if (activityActions.canReviewAndGrade) {
     if (isSummativeActivity && (supportsAiFeedbackReview(activityTypeKey) || activityTypeKey === "test")) reportMenuActions.push({ id: "review", icon: "review", label: t("courseDetail.gradeAllManually"), disabled: !hasRowsWithSubmittedAttempts, onSelect: () => {
+      setReviewTeam(null);
       if (activityTypeKey === "test") setReviewAndGradeRow(groupedRows.find(row => selectedSubmittedAttempt(row)) ?? null);
       else void openFeedbackReview(groupedRows);
     } });
@@ -1171,8 +1245,11 @@ export default function GradebookActivityResultsPage() {
               </div>
               {teamSections.length ? teamSections.map(([key, teamRows]) => {
                 const first = teamRows[0], headingId = `gradebook-team-${key}`;
+                const team = first.team && { scope: { groupId: first.groupId, teamId: first.team.id }, label: `${first.team.title} · ${first.groupTitle}` };
+                const actions = team ? teamMenu(team, teamRows) : [];
                 return <div key={key} className="gradebook-team-section" role="group" aria-labelledby={headingId}>
                   <header className="gradebook-team-header">
+                    {team && actions.length > 0 && <ActivityReportActionsMenu label={t("courseDetail.teamActions", { team: team.label })} actions={actions} />}
                     <h3 id={headingId}>{first.team?.title ?? t("courseDetail.reportNoTeam")}</h3>
                     <span>{first.groupTitle}</span>
                   </header>
@@ -1192,7 +1269,9 @@ export default function GradebookActivityResultsPage() {
             onKeyDown={event => { if (event.key === "Escape") setGradingChoice(null); }}>
             <DialogHeader closeLabel={t("common.close")} onClose={() => setGradingChoice(null)}>
               <div><h2 id="automatic-grading-choice-title">{t("courseDetail.regrade")}</h2>
-                <p className="muted">{gradingChoice.row?.participantName ?? groupTitle ?? t("courseDetail.allGroups")}</p></div>
+                <p className="muted">{gradingChoice.team ? t("courseDetail.teamGradingSelection", { team: gradingChoice.team.label,
+                  count: new Set(gradingChoice.options.filter(option => gradingChoice.selected.includes(option.id)).flatMap(option => option.attemptIds)).size })
+                  : gradingChoice.row?.participantName ?? groupTitle ?? t("courseDetail.allGroups")}</p></div>
             </DialogHeader>
             <fieldset className="field">
               <legend>{t("courseDetail.regradeChoices")}</legend>
@@ -1207,9 +1286,9 @@ export default function GradebookActivityResultsPage() {
             <div className="row wrap">
               <button ref={gradingChoiceCancel} type="button" className="secondary" onClick={() => setGradingChoice(null)}>{t("common.cancel")}</button>
               <button type="button" disabled={!gradingChoice.selected.length || gradingBusy} onClick={() => {
-                const { options, selected, row } = gradingChoice;
+                const { options, selected, row, team } = gradingChoice;
                 setGradingChoice(null);
-                void runAutomaticGrading(options.filter(option => selected.includes(option.id)), row, true);
+                void runAutomaticGrading(options.filter(option => selected.includes(option.id)), row, true, team);
               }}><AppIcon name="refresh" />{t("courseDetail.regrade")}</button>
             </div>
           </section>
@@ -1224,6 +1303,7 @@ export default function GradebookActivityResultsPage() {
             ? ((progressOperation.completed ?? 0) / progressOperation.total) * 100
             : null)}
           progressLabel={t("common.operationProgress")}
+          onCancel={progressOperation?.cancel} cancelLabel={t("common.cancel")}
           progressSummary={progressOperation?.total
             ? t("courseDetail.batchActionProgress", {
                 completed: progressOperation.completed ?? 0,
@@ -1258,11 +1338,13 @@ export default function GradebookActivityResultsPage() {
         {aiGradingBatchDialog ? (
           <div className="dialog-backdrop" role="presentation">
             <section aria-labelledby="ai-grading-batch-title" aria-modal="true" className="dialog-panel stack" role="dialog">
-              <DialogHeader className="section-heading" closeLabel={t("common.close")} onClose={() => setAiGradingBatchDialog(null)} closeDisabled={aiGradingBatchDialog.submitting}>
+              <DialogHeader className="section-heading" closeLabel={t("common.close")} onClose={closeGuidance} closeDisabled={aiGradingBatchDialog.submitting}>
                 <div>
                   <p className="eyebrow">{t("courseDetail.gradebookEyebrow")}</p>
                   <HelpLabel help={aiGradingBatchDialog.instructions === null ? <>{t("courseDetail.aiBatchTestInstructionsHelp")}</> : null}><h2 id="ai-grading-batch-title">{t("courseDetail.aiBatchTitle")}</h2></HelpLabel>
-                  <p className="muted">{t("courseDetail.aiBatchImpact")}</p>
+                  <p className="muted">{t(aiGradingBatchDialog.plan.componentIds ? "courseDetail.componentBatchImpact" : "courseDetail.aiBatchImpact")}</p>
+                  {aiGradingBatchDialog.plan.team && <p>{t("courseDetail.teamGradingSelection", { team: aiGradingBatchDialog.plan.team.label,
+                    count: aiFeedbackBatchTargets(aiGradingBatchDialog.plan, aiGradingBatchDialog.selectedTemplateAttemptIds).length })}</p>}
                 </div>
               </DialogHeader>
               {aiGradingBatchDialog.loading ? <p className="muted">{t("common.loading")}</p> : !aiGradingBatchDialog.ready ? (
@@ -1314,7 +1396,7 @@ export default function GradebookActivityResultsPage() {
                       onChange={(event) => setAiGradingBatchDialog((current) => current ? { ...current, instructions: event.target.value, error: "" } : current)}
                     />
                   </div>
-                  {canManageCourse ? <label className="checkbox-row">
+                  {canManageCourse && !aiGradingBatchDialog.plan.team ? <label className="checkbox-row">
                     <input
                       checked={aiGradingBatchDialog.updateInstructions}
                       disabled={aiGradingBatchDialog.submitting}
@@ -1325,7 +1407,7 @@ export default function GradebookActivityResultsPage() {
                   </label> : null}</> : null}
                   {aiGradingBatchDialog.error ? <p className="error-text" role="alert">{aiGradingBatchDialog.error}</p> : null}
                   <div className="dialog-actions">
-                    <button className="button secondary" disabled={aiGradingBatchDialog.submitting} type="button" onClick={() => setAiGradingBatchDialog(null)}>
+                    <button className="button secondary" disabled={aiGradingBatchDialog.submitting} type="button" onClick={closeGuidance}>
                       <AppIcon name="close" />
                       {t("common.cancel")}
                     </button>
@@ -1344,7 +1426,10 @@ export default function GradebookActivityResultsPage() {
         {gradingReport.progress}
         {studentActions.progress}
         {batchActions.progress}
-        {answerExportTarget ? <AnswerExportDialog courseId={courseId} activityId={activityId} activityTitle={activityTitle} groupId={groupId} participantId={answerExportTarget.participantId} onClose={() => setAnswerExportTarget(null)} /> : null}
+        {answerExportTarget ? <AnswerExportDialog courseId={courseId} activityId={activityId}
+          activityTitle={answerExportTarget.team ? `${activityTitle} · ${answerExportTarget.team.label}` : activityTitle}
+          groupId={answerExportTarget.team?.scope.groupId ?? groupId} teamId={answerExportTarget.team?.scope.teamId}
+          participantId={answerExportTarget.participantId} onClose={() => setAnswerExportTarget(null)} /> : null}
         {submissionDeletionRow ? (
           <DeleteSubmissionDialog
             courseId={courseId}
@@ -1355,14 +1440,14 @@ export default function GradebookActivityResultsPage() {
         ) : null}
         {evaluationFlagRow ? <EvaluationFlagReviewDialog key={evaluationFlagRow.evaluationFlagReview?.attemptId} courseId={courseId} row={evaluationFlagRow} onClose={() => setEvaluationFlagRow(null)} onSaved={refresh} /> : null}
         {inspectionRow ? <WorkInspectionDialog key={`${inspectionRow.activityId}:${inspectionRow.participantId}`} courseId={courseId} row={inspectionRow} onClose={() => setInspectionRow(null)} /> : null}
-        {reviewAndGradeRow ? (
+        {activeReviewRow ? (
           <ReviewAndGradeDialog
-            key={`${reviewAndGradeRow.gradebookItemId}:${reviewAndGradeRow.participantId}`}
+            key={`${activeReviewRow.gradebookItemId}:${activeReviewRow.participantId}`}
             courseId={courseId}
-            row={groupedRows.find(row => row.gradebookItemId === reviewAndGradeRow.gradebookItemId && row.participantId === reviewAndGradeRow.participantId) ?? reviewAndGradeRow}
-            classRows={activityTypeKey === "test" ? groupedRows.filter(row => selectedSubmittedAttempt(row)) : undefined}
+            row={activeReviewRow}
+            classRows={teamReviewRows ?? (activityTypeKey === "test" ? groupedRows.filter(row => selectedSubmittedAttempt(row)) : undefined)}
             onSelectRow={setReviewAndGradeRow}
-            onClose={() => setReviewAndGradeRow(null)}
+            onClose={() => { setReviewAndGradeRow(null); setReviewTeam(null); }}
             onSaved={refresh}
           />
         ) : null}
@@ -1737,9 +1822,10 @@ function selectedFeedbackAttempt(row: CourseGradebookRow) {
 }
 
 function selectedSubmittedAttempt(row: CourseGradebookRow) {
-  const currentModeAttempts = row.attempts.filter((candidate) => candidate.assessmentMode === row.assessmentMode);
+  const currentModeAttempts = row.attempts.filter((candidate) => candidate.assessmentMode === row.assessmentMode &&
+    (candidate.lifecycle === "graded" || candidate.lifecycle === "submitted"));
   return currentModeAttempts.find((candidate) => candidate.attemptNumber === row.selectedAttemptNumber)
-    ?? [...currentModeAttempts].reverse().find((candidate) => candidate.lifecycle === "graded" || candidate.lifecycle === "submitted")
+    ?? currentModeAttempts.at(-1)
     ?? null;
 }
 

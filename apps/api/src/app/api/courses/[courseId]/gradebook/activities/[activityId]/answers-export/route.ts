@@ -12,7 +12,7 @@ export function OPTIONS() { return options(); }
 export async function GET(request: NextRequest, { params }: Params) {
   return handleRoute(async () => {
     const user = await requireUser(); const { courseId, activityId } = await params;
-    return json({ students: await listAnswerExportStudents(user, courseId, activityId, request.nextUrl.searchParams.get("groupId") || undefined) });
+    return json({ students: await listAnswerExportStudents(user, courseId, activityId, request.nextUrl.searchParams.get("groupId") || undefined, request.nextUrl.searchParams.get("teamId") ?? undefined) });
   });
 }
 export async function POST(request: NextRequest, { params }: Params) {

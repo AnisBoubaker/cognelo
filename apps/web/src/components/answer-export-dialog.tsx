@@ -5,8 +5,8 @@ import type { AnswerExportStudent } from "@cognelo/contracts";
 import { AppIcon } from "@/components/app-icon";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-export function AnswerExportDialog({ courseId, activityId, activityTitle, groupId, participantId, initialAttemptId, onClose }: {
-  courseId: string; activityId: string; activityTitle: string; groupId?: string; participantId?: string; initialAttemptId?: string; onClose: () => void;
+export function AnswerExportDialog({ courseId, activityId, activityTitle, groupId, teamId, participantId, initialAttemptId, onClose }: {
+  courseId: string; activityId: string; activityTitle: string; groupId?: string; teamId?: string; participantId?: string; initialAttemptId?: string; onClose: () => void;
 }) {
   const { locale, t } = useI18n();
   const { timeZone } = useApplicationTime();
@@ -25,7 +25,7 @@ export function AnswerExportDialog({ courseId, activityId, activityTitle, groupI
   useBodyScrollLock(true);
   useEffect(() => {
     let cancelled = false;
-    void api.answerExportStudents(courseId, activityId, groupId).then(({ students: result }) => {
+    void api.answerExportStudents(courseId, activityId, groupId, teamId).then(({ students: result }) => {
       if (cancelled) return;
       const eligible = participantId ? result.filter((student) => student.participantId === participantId) : result;
       setStudents(eligible); setSelected(eligible.map((student) => student.participantId));
@@ -33,12 +33,12 @@ export function AnswerExportDialog({ courseId, activityId, activityTitle, groupI
     }).catch((cause: unknown) => { if (!cancelled) setError(cause instanceof Error ? cause.message : t("answerExport.failed")); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [activityId, courseId, groupId, initialAttemptId, participantId, t]);
+  }, [activityId, courseId, groupId, teamId, initialAttemptId, participantId, t]);
   async function download() {
     if (exporting || !selected.length) return;
     setExporting(true); setError("");
     try {
-      const result = await api.exportActivityAnswers(courseId, activityId, { participantIds: selected, attempts, includePrompt, includeGrading, format: participantId ? "pdf" : format, locale, groupId, ...(participantId ? { attemptId } : {}) });
+      const result = await api.exportActivityAnswers(courseId, activityId, { participantIds: selected, attempts, includePrompt, includeGrading, format: participantId ? "pdf" : format, locale, groupId, teamId, ...(participantId ? { attemptId } : {}) });
       const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a"); link.href = url; link.download = result.fileName;
       document.body.appendChild(link); link.click(); link.remove();

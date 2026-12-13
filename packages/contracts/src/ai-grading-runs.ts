@@ -1,6 +1,13 @@
 import { z } from "zod";
 
+export const GradingTeamScopeSchema = z.object({
+  groupId: z.string().min(1).max(120),
+  teamId: z.string().min(1).max(120)
+}).strict();
+export type GradingTeamScope = z.infer<typeof GradingTeamScopeSchema>;
+
 export const AiGradingRunCreateSchema = z.object({
+  teamScope: GradingTeamScopeSchema.optional(),
   attemptIds: z.array(z.string().min(1)).min(1).max(500),
   instructions: z.string().trim().min(1).max(8000).optional(),
   actionId: z.string().regex(/^[a-z0-9-]+$/).max(80).optional(),

@@ -210,6 +210,8 @@ The row and report menus use one **Rerun automatic grading** action. Activity co
 
 For team activities, Student results organizes the individual rows under section and team headings. Team names come from the grouping selected for each assignment. Students without a team appear under a separate heading in their section. Each student retains their own progress, submissions, grade, and actions.
 
+The menu before each actual team name grades eligible submissions for that team, opens team-only review navigation (with a separate entry for pending teacher reviews), and exports submitted answers. Section and team identities constrain grading and exports across same-named teams. The class and individual menus retain their own scopes. See [team activities](TEAM_ACTIVITY_SUBMISSIONS.md).
+
 The report also has a shared [Logs tab](ACTIVITY_LOGS.md) for retained lifecycle and grade history. Activity-specific cancellation/reset operations live in student row menus; a separate submission-management list is no longer rendered.
 
 Student menus also expose [Inspect work in progress](WORK_IN_PROGRESS_INSPECTION.md), independently of submitted history. This reads saved responses and deferred files without grading, execution, attempt creation or recovery. Tests load one manifest question at a time. Failed progress loads show Unavailable/error/Retry and retain previous successful statuses rather than silently replacing badges with dashes.
