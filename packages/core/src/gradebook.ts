@@ -4,9 +4,9 @@ import { getGradebookEvaluationFlagStates, evaluationFlagRowKey } from "./evalua
 import { studentTestFeedback } from "./student-test-feedback";
 import { escapeCsvCell } from "./csv";
 import { getActivityDefinition, getActivityPlugin, getActivityPluginForActivityType } from "@cognelo/activity-sdk";
-import { resolveAttemptContinuationHandler, resolvePluginSharedGrading } from "@cognelo/activity-sdk/server";
+import { resolveAttemptContinuationHandler, resolvePluginAiFeedbackTeacherReviewHandler, resolvePluginSharedGrading } from "@cognelo/activity-sdk/server";
 import { Prisma, prisma } from "@cognelo/db";
-import type { CurrentUser, GradingReviewRequest } from "@cognelo/contracts";
+import type { CurrentUser, FinalOverrideDecision, FinalOverridePreview, GradingReviewRequest } from "@cognelo/contracts";
 import {
   assertCanGradeGroup,
   assertCanManageGroupRoster,
@@ -23,7 +23,7 @@ import { getActivityContentAccess } from "./activity-content-access";
 import { activityTeamAssignment, activityTeamworkEnabled } from "./activity-teamwork";
 import { applyAssignmentExceptions, applyGradebookExceptions, exceptionsForParticipant, loadAssignmentExceptions } from "./activity-assignment-exceptions";
 import { recoverExpiredTestAttempts } from "./test-timeout-recovery";
-import { hashAiFeedbackValue } from "./ai-feedback";
+import { hashAiFeedbackValue, reviseTeacherAttemptAiFeedback } from "./ai-feedback";
 import { assertNoRequiredGradingReview, getActivityGradingReviews, getGradebookGradingReviews, gradingReviewRevision, resolveGradebookGradingReviews, requestActivityGradingReview, withdrawActivityGradingReviews } from "./grading-review";
 
 type JsonInput = Prisma.InputJsonValue;
@@ -465,7 +465,7 @@ export async function recordActivityAttemptGradingResult(user: CurrentUser, inpu
     throw new AppError(409, "SUBMISSION_NOT_COMPLETED", "Submit the attempt before grading it.");
   }
 
-  const exceptions = await loadAssignmentExceptions([attempt.groupActivityId]);
+  const exceptions = await loadAssignmentExceptions([attempt.groupActivityId], transaction);
   const overrides = exceptionsForParticipant(exceptions, attempt.groupActivityId, attempt.participantId);
   const effectiveAttempt = { ...attempt, gradebookItem: applyGradebookExceptions(attempt.gradebookItem, overrides) };
 
@@ -491,16 +491,7 @@ export async function recordActivityAttemptGradingResult(user: CurrentUser, inpu
         throw new AppError(409, "GRADING_CONFLICT", "The submission or grade changed during grading. Refresh and retry.");
       }
     }
-    const previousEvents = await tx.gradeEvent.findMany({
-      where: {
-        gradebookItemId: attempt.gradebookItemId,
-        participantId: attempt.participantId,
-        attemptId: { not: null },
-        attempt: { assessmentMode: "summative", lifecycle: { in: ["submitted", "graded"] } }
-      },
-      orderBy: [{ createdAt: "asc" }]
-    });
-    const eventCandidates = gradeCandidatesFromEvents(previousEvents);
+    const eventCandidates = await recordedGradeCandidates(tx, attempt.gradebookItemId, attempt.participantId);
     const normalizedResult = asJsonObject(input.normalizedResult) ?? {};
     const attemptTeacherFeedback = readAttemptTeacherFeedback(attempt.metadata);
     const gradingInput = attemptTeacherFeedback && !asJsonObject(normalizedResult.studentFeedback)
@@ -938,6 +929,97 @@ export async function deleteActivitySubmission(user: CurrentUser, courseId: stri
   return internal.transaction ? apply(internal.transaction) : prisma.$transaction(apply);
 }
 
+async function recordedGradeCandidates(tx: Prisma.TransactionClient, gradebookItemId: string, participantId: string) {
+  const events = await tx.gradeEvent.findMany({ where: { gradebookItemId, participantId, attemptId: { not: null },
+    attempt: { assessmentMode: "summative", lifecycle: { in: ["submitted", "graded"] } } }, orderBy: { createdAt: "asc" } });
+  return gradeCandidatesFromEvents(events);
+}
+
+type OverrideTarget = { gradebookItemId: string; participantId: string };
+
+async function finalOverrideState(user: CurrentUser, courseId: string, target: OverrideTarget, tx: Prisma.TransactionClient) {
+  await assertCanViewCourseGradebook(user, courseId);
+  const item = await tx.gradebookItem.findFirst({ where: { id: target.gradebookItemId, courseId,
+    group: { participants: { some: { id: target.participantId, role: "student" } } } },
+    include: { groupActivity: true, activity: { include: { activityType: true } } } });
+  if (!item) throw notFound("Gradebook item");
+  await assertCanGradeGroup(user, courseId, item.groupId);
+  const calculate = resolvePluginAiFeedbackTeacherReviewHandler(item.activity.activityType.key)?.calculateFinalGrade;
+  if (!calculate || assignmentAssessmentMode(item.groupActivity.metadata) !== "summative") throw notFound("Final grade override");
+  const grade = await tx.grade.findUnique({ where: { gradebookItemId_participantId: target } });
+  if (!grade?.isActive || grade.selectedAttemptId !== null || !["manual", "override"].includes(grade.source)) {
+    throw new AppError(409, "FINAL_OVERRIDE_CHANGED", "There is no longer an individual final grade override. Refresh the results.");
+  }
+  const [attempt, earlierAttempt] = await tx.activityAttempt.findMany({ where: { ...target, assessmentMode: "summative", lifecycle: { in: ["submitted", "graded"] } },
+    orderBy: [{ attemptNumber: "desc" }, { id: "desc" }], take: 2, select: {
+      id: true, pluginAttemptRef: true, attemptNumber: true, updatedAt: true, metadata: true, isLate: true, lateBySeconds: true
+    } });
+  const reviews = await getGradebookGradingReviews(item.id, target.participantId, tx);
+  const reviewRevision = gradingReviewRevision(reviews);
+  const effective = applyGradebookExceptions(item, exceptionsForParticipant(await loadAssignmentExceptions([item.groupActivityId], tx), item.groupActivityId, target.participantId));
+  const gradeFeedback = asJsonObject(asJsonObject(grade.normalizedResult)?.studentFeedback);
+  const attemptFeedback = readAttemptTeacherFeedback(attempt?.metadata);
+  let savedFeedback = gradeFeedback ?? attemptFeedback;
+  // A manual grade can carry feedback from an older hand-in. Confirm ownership before reusing it.
+  if (earlierAttempt && gradeFeedback && (!gradeFeedback.feedbackRef || gradeFeedback.feedbackRef !== attemptFeedback?.feedbackRef)) {
+    const reference = gradeFeedback.feedbackRef;
+    const matchingEvent = typeof reference === "string" && await tx.gradeEvent.findFirst({
+      where: { ...target, attemptId: attempt.id, OR: [
+        { metadata: { path: ["feedbackRef"], equals: reference } },
+        { nextValue: { path: ["normalizedResult", "studentFeedback", "feedbackRef"], equals: reference } }
+      ] }, select: { id: true }
+    });
+    if (!matchingEvent) savedFeedback = null;
+  }
+  const calculation = !reviews.length && attempt?.pluginAttemptRef ? await calculate({ activityId: item.activityId,
+    attemptId: attempt.id, pluginAttemptRef: attempt.pluginAttemptRef, feedback: savedFeedback ?? {},
+    transaction: { query: (query, ...args) => tx.$queryRaw(query, ...args) } }) : null;
+  let calculatedScore: number | null = null;
+  let calculatedMax = effective.pointsPossible;
+  if (calculation && attempt) {
+    const { rawScore, rawMaxScore, isPass } = calculation.gradingResult;
+    const candidate = buildGradedAttemptCandidate({ rawScore, rawMaxScore, isPass, attemptId: attempt.id, source: "regrade" }, { ...attempt, gradebookItem: effective });
+    const selected = selectGradebookGrade({ gradebookItem: effective, candidates: [...await recordedGradeCandidates(tx, item.id, target.participantId), candidate] });
+    calculatedScore = selected.normalizedScore;
+    calculatedMax = selected.normalizedMaxScore;
+  }
+  const preview: FinalOverridePreview = { score: grade.normalizedScore, maxScore: grade.normalizedMaxScore,
+    calculatedScore, calculatedMax, reviewRequired: reviews.length > 0,
+    version: hashAiFeedbackValue([grade.id, grade.updatedAt.toISOString(), attempt?.id, attempt?.updatedAt.toISOString(), reviewRevision, calculation, calculatedScore, calculatedMax]) };
+  return { grade, attempt, calculation, preview, reviewRevision };
+}
+
+export function previewFinalOverride(user: CurrentUser, courseId: string, target: OverrideTarget) {
+  return prisma.$transaction(async tx => (await finalOverrideState(user, courseId, target, tx)).preview, { isolationLevel: "RepeatableRead" });
+}
+
+export async function changeFinalOverride(user: CurrentUser, courseId: string, target: OverrideTarget, decision: FinalOverrideDecision) {
+  try {
+    return await prisma.$transaction(async tx => {
+      const { grade, attempt, calculation, preview, reviewRevision } = await finalOverrideState(user, courseId, target, tx);
+      if (decision.version !== preview.version) throw gradeEditConflict();
+      if (decision.mode === "override") {
+        const updated = await overrideGradebookGrade(user, courseId, { ...target, score: decision.score, maxScore: preview.maxScore,
+          expectedGradeUpdatedAt: grade.updatedAt.toISOString(), expectedGradingReviewRevision: reviewRevision, reason: "Teacher changed individual final grade override" }, tx);
+        return { score: updated.normalizedScore, source: updated.source, updatedAt: updated.updatedAt.toISOString() };
+      }
+      if (!calculation || !attempt || preview.calculatedScore === null) throw new AppError(409, "CALCULATED_GRADE_UNAVAILABLE", "A complete, reviewed calculation is required to restore this grade.");
+      const revised = await reviseTeacherAttemptAiFeedback(user, courseId, attempt.id, calculation.feedback, undefined, tx);
+      const result = calculation.gradingResult;
+      const { grade: restored } = await recordActivityAttemptGradingResult(user, {
+        attemptId: attempt.id, source: "regrade", rawScore: result.rawScore, rawMaxScore: result.rawMaxScore, isPass: result.isPass,
+        rawResult: { feedback: revised.feedback } as JsonInput,
+        normalizedResult: { ...result.metadata, studentFeedback: revised.feedback } as JsonInput, reason: "Teacher restored calculated final grade"
+      }, tx, false);
+      if (restored.normalizedScore !== preview.calculatedScore || restored.normalizedMaxScore !== preview.calculatedMax) throw gradeEditConflict();
+      return { score: restored.normalizedScore, source: restored.source, updatedAt: restored.updatedAt.toISOString() };
+    }, { isolationLevel: "Serializable" });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2034" || (error.code === "P2010" && error.meta?.code === "40001"))) throw gradeEditConflict();
+    throw error;
+  }
+}
+
 export async function overrideGradebookGrade(user: CurrentUser, courseId: string, input: OverrideGradebookGradeInput, transaction?: Prisma.TransactionClient) {
   await assertCanViewCourseGradebook(user, courseId);
   const now = input.now ?? new Date();
@@ -980,7 +1062,7 @@ export async function overrideGradebookGrade(user: CurrentUser, courseId: string
     throw notFound("Participant");
   }
 
-  const exceptions = await loadAssignmentExceptions([item.groupActivityId]);
+  const exceptions = await loadAssignmentExceptions([item.groupActivityId], transaction);
   const effectiveItem = applyGradebookExceptions(item, exceptionsForParticipant(exceptions, item.groupActivityId, participant.id));
   const maxScore = input.maxScore ?? effectiveItem.pointsPossible;
   if (maxScore <= 0) {
@@ -1693,6 +1775,8 @@ export async function getCourseGradebook(user: CurrentUser, courseId: string, fi
         maxScore: effectiveGrade?.normalizedMaxScore ?? item.pointsPossible,
         gradeUpdatedAt: effectiveGrade?.updatedAt?.toISOString() ?? null,
         gradeSource: effectiveGrade?.source ?? null,
+        canEditFinalOverride: assessmentMode === "summative" && !!effectiveGrade && effectiveGrade.selectedAttemptId === null &&
+          ["manual", "override"].includes(effectiveGrade.source) && !!resolvePluginAiFeedbackTeacherReviewHandler(item.activity.activityType.key)?.calculateFinalGrade,
         gradingReviews,
         gradingReviewRevision: gradingReviewRevision(gradingReviews),
         isPass: effectiveGrade?.isPass ?? null,

@@ -1,5 +1,6 @@
 import { localizedActivityIpError } from "./activity-ip-errors";
 import type { GradingReview } from "@cognelo/contracts";
+import type { FinalOverrideDecision, FinalOverridePreview } from "@cognelo/contracts";
 import type { SystemLogPage, SystemLogQuery } from "@cognelo/contracts";
 import type { StudentCourseExportPolicy } from "@cognelo/contracts";
 import type { CodingPracticeRunAllowance } from "@cognelo/plugin-coding-exercises";
@@ -1342,6 +1343,7 @@ export type CourseGradebookRow = {
   maxScore: number;
   gradeUpdatedAt: string | null;
   gradeSource: "auto" | "manual" | "override" | "regrade" | null;
+  canEditFinalOverride?: boolean;
   isPass: boolean | null;
   latePenaltyApplied: boolean;
   latePenaltyPercent: number | null;
@@ -1483,6 +1485,7 @@ export type StudentGradeFeedback = {
 };
 
 export type TeacherAiFeedbackReview = {
+  hasFinalOverride?: boolean;
   gradeScore?: number | null;
   gradebookGradingReviews?: GradingReview[];
   gradingReviews?: GradingReview[];
@@ -2204,6 +2207,11 @@ export const api = {
         body: JSON.stringify(input)
       }
     ),
+  finalOverridePreview: (courseId: string, itemId: string, participantId: string, signal?: AbortSignal) =>
+    request<FinalOverridePreview>(`/courses/${courseId}/gradebook/items/${itemId}/participants/${participantId}/final-override`, { signal }),
+  changeFinalOverride: (courseId: string, itemId: string, participantId: string, decision: FinalOverrideDecision) =>
+    request<{ score: number; updatedAt: string; source: string }>(`/courses/${courseId}/gradebook/items/${itemId}/participants/${participantId}/final-override`,
+      { method: "PATCH", body: JSON.stringify(decision) }),
   overrideGradebookGrade: (
     courseId: string,
     gradebookItemId: string,

@@ -3,7 +3,7 @@ import { homeworkSourceLanguage } from "./source-language";
 import { homeworkGenerateFunctionTests, homeworkApproveFunctionTest, homeworkValidateFunctionTests } from "./function-test-service";
 import { homeworkGradebookActionService } from "./gradebook-actions";
 import { evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags, homeworkAutomaticGrading } from "./rubric-grading";
-import { homeworkSharedGrading } from "./shared-rubric";
+import { calculatedHomeworkFinal, homeworkSharedGrading } from "./shared-rubric";
 import { exportHomeworkGradingReport } from "./grading-report";
 import { homeworkRubricRoutes } from "./rubric-routes";
 import { getHomeworkStudentGradeReport } from "./rubric-report";
@@ -97,7 +97,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
           FROM pending WHERE r.id=pending."reviewId"`;
       if (count !== 1) throw new AppError(409, "AI_GRADING_CONFLICT", "The prepared homework assessment is no longer available.");
     },
-    teacherReview: { createFeedbackDraft: createHomeworkFeedbackDraft, getSubmission: getHomeworkTeacherSubmission, reviseFeedback: reviseHomeworkTeacherFeedback },
+    teacherReview: { calculateFinalGrade: calculatedHomeworkFinal, createFeedbackDraft: createHomeworkFeedbackDraft, getSubmission: getHomeworkTeacherSubmission, reviseFeedback: reviseHomeworkTeacherFeedback },
     batchGrading: {
       getTemplateSubmission: getHomeworkGradingTemplate,
       getInstructions: async ({ activityId }) => {

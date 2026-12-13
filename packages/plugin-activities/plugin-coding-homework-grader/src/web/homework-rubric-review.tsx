@@ -27,7 +27,8 @@ export const homeworkReviewLabels = {
 };
 
 export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runTests,
-  maxScore = 100, recordedGrade, t }: {
+  maxScore = 100, recordedGrade, finalOverrideAction, t }: {
+  finalOverrideAction?: React.ReactNode;
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
   readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
   t: (key: string) => string;
@@ -95,7 +96,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
     </div>
     <section id={id + "-panel"} role="tabpanel" aria-labelledby={id + "-" + tab} className="stack">
       {tab === "overview" && <>
-        <HomeworkGradeOverview feedback={feedback} locale={locale} maxScore={maxScore} recordedGrade={recordedGrade} change={readOnly ? undefined : change} />
+        <HomeworkGradeOverview feedback={feedback} locale={locale} maxScore={maxScore} recordedGrade={recordedGrade} finalOverrideAction={finalOverrideAction} change={readOnly ? undefined : change} />
         <label className="field"><span>{copy.summary}</span><textarea rows={4} maxLength={3000} value={feedback.summary} readOnly={readOnly} onChange={event => change({ ...feedback, summary: event.target.value })} /></label>
         {(["strengths", "improvements"] as const).map(field => <label className="field" key={field}><span>{copy[field]}</span><textarea rows={4} maxLength={10000} value={feedback[field].join("\n\n")} readOnly={readOnly} onChange={event => change({ ...feedback, [field]: [event.target.value] })} /></label>)}
       </>}
@@ -147,7 +148,8 @@ function setTestOutcome(overrides: HomeworkTestOverrides | undefined, index: num
   return next;
 }
 
-function HomeworkGradeOverview({ feedback, locale, maxScore, recordedGrade, change }: {
+function HomeworkGradeOverview({ feedback, locale, maxScore, recordedGrade, change, finalOverrideAction }: {
+  finalOverrideAction?: React.ReactNode;
   feedback: HomeworkRubricFeedback; locale: CodingHomeworkLocale; maxScore: number; recordedGrade?: number | null; change?: (value: HomeworkRubricFeedback) => void;
 }) {
   const copy = homeworkRubricCopy(locale), labels = homeworkReviewLabels[locale];
@@ -159,6 +161,7 @@ function HomeworkGradeOverview({ feedback, locale, maxScore, recordedGrade, chan
   ];
   const active = components.filter(component => component.weight > 0);
   const final = feedback.combinedScore === null ? null : feedback.combinedScore * maxScore / 100;
+  const displayedFinal = finalOverrideAction && recordedGrade != null ? recordedGrade : final;
   const adjust = (key: HomeworkComponent, score: number | undefined) => {
     const overrides = { ...feedback.privateComponentOverrides };
     if (score === undefined) delete overrides[key];
@@ -185,8 +188,9 @@ function HomeworkGradeOverview({ feedback, locale, maxScore, recordedGrade, chan
     {!active.length && <p className="muted">{labels.empty}</p>}
     <section className="inline-panel stack stack-tight homework-final-grade">
       <h3>{labels.final}</h3>
-      <output aria-label={labels.final}>{final === null ? copy.pending : `${format.format(final)} / ${format.format(maxScore)}`}</output>
-      {recordedGrade != null && (final === null || format.format(final) !== format.format(recordedGrade)) &&
+      <output aria-label={labels.final}>{displayedFinal === null ? copy.pending : `${format.format(displayedFinal)} / ${format.format(maxScore)}`}</output>
+      {finalOverrideAction}
+      {!finalOverrideAction && recordedGrade != null && (final === null || format.format(final) !== format.format(recordedGrade)) &&
         <small className="muted">{labels.recorded} · {format.format(recordedGrade)} / {format.format(maxScore)}</small>}
     </section>
   </>;

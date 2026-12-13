@@ -114,6 +114,7 @@ export async function getTeacherAttemptAiFeedbackReview(user: CurrentUser, cours
     gradeId: selectedGrade?.id ?? null,
     gradeUpdatedAt: selectedGrade?.updatedAt.toISOString() ?? null,
     gradeScore: selectedGrade?.normalizedScore ?? null,
+    hasFinalOverride: !!selectedGrade && selectedGrade.selectedAttemptId === null && ["manual", "override"].includes(selectedGrade.source),
     gradesReleased: attempt.gradebookItem.gradesReleased,
     participant: {
       id: attempt.participant.id,

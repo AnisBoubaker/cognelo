@@ -147,6 +147,7 @@ type ManualGradingRendererContext = {
 };
 
 export type AiFeedbackReviewRendererContext = {
+  finalOverrideAction?: React.ReactNode;
   feedback: Record<string, unknown>;
   submission: Record<string, unknown>;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;

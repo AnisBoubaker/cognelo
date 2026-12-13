@@ -38,6 +38,7 @@ import { AppIcon } from "@/components/app-icon";
 import { TestReviewAllPanel } from "@/components/test-review-all-panel";
 import { ActivityReviewAllPanel, toActivityReviewResponse, type ActivityReviewResponse } from "@/components/activity-review-all-panel";
 import { codingRubricResultsFromFeedback, type CodingRubricCriterion } from "@/lib/activity-review-all";
+import { FinalOverrideButton, FinalOverrideDialog } from "@/components/final-override-dialog";
 import { ReviewGradeField } from "@/components/review-grade-field";
 import { ReviewAndGradeDialog } from "@/components/review-and-grade-dialog";
 import { AnswerExportDialog } from "@/components/answer-export-dialog";
@@ -133,6 +134,7 @@ export default function GradebookActivityResultsPage() {
   } | null>(null);
   const guidanceRequest = useRef<AbortController | null>(null);
   useEffect(() => () => guidanceRequest.current?.abort(), [scopeKey]);
+  const [overrideRow, setOverrideRow] = useState<CourseGradebookRow | null>(null);
   const [reviewAndGradeRow, setReviewAndGradeRow] = useState<CourseGradebookRow | null>(null);
   const [reviewTeam, setReviewTeam] = useState<{ team: ReportTeam; participants: string[] } | null>(null);
   const [inspectionRow, setInspectionRow] = useState<CourseGradebookRow | null>(null);
@@ -209,6 +211,7 @@ export default function GradebookActivityResultsPage() {
     setAiGradingBatchDialog(null);
     setReviewTeam(null);
     setReviewAndGradeRow(null);
+    setOverrideRow(null);
     setAnswerExportTarget(null);
   }, [scopeKey]);
   const refreshAiActions = aiGrading.refreshActions;
@@ -1100,6 +1103,7 @@ export default function GradebookActivityResultsPage() {
         savingGradeKey={savingGradeKey}
         onInspectWork={setInspectionRow}
         onReviewAndGrade={openReviewAndGrade}
+        onEditFinalOverride={setOverrideRow}
         onDeleteSubmission={setSubmissionDeletionRow}
         onExportAnswers={(row) => setAnswerExportTarget({ participantId: row.participantId })}
         pluginActions={pluginActions.actions.filter(action => action.scope === "participant" && action.participantIds.includes(row.participantId))}
@@ -1455,6 +1459,7 @@ export default function GradebookActivityResultsPage() {
             onDeleted={refresh}
           />
         ) : null}
+        {overrideRow && <FinalOverrideDialog courseId={courseId} row={overrideRow} onClose={() => setOverrideRow(null)} onSaved={refresh} />}
         {evaluationFlagRow ? <EvaluationFlagReviewDialog key={evaluationFlagRow.evaluationFlagReview?.attemptId} courseId={courseId} row={evaluationFlagRow} onClose={() => setEvaluationFlagRow(null)} onSaved={refresh} /> : null}
         {inspectionRow ? <WorkInspectionDialog key={`${inspectionRow.activityId}:${inspectionRow.participantId}`} courseId={courseId} row={inspectionRow} onClose={() => setInspectionRow(null)} /> : null}
         {activeReviewRow ? (
@@ -1513,6 +1518,7 @@ export default function GradebookActivityResultsPage() {
               }}
               onSave={saveFeedbackReview}
               onRunTests={runFeedbackReviewTests}
+              onOverrideSaved={async () => { setFeedbackReview(null); await refresh(); }}
               t={t}
             />
           </div>
@@ -1548,7 +1554,8 @@ type AiFeedbackReviewState = {
   error: string;
 };
 
-function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onGradeChange, onSelectIndex, onSave, onRunTests, t }: {
+function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onGradeChange, onSelectIndex, onSave, onRunTests, onOverrideSaved, t }: {
+  onOverrideSaved: () => Promise<void>;
   courseId: string;
   state: AiFeedbackReviewState;
   onClose: () => void;
@@ -1595,7 +1602,8 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
         ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, maxScore: row?.maxScore,
-          recordedGrade: state.initialGrade, t })
+          recordedGrade: state.initialGrade, finalOverrideAction: row?.canEditFinalOverride && state.review.hasFinalOverride
+            ? <FinalOverrideButton courseId={courseId} row={row} disabled={state.saving || hasUnsavedFeedbackReview(state)} onSaved={onOverrideSaved} /> : undefined, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
       {!state.loading && state.review && state.draft && renderer ? (
@@ -1635,6 +1643,7 @@ function GradebookStudentRow({
   savingGradeKey,
   onInspectWork,
   onReviewAndGrade,
+  onEditFinalOverride,
   onDeleteSubmission,
   onExportAnswers,
   pluginActions,
@@ -1658,6 +1667,7 @@ function GradebookStudentRow({
   savingGradeKey: string | null;
   onInspectWork: (row: CourseGradebookRow) => void;
   onReviewAndGrade: (row: CourseGradebookRow) => Promise<void>;
+  onEditFinalOverride: (row: CourseGradebookRow) => void;
   onDeleteSubmission: (row: CourseGradebookRow) => void;
   onExportAnswers: (row: CourseGradebookRow) => void;
   pluginActions: GradebookPluginAction[];
@@ -1681,7 +1691,7 @@ function GradebookStudentRow({
   const canInspectWork = Boolean(getActivityDefinition(row.activityTypeKey)?.supportsWorkInspection) && (progress?.state === "in_progress" || progress?.state === "stage_submitted");
   const canDeleteSubmission = deletableSubmissions(row).length > 0;
   const canExport = canExportActivityAnswers(row.activityTypeKey) && row.attempts.some((attempt) => attempt.lifecycle === "submitted" || attempt.lifecycle === "graded");
-  const hasActions = Boolean(row.evaluationFlagReview || onDownloadGradingReport || onAutomaticGrading) || canInspectWork || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || activityActions.canReviewAndGrade;
+  const hasActions = Boolean(row.canEditFinalOverride || row.evaluationFlagReview || onDownloadGradingReport || onAutomaticGrading) || canInspectWork || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || activityActions.canReviewAndGrade;
 
   function closeActionMenu() {
     setActionMenuAnchor(null);
@@ -1773,6 +1783,8 @@ function GradebookStudentRow({
                   <span>{t(row.assessmentMode === "formative" ? "courseDetail.inspectAttempts" : "courseDetail.reviewAndGrade")}</span>
                 </button>
               ) : null}
+              {row.canEditFinalOverride && <button className="content-context-menu-item" type="button" role="menuitem" onClick={() => { closeActionMenu(); onEditFinalOverride(row); }}>
+                <AppIcon name="edit" /><span>{t("finalOverride.edit")}</span></button>}
               {studentActions.map(action => <button className="content-context-menu-item" role="menuitem" type="button" key={action.id} disabled={studentActionBusy} onClick={() => { closeActionMenu(); onStudentAction(action); }}><AppIcon name={action.icon === "cancel" ? "close" : "refresh"} /><span>{action.labels[locale] ?? action.labels.en}</span></button>)}
               {pluginActions.map(action => <button className="content-context-menu-item" role="menuitem" type="button" key={action.id} disabled={pluginActionBusy} onClick={() => { closeActionMenu(); onPluginAction(action); }}><AppIcon name="download" /><span>{action.labels[locale] ?? action.labels.en}</span></button>)}
               {onDownloadGradingReport && <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => { closeActionMenu(); onDownloadGradingReport(); }}><AppIcon name="download" /><span>{t("gradingReport.download")}</span></button>}

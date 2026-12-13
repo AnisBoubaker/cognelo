@@ -79,6 +79,7 @@ Regression coverage lives in `submission-deletion.spec.ts`: mandatory/whitespace
 - There is no standalone grade status enum.
 - A grade exists when an attempt has been graded automatically or manually.
 - Plugins render activity-specific submission and feedback evidence; the shared host owns final-grade controls and audited overrides.
+- When the plugin supports restoring a calculated final grade, the individual student’s results menu and latest review expose **Edit final grade override** for an existing override. Staff can change its value or restore the previewed attempt-based result. The server rechecks the displayed version, section permissions, current grade, saved components and pending reviews at save. The restore uses the gradebook’s ordinary attempt selection and late penalties and applies to the selected student.
 - Grade changes create an audit trail.
 
 ### Required teacher review

@@ -153,6 +153,7 @@ function gradebookRow(overrides: {
   return {
     gradingReviews: [],
     gradingReviewRevision: null,
+    canEditFinalOverride: false,
     gradebookItemId: overrides.gradebookItemId,
     groupId: overrides.groupId,
     groupTitle: overrides.groupTitle,

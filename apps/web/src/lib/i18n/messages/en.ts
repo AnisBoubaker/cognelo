@@ -110,6 +110,16 @@ export const enMessages = {
     "updated": "Updated instructions for {count} activities.",
     "error": "Unable to replace AI grading instructions."
 },
+  finalOverride: {
+    edit: "Edit final grade override",
+    manual: "Set an individual final grade",
+    restore: "Restore calculated final grade",
+    help: "The calculation uses saved components, including the team’s shared code rubric when applicable.",
+    incomplete: "A complete calculation is unavailable for the saved components.",
+    pending: "There is a pending teacher review. Setting an individual final grade resolves it.",
+    saveDraft: "Save your review edits before changing the final override.",
+    saved: "Final grade saved for {name}: {score}.",
+  },
   testGrading: {
     confirmTeam: "Run the full test suite once on the shared submission for {team}?",
     confirmBatch: "Run the tests on {count} submitted hand-ins? Each team’s shared code is tested once.",

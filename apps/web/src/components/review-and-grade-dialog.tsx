@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReportTestRun } from "@cognelo/activity-ui";
+import { FinalOverrideButton } from "./final-override-dialog";
 import { GradingReviewNotice } from "./grading-review-notice";
 
 import { DialogCloseButton, DialogHeader } from "@cognelo/activity-ui";
@@ -523,6 +524,9 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
       {!useFeedbackReview && row.activityTypeKey !== "test" ? <GradingReviewNotice reviews={row.gradingReviews} t={t} /> : null}
       {useFeedbackReview ? feedbackReview ? (
           <AiFeedbackReviewPanel
+          finalOverrideAction={feedbackReview.selectedAttemptIndex === 0 && row.canEditFinalOverride && feedbackReview.review?.hasFinalOverride
+            ? <FinalOverrideButton courseId={courseId} row={row} disabled={feedbackReview.saving || hasUnsavedFeedbackReview(feedbackReview)}
+                onSaved={async () => { onClose(); await onSaved?.(); }} /> : undefined}
           row={row}
           state={feedbackReview}
           onFeedbackChange={(draft) => setFeedbackReview((current) => {
@@ -602,7 +606,8 @@ function LoadingReviewDialog({ t }: {
   );
 }
 
-function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, onRunTests, t }: {
+function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, onRunTests, finalOverrideAction, t }: {
+  finalOverrideAction?: React.ReactNode;
   row: CourseGradebookRow;
   state: FeedbackReviewState;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;
@@ -658,7 +663,7 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
         ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, readOnly, maxScore: row.maxScore,
-          recordedGrade: state.selectedAttemptIndex === 0 ? state.initialGrade : undefined, t })
+          recordedGrade: state.selectedAttemptIndex === 0 ? state.initialGrade : undefined, finalOverrideAction, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
       {!state.loading && state.review && state.draft && renderer && !readOnly ? (

@@ -217,6 +217,62 @@ test("team AI grading shares code, grades answers individually and preserves ind
     expect((await peer.post(reportPath, { data: { participantId: ownAttempt.participantId, attemptId: ownAttempt.id } })).status()).toBe(403);
     await responseJson(await api.patch(`${course}/gradebook/items/${peerGrade.gradebookItemId}/release`, { data: { released: false } }));
     expect((await peer.post(reportPath, { data: {} })).status()).toBe(403);
+
+    // A member can have an older rubric copy even when it carries the current shared revision.
+    await prisma.$executeRaw`UPDATE "Grade" SET "normalizedResult"=jsonb_set(
+      jsonb_set("normalizedResult",'{studentFeedback,code,criteria,0,scorePercent}','90'),'{studentFeedback,codeScore}','90')
+      WHERE id=${peerGrade.id}`;
+    const overridePath = `${course}/gradebook/items/${peerGrade.gradebookItemId}/participants/${peerGrade.participantId}/final-override`;
+    expect((await peer.get(overridePath)).status()).toBe(403);
+    const preview = await responseJson<{ version: string; score: number; calculatedScore: number }>(await api.get(overridePath));
+    expect(preview).toMatchObject({ score: 95, calculatedScore: 54 });
+    const teamSource = () => prisma.$queryRaw`SELECT metadata,"updatedAt" FROM "PluginCodingHomeworkSubmission" WHERE "activityId"=${id} AND kind='team_source'`;
+    const originalSource = await teamSource(), originalTeammateGrade = await grade(ownAttempt.id);
+    await teacherPage.reload();
+    const peerRow = teacherPage.locator(".table-row-gradebook-detail").filter({ hasText: email });
+    await peerRow.getByRole("button", { name: /actions/i }).click();
+    await teacherPage.getByRole("menuitem", { name: "Edit final grade override" }).click();
+    const overrideDialog = teacherPage.getByRole("dialog", { name: "Edit final grade override" });
+    await expect(overrideDialog.getByRole("spinbutton")).toHaveValue("95");
+    await overrideDialog.getByRole("spinbutton").fill("80");
+    await overrideDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(overrideDialog).toHaveCount(0);
+    expect(await grade(peerAttempt.id)).toMatchObject({ normalizedScore: 80, selectedAttemptId: null, source: "override" });
+    expect((await api.patch(overridePath, { data: { mode: "calculated", version: preview.version } })).status()).toBe(409);
+
+    const required = await prisma.activityGradingReview.create({ data: { attemptId: peerAttempt.id, targetKey: `attempt:${peerAttempt.id}`,
+      pluginKey: "coding-homework-grader", reasonCode: "coding-homework-grader.isolation", message: "Review required" } });
+    const pending = await responseJson<{ version: string; calculatedScore: number | null; reviewRequired: boolean }>(await api.get(overridePath));
+    expect(pending).toMatchObject({ reviewRequired: true, calculatedScore: null });
+    expect((await api.patch(overridePath, { data: { mode: "calculated", version: pending.version } })).status()).toBe(409);
+    await prisma.activityGradingReview.delete({ where: { id: required.id } });
+
+    // An override may still carry feedback from an earlier hand-in.
+    await prisma.activityAttempt.update({ where: { id: peerAttempt.id }, data: { attemptNumber: 2 } });
+    const earlier = await prisma.activityAttempt.create({ data: { courseId: data.courseId, groupId: data.groupId, activityId: id,
+      groupActivityId: peerAttempt.groupActivityId, gradebookItemId: peerGrade.gradebookItemId, participantId: peerGrade.participantId,
+      userId: peerId, attemptNumber: 1, lifecycle: "submitted", submittedAt: new Date(peerAttempt.startedAt.getTime() - 60_000),
+      pluginKey: peerAttempt.pluginKey, pluginVersion: peerAttempt.pluginVersion } });
+    const savedOverride = await grade(peerAttempt.id);
+    await prisma.$executeRaw`UPDATE "Grade" SET "normalizedResult"=jsonb_set("normalizedResult",'{studentFeedback,feedbackRef}',
+      to_jsonb(${"teacher-feedback:" + earlier.id}::text)) WHERE id=${peerGrade.id}`;
+    expect(await responseJson(await api.get(overridePath))).toMatchObject({ calculatedScore: null });
+    await prisma.$executeRaw`UPDATE "Grade" SET "normalizedResult"=${JSON.stringify(savedOverride.normalizedResult)}::jsonb WHERE id=${peerGrade.id}`;
+
+    await peerRow.getByRole("button", { name: /actions/i }).click();
+    await teacherPage.getByRole("menuitem", { name: "Review and grade" }).click();
+    await teamReview.getByRole("button", { name: "Edit final grade override" }).click();
+    await overrideDialog.getByRole("radio", { name: /Restore calculated final grade.*54/ }).check();
+    await overrideDialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(overrideDialog).toHaveCount(0);
+    expect(await grade(peerAttempt.id)).toMatchObject({ normalizedScore: 54, source: "regrade", selectedAttemptId: peerAttempt.id,
+      normalizedResult: { studentFeedback: { codeScore: 60, questionsScore: 40, combinedScore: 54 } } });
+    expect(await teamSource()).toEqual(originalSource);
+    expect(await grade(ownAttempt.id)).toEqual(originalTeammateGrade);
+    await teacherPage.reload();
+    await peerRow.getByRole("button", { name: /actions/i }).click();
+    await expect(teacherPage.getByRole("menuitem", { name: "Review and grade" })).toBeVisible();
+    await expect(teacherPage.getByRole("menuitem", { name: "Edit final grade override" })).toHaveCount(0);
   } finally { await student.dispose(); await peer?.dispose(); if (peerId) await prisma.user.deleteMany({ where: { id: peerId } }); await model.close(); }
 });
 

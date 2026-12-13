@@ -300,6 +300,9 @@ export type PluginAiFeedbackTeacherReviewContext = {
 };
 
 export type PluginAiFeedbackTeacherReviewHandler = {
+  /** Recompose a final score from saved components, including the authoritative team rubric. */
+  calculateFinalGrade?: (input: { activityId: string; attemptId: string; pluginAttemptRef: string; feedback: Record<string, unknown>;
+    transaction: Pick<PluginTeamworkTransaction, "query"> }) => Promise<{ feedback: Record<string, unknown>; gradingResult: PluginGradingResult } | null>;
   getSubmission: (input: PluginAiFeedbackTeacherReviewContext) => Promise<Record<string, unknown>>;
   createFeedbackDraft: (
     input: PluginAiFeedbackTeacherReviewContext

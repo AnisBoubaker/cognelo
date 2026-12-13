@@ -116,6 +116,16 @@ export const frMessages = {
     "updated": "Consignes mises à jour pour {count} activités.",
     "error": "Impossible de remplacer les consignes de notation IA."
 },
+  finalOverride: {
+    edit: "Modifier la note finale imposée",
+    manual: "Attribuer une note finale individuelle",
+    restore: "Rétablir la note finale calculée",
+    help: "Le calcul utilise les composantes enregistrées, dont la grille de code commune à l’équipe, le cas échéant.",
+    incomplete: "Les composantes enregistrées ne permettent pas de calculer une note finale complète.",
+    pending: "Une vérification est en attente. Attribuer une note finale individuelle la clôture.",
+    saveDraft: "Enregistrez vos modifications avant de changer la note finale imposée.",
+    saved: "Note finale enregistrée pour {name} : {score}.",
+  },
   testGrading: {
     confirmTeam: "Exécuter tous les tests une fois sur la remise commune de {team} ?",
     confirmBatch: "Exécuter les tests sur {count} remises ? Le code partagé de chaque équipe sera testé une seule fois.",

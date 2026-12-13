@@ -116,6 +116,16 @@ export const zhMessages = {
     "updated": "已更新 {count} 个活动的评分说明。",
     "error": "无法替换 AI 评分说明。"
 },
+  finalOverride: {
+    edit: "修改手动设定的最终成绩",
+    manual: "设定个人最终成绩",
+    restore: "恢复计算所得的最终成绩",
+    help: "计算采用已保存的评分项，包括适用的团队共享代码评分。",
+    incomplete: "已保存的评分项不足以计算完整的最终成绩。",
+    pending: "教师复核尚未完成。设定个人最终成绩将完成复核。",
+    saveDraft: "请先保存审阅修改，再更改手动设定的最终成绩。",
+    saved: "已保存 {name} 的最终成绩：{score}。",
+  },
   testGrading: {
     confirmTeam: "对 {team} 的共同提交完整运行一次测试吗？",
     confirmBatch: "对 {count} 份提交运行测试吗？每份团队代码只测试一次。",
