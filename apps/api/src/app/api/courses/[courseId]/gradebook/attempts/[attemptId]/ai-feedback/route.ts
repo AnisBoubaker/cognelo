@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import {
+  resolvePluginAutomaticGrading,
   resolvePluginAiFeedbackHandler,
   resolvePluginAiFeedbackTeacherReviewHandler,
   resolvePluginAiGradingBatchHandler,
@@ -8,6 +9,7 @@ import {
 } from "@cognelo/activity-sdk/server";
 import { AppError, getActivityAttemptRegradeContext, getTeacherAttemptAiFeedbackReview, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, recordAiFeedbackResearchEvent, prepareAiGradingAttempt, commitPreparedAiGrading, reviseTeacherAttemptAiFeedback, getActivityGradingReviews, resolveGradebookGradingReviews } from "@cognelo/core";
 import { prisma, type Prisma } from "@cognelo/db";
+import { activityTeamworkEnabled, getCourseAssessmentFeedbackPolicy, regradeTestUnit } from "@cognelo/core";
 import { z } from "zod";
 import { handleRoute, json, options, readJson, requireUser } from "@/lib/http";
 import { validateAiGradingTemplateAttemptIds } from "@/lib/ai-grading-batch";
@@ -188,6 +190,17 @@ export async function POST(request: NextRequest, { params }: Params) {
       if (request.signal.aborted) throw new AppError(409, "AI_GRADING_STOPPED", "AI grading was interrupted. No grades were changed.");
       const result = await prisma.$transaction(tx => commitPreparedAiGrading(user, courseId, prepared, tx), { timeout: 30_000, isolationLevel: "Serializable" });
       return json({ evaluations: prepared.evaluations, result });
+    }
+    const automatic = resolvePluginAutomaticGrading(context.activityTypeKey);
+    if (automatic?.stagedTests && activityTeamworkEnabled(context.activity.metadata)) {
+      const choices = await automatic.list({ user, courseId, activityId: context.activityId, attempts: [{
+        id: attemptId, groupId: context.groupId, pluginAttemptRef: context.pluginAttemptRef
+      }] });
+      if (choices.some(option => option.standaloneRegrade)) {
+        if (!(await getCourseAssessmentFeedbackPolicy(user, courseId)).enabled) throw new AppError(409, "AI_FEEDBACK_DISABLED", "Configure the course assessment-feedback model first.");
+        return json(await regradeTestUnit(user, courseId, context.activityId, attemptId, undefined, request.signal, "Homework assessment",
+          { componentIds: choices.map(o => o.id), ...(triggerKind === "teacher_batch" && { instructions: body.instructions, templateAttemptIds: body.templateAttemptIds }) }));
+      }
     }
     const evaluateAttempt = resolvePluginAiFeedbackHandler(context.activityTypeKey);
     if (!evaluateAttempt) {

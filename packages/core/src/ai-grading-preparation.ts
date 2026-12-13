@@ -20,7 +20,8 @@ export type PreparedAiGrading = {
 };
 
 export async function prepareAiGradingAttempt(user: CurrentUser, courseId: string, attemptId: string,
-  options: AiGradingGuidance = {}, checkRunning: () => Promise<void> = async () => {}) : Promise<PreparedAiGrading> {
+  options: AiGradingGuidance = {}, checkRunning: () => Promise<void> = async () => {},
+  stagedFeedback?: Record<string, unknown>, signal?: AbortSignal) : Promise<PreparedAiGrading> {
   const context = await getActivityAttemptRegradeContext(user, courseId, attemptId);
   await assertNoRequiredGradingReview(attemptId);
   if (!["submitted", "graded"].includes(context.lifecycle)) throw new AppError(409, "SUBMISSION_NOT_COMPLETED", "A submitted attempt is required.");
@@ -42,11 +43,12 @@ export async function prepareAiGradingAttempt(user: CurrentUser, courseId: strin
       && choices?.some(option => option.batchGuidance && componentIds.includes(option.id))
       ? await resolveBatchGuidance({ user, courseId, targetAttemptId: attemptId, targetActivityId: context.activityId,
         activityTypeKey: context.activityTypeKey, instructions: options.instructions, templateAttemptIds: options.templateAttemptIds ?? [] }) : undefined;
-    const { feedback: currentFeedback } = await getTeacherAttemptAiFeedbackReview(user, courseId, attemptId);
+    const currentFeedback = stagedFeedback ?? (await getTeacherAttemptAiFeedbackReview(user, courseId, attemptId)).feedback;
     await checkRunning();
     const evaluation = await plugin.evaluate({ user, courseId, groupId: context.groupId, activityId: context.activityId,
       coreAttemptId: attemptId, pluginAttemptRef: context.pluginAttemptRef, activity: context.activity,
-      triggerKind: "teacher_batch", deferPublication: true, componentIds, currentFeedback, batchGuidance });
+      triggerKind: "teacher_batch", deferPublication: true, componentIds, currentFeedback, batchGuidance, signal,
+      ...(stagedFeedback && { hasStagedTestScore: true }) });
     prepared.evaluations.push({ activityId: context.activityId, activityTypeKey: context.activityTypeKey, evaluation });
   } else if (context.activityTypeKey === "test") {
     if (options.actionId) throw new AppError(400, "AI_GRADING_ACTION_UNAVAILABLE", "This assessment action is unavailable for compound Tests.");

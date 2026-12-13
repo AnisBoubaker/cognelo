@@ -18,6 +18,8 @@ Activity IP controls add the empty core `ActivityIpObservation` table through `2
 
 ## Before starting
 
+Homework test grading requires the additive `202612130001_staged_test_results` core migration. Apply `npm run db:migrate:all` and restart the API and web services with the generated clients. Existing runs and grades require no backfill.
+
 Administrator system logs require core migration `202612120001_system_logs` through `npm run db:migrate:all`. The existing `EMAIL_CREDENTIALS_ENCRYPTION_KEY` protects raw details. After migration, import the desired historical period from the matching instance’s API service using the [journal import procedure](SYSTEM_ERRORS.md#existing-journal-events-and-outage-recovery).
 
 You need:

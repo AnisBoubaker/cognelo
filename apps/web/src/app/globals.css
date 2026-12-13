@@ -4920,6 +4920,19 @@ button:hover > .disclosure-indicator {
   padding: 0 12px;
 }
 
+.test-grading-details { min-width: 0; }
+.test-grading-output {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  list-style: none;
+  max-height: min(35dvh, 18rem);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: .82rem/1.6 ui-monospace, monospace;
+}
 .progress-dialog-body {
   display: grid;
   gap: 14px;

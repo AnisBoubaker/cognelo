@@ -110,6 +110,23 @@ export const enMessages = {
     "updated": "Updated instructions for {count} activities.",
     "error": "Unable to replace AI grading instructions."
 },
+  testGrading: {
+    confirmTeam: "Run the full test suite once on the shared submission for {team}?",
+    confirmBatch: "Run the tests on {count} submitted hand-ins? Each team’s shared code is tested once.",
+    running: "Running homework tests",
+    show: "Show details",
+    hide: "Hide details",
+    output: "Test progress output",
+    preparing: "Preparing submitted work…",
+    starting: "Running",
+    passed: "Passed",
+    failed: "Failed",
+    skipped: "Skipped",
+    progress: "{completed} of {total} submissions processed",
+    stopped: "Test grading stopped",
+    decision: "Keep the finished students or teams, or discard this run. Unfinished submissions keep their earlier grades and test reports.",
+    saved: "Test results saved.",
+  },
   aiGrading: {
     "stoppedTitle": "AI grading stopped",
     "completed": "Completed grading ({count})",

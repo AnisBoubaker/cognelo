@@ -146,6 +146,8 @@ After navigating between Test exercises, wait for the destination heading and sa
 
 ## Run locally
 
+`homework-test-grading-cancel.spec.ts` uses local Judge0 and disposable homework submissions to exercise live case details, one suite per shared hand-in, batch Keep/Discard, single-run cancellation and preservation of previous grades and reports.
+
 `activity-report-teams.spec.ts` checks team-menu placement, same-named teams in different sections, scoped test and guided grading requests, pending-review discovery, and team answer-export selection. The team case in `homework-rubric-grading.spec.ts` exercises server-scoped grading runs with shared code, individual answers and preserved overrides.
 
 `system-logs.spec.ts` verifies desktop filter alignment, mobile event layout, the administrator’s three-day default, date/type filters, explicit raw-detail fetch and hide, and denial of both endpoints to a learner. It uses synthetic encrypted diagnostics in the local database and removes the entries at teardown.

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReportTestRun } from "@cognelo/activity-ui";
 import { GradingReviewNotice } from "./grading-review-notice";
 
 import { DialogCloseButton, DialogHeader } from "@cognelo/activity-ui";
@@ -394,7 +395,7 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
     }
   }
 
-  async function runReviewTests(signal: AbortSignal) {
+  async function runReviewTests(signal: AbortSignal, report: ReportTestRun) {
     if (!feedbackReview?.review || feedbackReview.saving || feedbackReview.selectedAttemptIndex !== 0) return;
     if (hasUnsavedFeedbackReview(feedbackReview) && !await dialogs.confirm({
       message: t("courseDetail.feedbackReviewDiscardConfirm"), confirmVariant: "danger"
@@ -403,17 +404,16 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
     const attemptId = feedbackReview.review.attemptId;
     setFeedbackReview(current => current ? { ...current, saving: true, error: "" } : current);
     try {
-      const { review, outcome, failure } = await regradeReviewAttempt(courseId, attemptId, t("courseDetail.regradeReason"), signal);
-      const score = outcome?.result?.grade.normalizedScore;
+      const { review, notice } = await regradeReviewAttempt(courseId, row.activityId, attemptId, signal, report);
+      const score = review.gradeScore;
       setFeedbackReview(current => current?.review?.attemptId === attemptId ? {
         ...current, review, draft: review.feedback, gradeTouched: false,
         initialGrade: score ?? current.initialGrade,
         gradeDraft: score == null ? current.gradeDraft : formatGradeNumber(score)
       } : current);
       await onSaved?.();
-      if (failure) throw failure;
-      if (outcome?.deferred) notifications.warning(outcome.deferred);
-      else notifications.success(t(outcome?.componentSaved ? "courseDetail.testComponentSaved" : "courseDetail.reviewAndGradeSaved"));
+      if (notice) notifications.warning(notice);
+      else notifications.success(t("testGrading.saved"));
     } finally {
       setFeedbackReview(current => current?.review?.attemptId === attemptId ? { ...current, saving: false } : current);
     }
@@ -609,7 +609,7 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
   onGradeChange: (grade: string) => void;
   onSelectAttemptIndex: (index: number) => void;
   onSave: () => Promise<void>;
-  onRunTests: (signal: AbortSignal) => Promise<void>;
+  onRunTests: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;

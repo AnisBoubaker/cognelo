@@ -1,4 +1,5 @@
 "use client";
+import type { ReportTestRun } from "@cognelo/activity-ui";
 import { HelpLabel, HelpTooltip } from "@cognelo/activity-ui";
 
 import { ActivityReportActionsMenu, type ActivityReportMenuAction } from "@/components/activity-report-actions-menu";
@@ -68,7 +69,7 @@ import { type Locale, useI18n } from "@/lib/i18n";
 import { latestCompletedTestAttempt, type TestReviewAllSubmission } from "@/lib/test-review-all";
 
 type ReportTeam = { scope: GradingTeamScope; label: string };
-type BatchPlan = { attemptIds: string[]; componentIds?: string[]; team?: ReportTeam };
+type BatchPlan = { attemptIds: string[]; componentIds?: string[]; team?: ReportTeam; testRun?: "single" | "batch" };
 
 export default function GradebookActivityResultsPage() {
   const params = useParams<{ courseId: string; activityId: string }>();
@@ -607,18 +608,30 @@ export default function GradebookActivityResultsPage() {
 
   async function runAutomaticGrading(options: AutomaticGradingOption[], row?: CourseGradebookRow, confirmed = false, team?: ReportTeam) {
     const components = options.filter(option => option.kind === "component");
-    if (components.length && !(components.length === 1 && components[0].standaloneRegrade)) {
+    if (components.length === 1 && components[0].standaloneRegrade) {
+      const attemptIds = components[0].attemptIds;
+      const teamLabel = team?.label ?? (row?.team && `${row.team.title} · ${row.groupTitle}`);
+      const allowed = new Set(attemptIds);
+      const units = new Set(groupedRows.filter(item => allowed.has(selectedSubmittedAttempt(item)?.id ?? "")).map(item => item.team?.id ?? item.participantId));
+      const message = teamLabel ? t("testGrading.confirmTeam", { team: teamLabel })
+        : row ? t("courseDetail.regradeConfirm", { name: row.participantName }) : t("testGrading.confirmBatch", { count: units.size });
+      if (!confirmed && !await dialogs.confirm({ message })) return;
+      if (scopeRef.current === scopeKey) await aiGrading.start({ attemptIds, testRun: row ? "single" : "batch", teamScope: team?.scope });
+      return;
+    }
+    if (components.length) {
       const selected = row ? selectedSubmittedAttempt(row) : null;
       const attemptIds = selected ? [selected.id] : [...new Set(components.flatMap(option => option.attemptIds))];
       const componentIds = components.map(option => option.id);
+      const testRun = components.some(option => option.standaloneRegrade) ? (row ? "single" : "batch") : undefined;
       if (!row && components.some(option => option.batchGuidance)) {
-        await openAiGradingBatchDialog({ attemptIds, componentIds, team });
+        await openAiGradingBatchDialog({ attemptIds, componentIds, team, testRun });
         return;
       }
       if (!confirmed && !await dialogs.confirm({ message: row ? t("courseDetail.regradeConfirm", { name: row.participantName })
         : batchConfirmation(attemptIds.length, team) })) return;
       if (scopeRef.current !== scopeKey) return;
-      await aiGrading.start({ attemptIds, componentIds, teamScope: team?.scope });
+      await aiGrading.start({ attemptIds, componentIds, teamScope: team?.scope, testRun });
       return;
     }
     const deterministic = options.find(option => option.kind === "regrade" || option.standaloneRegrade);
@@ -635,7 +648,10 @@ export default function GradebookActivityResultsPage() {
 
   function aiFeedbackBatchTargets(plan: BatchPlan, excludedAttemptIds: readonly string[] = []) {
     const allowed = new Set(plan.attemptIds);
+    const exampleTeams = new Set(plan.testRun ? groupedRows.flatMap(row =>
+      row.team && row.attempts.some(a => excludedAttemptIds.includes(a.id)) ? [row.team.id] : []) : []);
     const eligible = (plan.team ? rowsForTeam(plan.team) : groupedRows).flatMap((row) => {
+      if (row.team && exampleTeams.has(row.team.id)) return [];
       if (!getGradebookActivityActions(row.activityTypeKey).canAssessWithAi) return [];
       const attempt = selectedSubmittedAttempt(row);
       return attempt && allowed.has(attempt.id) ? [{ row, attempt }] : [];
@@ -728,7 +744,7 @@ export default function GradebookActivityResultsPage() {
       const templateAttemptIds = aiGradingBatchDialog.selectedTemplateAttemptIds;
       if (scopeRef.current !== scopeKey) return;
       setAiGradingBatchDialog(null);
-      await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), componentIds: plan.componentIds, teamScope: plan.team?.scope, instructions, templateAttemptIds });
+      await aiGrading.start({ attemptIds: eligible.map(({ attempt }) => attempt.id), componentIds: plan.componentIds, teamScope: plan.team?.scope, testRun: plan.testRun, instructions, templateAttemptIds });
     } catch (error) {
       setAiGradingBatchDialog((current) => current ? {
         ...current,
@@ -902,23 +918,22 @@ export default function GradebookActivityResultsPage() {
     }
   }
 
-  async function runFeedbackReviewTests(signal: AbortSignal) {
+  async function runFeedbackReviewTests(signal: AbortSignal, report: ReportTestRun) {
     if (!feedbackReview?.review || feedbackReview.saving || !await confirmLeaveFeedbackReview(feedbackReview)) return;
     signal.throwIfAborted();
     const attemptId = feedbackReview.review.attemptId;
     setFeedbackReview(current => current ? { ...current, saving: true, error: "" } : current);
     try {
-      const { review, outcome, failure } = await regradeReviewAttempt(courseId, attemptId, t("courseDetail.regradeReason"), signal);
-      const score = outcome?.result?.grade.normalizedScore;
+      const { review, notice } = await regradeReviewAttempt(courseId, activityId, attemptId, signal, report);
+      const score = review.gradeScore;
       setFeedbackReview(current => current?.review?.attemptId === attemptId ? {
         ...current, review, draft: review.feedback, gradeTouched: false, initialGrade: score ?? current.initialGrade,
         gradeDraft: score == null ? current.gradeDraft : formatGradeNumber(score),
         rows: current.rows.map((row, index) => score != null && index === current.selectedIndex ? { ...row, score } : row)
       } : current);
       await refresh();
-      if (failure) throw failure;
-      if (outcome?.deferred) notifications.warning(outcome.deferred);
-      else notifications.success(t(outcome?.componentSaved ? "courseDetail.testComponentSaved" : "courseDetail.reviewAndGradeSaved"));
+      if (notice) notifications.warning(notice);
+      else notifications.success(t("testGrading.saved"));
     } finally {
       setFeedbackReview(current => current?.review?.attemptId === attemptId ? { ...current, saving: false } : current);
     }
@@ -1541,7 +1556,7 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
   onGradeChange: (grade: string) => void;
   onSelectIndex: (index: number) => void;
   onSave: () => Promise<void>;
-  onRunTests: (signal: AbortSignal) => Promise<void>;
+  onRunTests: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const [showMessages, setShowMessages] = useState(false);

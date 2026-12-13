@@ -116,6 +116,23 @@ export const zhMessages = {
     "updated": "已更新 {count} 个活动的评分说明。",
     "error": "无法替换 AI 评分说明。"
 },
+  testGrading: {
+    confirmTeam: "对 {team} 的共同提交完整运行一次测试吗？",
+    confirmBatch: "对 {count} 份提交运行测试吗？每份团队代码只测试一次。",
+    running: "正在运行作业测试",
+    show: "显示详情",
+    hide: "隐藏详情",
+    output: "测试进度日志",
+    preparing: "正在准备提交的作业…",
+    starting: "运行中",
+    passed: "通过",
+    failed: "失败",
+    skipped: "跳过",
+    progress: "已处理 {completed}/{total} 份提交",
+    stopped: "测试评分已停止",
+    decision: "保留已完成测试的学生或团队的结果，或放弃本次评分。未完成的提交保留原成绩和测试报告。",
+    saved: "测试结果已保存。",
+  },
   aiGrading: {
     "stoppedTitle": "AI 评分已停止",
     "completed": "已完成评分（{count}）",

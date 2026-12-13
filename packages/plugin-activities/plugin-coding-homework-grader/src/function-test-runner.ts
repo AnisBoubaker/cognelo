@@ -1,4 +1,5 @@
 import { HomeworkIsolationReview, isolationTools, type HomeworkIsolationContext, type HomeworkPreparedFunction } from "./function-isolation";
+import type { TestGradingProgress } from "@cognelo/contracts";
 import { matchesHomeworkOutput } from "./output-matcher";
 import { AppError, readExecutionServiceJson, resolveExecutionRunner, runJudge0Job } from "@cognelo/core";
 import { zipSync, strToU8 } from "fflate";
@@ -11,6 +12,7 @@ export type HomeworkTestFile = { path: string; text: string };
 type Language = "c" | "python";
 type Execute = (language: Language, files: HomeworkTestFile[], suite: HomeworkFunctionSuite, test: HomeworkFunctionCase) => Promise<HomeworkTestExecution>;
 type GradingRunOptions = {
+  report?: (event: TestGradingProgress) => Promise<void>;
   cases?: HomeworkTestResult[];
   prepare?: (context: HomeworkIsolationContext) => Promise<HomeworkPreparedFunction>;
   protectedNames?: ReadonlySet<string>;
@@ -31,6 +33,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
   const reference = await parseFiles(teacher), submitted = await parseFiles(student);
   const results: HomeworkFunctionResult[] = [];
   const privateTestCases = options.cases ?? [];
+  const total = suites.reduce((sum, suite) => sum + suite.cases.length, 0);
   for (const suite of suites) {
     const matches = (fn: (typeof reference)[number]) => fn.sourcePath === suite.filePath && fn.functionName === suite.name;
     const target = reference.filter(matches), candidate = submitted.filter(matches);
@@ -61,6 +64,8 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
     let passed = 0;
     let repairsRemaining = 5;
     for (const test of suite.cases) {
+      const progress = { functionName: suite.name, test: test.title, index: privateTestCases.length + 1, total };
+      await options.report?.({ ...progress, stage: "starting" });
       const result: HomeworkTestResult = { filePath: suite.filePath, name: suite.name, title: test.title, passed: false, weight: suite.weight,
         expectedOutput: test.expectedOutput, outputMatchMode: test.outputMatchMode ?? "exact", execution: null };
       privateTestCases.push(result);
@@ -72,6 +77,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       }
       if (!prepared) {
         result.skippedReason = !candidate.length ? "missing" : candidate.length > 1 ? "ambiguous" : "signature";
+        await options.report?.({ ...progress, stage: "skipped" });
         continue;
       }
       result.execution = await execute(language, build(prepared.replacement()), suite, test);
@@ -82,6 +88,7 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
       await options.checkIsolation?.(language, suite, test, result.execution);
       result.passed = result.execution.passed;
       if (result.passed) passed++;
+      await options.report?.({ ...progress, stage: result.passed ? "passed" : "failed" });
     }
     results.push({ filePath: suite.filePath, name: suite.name, weight: suite.weight, passed, total: suite.cases.length });
   }

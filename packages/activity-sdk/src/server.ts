@@ -2,7 +2,7 @@ import type { GradebookActionService } from "./gradebook-actions";
 export * from "./gradebook-actions";
 import type { GradingReportExportHandler, SubmissionExportHandler, StudentActivityExportHandler } from "./submission-export";
 export * from "./submission-export";
-import type { ActivityStudentProgress, CurrentUser, AiGradingAction, AutomaticGradingOption, EvaluationFlag } from "@cognelo/contracts";
+import type { ActivityStudentProgress, CurrentUser, AiGradingAction, AutomaticGradingOption, EvaluationFlag, TestGradingProgress } from "@cognelo/contracts";
 import type { GradingReviewRequest } from "@cognelo/contracts";
 import type { ActivityLogCursor, ActivityLogEvidence, ActivityStudentActionList, ActivityBatchAction } from "@cognelo/contracts";
 import type { GradebookActionContext } from "./gradebook-actions";
@@ -185,6 +185,19 @@ export type PluginGradingHandler = (input: {
   signal?: AbortSignal;
 }) => Promise<PluginGradingResult | PluginGradingDeferredResult>;
 
+export type TestGradingTarget = { attemptId: string; groupId: string; pluginAttemptRef: string | null; componentIds?: string[] };
+export type StagedTestGrading = {
+  /** Run the suite once for the entire frozen submission. Preparation must be read-only. */
+  prepare: (input: { user: CurrentUser; courseId: string; activityId: string; teamId?: string; targets: TestGradingTarget[];
+    signal: AbortSignal; report: (progress: TestGradingProgress) => Promise<void> }) => Promise<{
+      payload: Record<string, unknown>; reviewReason?: string; feedbackByAttempt?: Record<string, Record<string, unknown>>
+    }>;
+  publish: (input: { activityId: string; targets: TestGradingTarget[]; payload: Record<string, unknown>;
+    transaction: Pick<PluginTeamworkTransaction, "execute" | "query"> }) => Promise<Array<{
+      attemptId: string; result: PluginGradingResult | PluginGradingDeferredResult
+    }>>;
+};
+
 export type PluginStudentGradeReportHandler = (input: {
   user: CurrentUser;
   courseId: string;
@@ -250,6 +263,7 @@ export type PluginAiGradingBatchGuidance = {
 };
 
 export type PluginAiFeedbackHandler = (input: {
+  signal?: AbortSignal;
   user: CurrentUser;
   courseId: string;
   groupId: string;
@@ -269,6 +283,8 @@ export type PluginAiFeedbackHandler = (input: {
   deferPublication?: boolean;
   /** Existing authorized feedback for component-specific assessment. */
   currentFeedback?: Record<string, unknown> | null;
+  /** The same run has already staged a scored deterministic component for this copy. */
+  hasStagedTestScore?: boolean;
 }) => Promise<PluginAiFeedbackResult>;
 
 export type PluginAiFeedbackTeacherReviewContext = {
@@ -528,6 +544,7 @@ export type ServerActivityPlugin = {
   };
   automaticGrading?: {
     activityTypeKeys: readonly string[];
+    stagedTests?: StagedTestGrading;
     list: (input: { user: CurrentUser; courseId: string; activityId: string;
       attempts: Array<{ id: string; groupId: string; pluginAttemptRef: string | null }> }) => Promise<AutomaticGradingOption[]>;
     evaluate?: (input: Parameters<PluginAiFeedbackHandler>[0] & { componentIds: string[]; currentFeedback: Record<string, unknown> | null }) => Promise<PluginAiFeedbackResult>;

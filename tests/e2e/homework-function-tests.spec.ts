@@ -6,7 +6,7 @@ import { homeworkModelFixture } from "./fixtures/homework-model";
 import { prisma, type Prisma } from "@cognelo/db";
 import { test, expect } from "./fixtures/bank-course";
 import { createCourseActivity, responseJson } from "./fixtures/activity-suite";
-import { createAuthenticatedApi } from "./fixtures/auth";
+import { createAuthenticatedApi, credentialsFor } from "./fixtures/auth";
 import { defaultHomeworkGrading } from "../../packages/plugin-activities/plugin-coding-homework-grader/src/rubric";
 
 for (const language of ["c", "python"] as const) {
@@ -409,7 +409,7 @@ for (const language of ["c", "python"] as const) {
       }
       const openTestResults = async () => {
         await page.goto(`/courses/${data.courseId}/gradebook/activities/${id}?report=students`);
-        const row = page.locator(".table-row-gradebook-detail").filter({ hasText: "student@cognelo.local" });
+        const row = page.locator(".table-row-gradebook-detail").filter({ hasText: credentialsFor("student").email });
         await row.getByRole("button", { name: /^Actions for / }).click();
         await page.getByRole("menuitem", { name: "Review and grade", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "Review and grade", exact: true });

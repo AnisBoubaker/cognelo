@@ -113,6 +113,7 @@ export async function getTeacherAttemptAiFeedbackReview(user: CurrentUser, cours
     gradingReviewRevision: gradingReviewRevision(allReviews),
     gradeId: selectedGrade?.id ?? null,
     gradeUpdatedAt: selectedGrade?.updatedAt.toISOString() ?? null,
+    gradeScore: selectedGrade?.normalizedScore ?? null,
     gradesReleased: attempt.gradebookItem.gradesReleased,
     participant: {
       id: attempt.participant.id,

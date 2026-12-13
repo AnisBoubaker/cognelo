@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@cognelo/activity-sdk/server", () => ({
+  resolvePluginAutomaticGrading: () => null,
   resolvePluginAiFeedbackHandler: vi.fn(),
   resolvePluginAiFeedbackTeacherReviewHandler: mocks.resolveTeacherReview
 }));

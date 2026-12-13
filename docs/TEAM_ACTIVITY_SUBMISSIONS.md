@@ -19,6 +19,8 @@ Automatic grading identifies the team by its section and team IDs. The component
 
 ## Implementation constraints and choices
 
+Homework function tests use the whole frozen team source as one unit. A batch decision publishes one completed suite for every eligible submitted teammate in a single transaction. Selecting an individual teammate still tests that same shared source once. Challenge answers and final teacher overrides remain individual.
+
 Core remains plugin-neutral. Capability-scoped lifecycle handlers expose private hand-in locks and react to membership changes through the host transaction, using the SDK's neutral query/execute pattern. Core resolves membership and owns assignment/grade effects; the Homework plugin owns its workspace, file audit, frozen artifact and question data. Plugins never import sibling implementations.
 
 The user confirmed that no real student submissions exist yet; no academic-data backfill is required for this delivery. Keep one physical frozen file collection per shared hand-in, with independent student question/answer records. The default individual workflow must pass its current regression suite. Membership changes and hand-in synchronize with grouping/workspace locks; late generation or stale file reads cannot restore access to an old workspace. Filesystem cleanup is idempotent and recoverable after the owning database transaction commits.

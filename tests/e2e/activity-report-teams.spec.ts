@@ -111,19 +111,22 @@ test("activity results group teammates and filter assigned sections from the tab
     const options = [{ id: "tests", kind: "component", standaloneRegrade: true, labels: { en: "Run tests" }, attemptIds },
       { id: "code", kind: "component", batchGuidance: true, labels: { en: "Assess code" }, attemptIds }];
     let created: Record<string, unknown> | undefined;
+    const testUnit = { attemptId: attemptIds[0], name: "Blue", status: "pending", error: null };
+    const testRun = { id: "team-test-fixture", activityId, status: "running", testRun: "batch", stopReason: null, completed: 0, total: 1, students: [testUnit] };
     await page.route(`**${report}/ai-grading-runs*`, route => {
       if (route.request().method() === "POST") {
         created = route.request().postDataJSON();
+        if (created?.testRun === "batch") return route.fulfill({ json: { run: testRun } });
         return route.fulfill({ status: 409, json: { error: { code: "FIXTURE_STOP", message: "Fixture stopped before grading." } } });
       }
       return route.fulfill({ json: { run: null, automaticGradingOptions: options } });
     });
     const regraded: string[] = [];
-    await page.route("**/gradebook/attempts/*/regrade", route => {
-      expect(route.request().postDataJSON().teamScope).toEqual(scope);
-      regraded.push(new URL(route.request().url()).pathname.split("/").at(-2)!);
-      return route.fulfill({ json: { result: null, componentSaved: true } });
+    await page.route("**/gradebook/ai-grading-runs/team-test-fixture/attempts/*", route => {
+      regraded.push(new URL(route.request().url()).pathname.split("/").at(-1)!);
+      return route.fulfill({ json: { run: { ...testRun, completed: 1, students: [{ ...testUnit, status: "completed" }] } } });
     });
+    await page.route("**/gradebook/ai-grading-runs/team-test-fixture", route => route.fulfill({ json: { run: { ...testRun, status: "completed", completed: 1 } } }));
     await page.route(`**${report}/ai-grading-batch`, route => {
       expect(route.request().postDataJSON().attemptIds.sort()).toEqual(attemptIds.slice(0, 2).sort());
       return route.fulfill({ json: { available: true, instructions: "Grade these copies.", templates: [] } });
@@ -143,7 +146,9 @@ test("activity results group teammates and filter assigned sections from the tab
     await expect(choice.getByText(/Eligible students: 2/)).toBeVisible();
     await choice.getByLabel("Assess code").uncheck();
     await choice.getByRole("button", { name: "Rerun automatic grading" }).click();
-    await expect.poll(() => [...regraded].sort()).toEqual(attemptIds.slice(0, 2).sort());
+    await expect.poll(() => regraded).toEqual([attemptIds[0]]);
+    expect(created?.teamScope).toEqual(scope);
+    expect((created?.attemptIds as string[]).sort()).toEqual(attemptIds.slice(0, 2).sort());
     await menuButton.click();
     await page.getByRole("menuitem", { name: "Run automatic grading for team" }).click();
     await choice.getByLabel("Run tests").uncheck();

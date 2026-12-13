@@ -6,7 +6,7 @@ import { api } from "./api";
 import { useI18n } from "./i18n";
 import { useNotifications } from "@cognelo/activity-ui";
 
-type Input = { attemptIds: string[]; instructions?: string; templateAttemptIds?: string[]; componentIds?: string[]; teamScope?: GradingTeamScope };
+type Input = { attemptIds: string[]; testRun?: "single" | "batch"; instructions?: string; templateAttemptIds?: string[]; componentIds?: string[]; teamScope?: GradingTeamScope };
 export function useAiGradingRun(courseId: string, activityId: string, onChanged: () => Promise<void>, groupId?: string) {
   const [options, setOptions] = useState<AutomaticGradingOption[]>([]);
   const [run, setRun] = useState<AiGradingRunSummary | null>(null);
@@ -33,7 +33,9 @@ export function useAiGradingRun(courseId: string, activityId: string, onChanged:
       if (!finished.current.has(next.id)) {
         finished.current.add(next.id);
         void onChangedRef.current().catch(() => {});
-        notifications.success(t(next.status === "completed" ? "courseDetail.aiFeedbackGenerated" : "aiGrading.discarded"));
+        if (next.testRun && next.status === "completed" && next.students.some(s => s.error)) {
+          notifications.warning(next.students.filter(s => s.error).map(s => `${s.name}: ${s.error}`).join("\n"));
+        } else notifications.success(t(next.status === "completed" ? (next.testRun ? "testGrading.saved" : "courseDetail.aiFeedbackGenerated") : "aiGrading.discarded"));
       }
     } else setRun(current => !next || (current?.id === next.id && current.status === "review" && next.status === "running") ? current : next);
   }, [notifications, t]);
@@ -72,9 +74,9 @@ export function useAiGradingRun(courseId: string, activityId: string, onChanged:
         if (active) setError(t("aiGrading.connectionLost"));
       } finally { polling = false; }
     };
-    const timer = setInterval(() => void poll(), 3000);
+    const timer = setInterval(() => void poll(), run?.testRun ? 1000 : 3000);
     return () => { active = false; clearInterval(timer); };
-  }, [runId, courseId, accept, t]); // Keep the heartbeat schedule stable while progress changes.
+  }, [runId, run?.testRun, courseId, accept, t]);
 
   const start = async (input: Input) => {
     setError(""); setBusy(true);

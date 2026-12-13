@@ -116,6 +116,23 @@ export const frMessages = {
     "updated": "Consignes mises à jour pour {count} activités.",
     "error": "Impossible de remplacer les consignes de notation IA."
 },
+  testGrading: {
+    confirmTeam: "Exécuter tous les tests une fois sur la remise commune de {team} ?",
+    confirmBatch: "Exécuter les tests sur {count} remises ? Le code partagé de chaque équipe sera testé une seule fois.",
+    running: "Exécution des tests du devoir",
+    show: "Afficher les détails",
+    hide: "Masquer les détails",
+    output: "Journal des tests",
+    preparing: "Préparation des remises…",
+    starting: "En cours",
+    passed: "Réussi",
+    failed: "Échoué",
+    skipped: "Ignoré",
+    progress: "{completed} remises traitées sur {total}",
+    stopped: "Correction des tests arrêtée",
+    decision: "Conservez les résultats des étudiants ou des équipes dont la correction est terminée, ou abandonnez cette correction. Les remises inachevées conservent leurs notes et rapports précédents.",
+    saved: "Résultats des tests enregistrés.",
+  },
   aiGrading: {
     "stoppedTitle": "Évaluation par IA arrêtée",
     "completed": "Copies évaluées ({count})",

@@ -1,7 +1,8 @@
+import { stagedHomeworkTests } from "./staged-tests";
 import { homeworkSourceLanguage } from "./source-language";
 import { homeworkGenerateFunctionTests, homeworkApproveFunctionTest, homeworkValidateFunctionTests } from "./function-test-service";
 import { homeworkGradebookActionService } from "./gradebook-actions";
-import { gradeHomeworkFunctions, evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags, homeworkAutomaticGrading } from "./rubric-grading";
+import { evaluateHomeworkWithAi, createHomeworkFeedbackDraft, getHomeworkTeacherSubmission, reviseHomeworkTeacherFeedback, homeworkGradeCompletions, getHomeworkGradingTemplate, homeworkChallengeAssessmentActions, homeworkEvaluationFlags, homeworkAutomaticGrading } from "./rubric-grading";
 import { homeworkSharedGrading } from "./shared-rubric";
 import { exportHomeworkGradingReport } from "./grading-report";
 import { homeworkRubricRoutes } from "./rubric-routes";
@@ -72,7 +73,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     }
   },
   sharedGrading: homeworkSharedGrading,
-  automaticGrading: homeworkAutomaticGrading,
+  automaticGrading: { ...homeworkAutomaticGrading, stagedTests: stagedHomeworkTests },
   gradeCompletion: { activityTypeKeys: ["coding-homework-grader"], getCompletions: homeworkGradeCompletions },
   evaluationFlags: { activityTypeKeys: ["coding-homework-grader"], getFlags: homeworkEvaluationFlags },
   studentGradeReport: { activityTypeKeys: ["coding-homework-grader"], getReport: getHomeworkStudentGradeReport },
@@ -174,7 +175,6 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     codingHomeworkGradebookFileRoute,
     codingHomeworkReprocessRoute
   ],
-  grading: { gradeAttempt: gradeHomeworkFunctions },
   hooks: {
     onCourseActivityPublishedToBank: async ({ activity, bankActivityId }) => {
       if (activity.activityType.key === "coding-homework-grader") await copyCourseCodingHomeworkAuthoringToBankActivity({ activityId: activity.id, bankActivityId });

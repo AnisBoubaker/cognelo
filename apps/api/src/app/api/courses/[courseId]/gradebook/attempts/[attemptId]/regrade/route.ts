@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { resolvePluginGradingHandler } from "@cognelo/activity-sdk/server";
+import { resolvePluginAutomaticGrading, resolvePluginGradingHandler } from "@cognelo/activity-sdk/server";
+import { regradeTestUnit } from "@cognelo/core";
 import { AppError, assertGradingTeamAttempts, getActivityAttemptRegradeContext, getActivityGradingReviews, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, regradeTestAttempt, requestActivityGradingReview } from "@cognelo/core";
 import { GradingTeamScopeSchema } from "@cognelo/contracts";
 import { prisma, type Prisma } from "@cognelo/db";
@@ -27,6 +28,9 @@ export async function POST(request: NextRequest, { params }: Params) {
       }
       return json(await regradeTestAttempt(user, courseId, attemptId, reason));
     }
+    if (resolvePluginAutomaticGrading(context.activityTypeKey)?.stagedTests) return json(await regradeTestUnit(
+      user, courseId, context.activityId, attemptId, teamScope, request.signal, reason ?? undefined
+    ));
     const gradeAttempt = resolvePluginGradingHandler(context.activityTypeKey);
 
     if (!gradeAttempt) {

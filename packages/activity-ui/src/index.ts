@@ -17,6 +17,7 @@ export * from "./monaco-code-editor";
 export { MonacoModelScope, MonacoModelGroup, useMonacoModelStore } from "./monaco-model-scope";
 export * from "./notifications";
 export * from "./progress-dialog";
+export * from "./test-grading-details";
 export * from "./rich-text-editor";
 export * from "./unsaved-changes";
 

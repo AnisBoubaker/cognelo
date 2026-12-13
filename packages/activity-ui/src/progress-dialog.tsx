@@ -18,6 +18,7 @@ export type ProgressDialogProps = {
   message?: ReactNode;
   progress?: number | null;
   progressSummary?: ReactNode;
+  details?: ReactNode;
   status?: ProgressDialogStatus;
   error?: ReactNode;
   closeLabel?: string;
@@ -35,6 +36,7 @@ export function ProgressDialog({
   message,
   progress,
   progressSummary,
+  details,
   status = "running",
   error,
   closeLabel,
@@ -69,9 +71,10 @@ export function ProgressDialog({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Tab" && statusRef.current === "running") {
-        const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+        const buttons = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled), [tabindex="0"]') ?? []);
         if (!buttons.length) { event.preventDefault(); dialogRef.current?.focus(); }
-        else if (event.shiftKey || document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
+        else if (event.shiftKey && (document.activeElement === buttons[0] || document.activeElement === dialogRef.current)) { event.preventDefault(); buttons.at(-1)?.focus(); }
+        else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
         return;
       }
       if (event.key !== "Escape") return;
@@ -129,6 +132,7 @@ export function ProgressDialog({
           </div>
           {error ? <div className="error">{error}</div> : null}
         </div>
+        {details}
         {status === "running" && onCancel && cancelLabel ? <div className="row">
           <button type="button" onClick={onCancel} disabled={cancelling}><ActionIcon name="close" />{cancelLabel}</button>
         </div> : null}

@@ -2,7 +2,7 @@
 import { providedTargetsSchema } from "../provided-targets";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, MarkdownRenderer, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
+import { ActionIcon, MarkdownRenderer, ProgressDialog, TestGradingDetails, testGradingPercent, useNotifications, type ReportTestRun, type TestRunUpdate } from "@cognelo/activity-ui";
 import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, isHomeworkFeedback, objectRecord, type HomeworkComponent, type HomeworkRubricFeedback, type HomeworkRubricScore } from "../rubric";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
 import { homeworkRubricCopy } from "./rubric-copy";
@@ -27,14 +27,16 @@ export const homeworkReviewLabels = {
 };
 
 export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runTests,
-  maxScore = 100, recordedGrade }: {
+  maxScore = 100, recordedGrade, t }: {
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
-  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runTests?: (signal: AbortSignal) => Promise<void>;
+  readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
+  t: (key: string) => string;
   maxScore?: number; recordedGrade?: number | null;
 }) {
   const copy = homeworkRubricCopy(locale), labels = homeworkReviewLabels[locale], testLabels = reviewTestLabels[locale];
   const [tab, setTab] = useState("overview"), id = useId();
   const [running, setRunning] = useState(false);
+  const [update, setUpdate] = useState<TestRunUpdate | null>(null);
   const operation = useRef<AbortController | null>(null);
   const notifications = useNotifications();
   useEffect(() => () => {
@@ -64,8 +66,9 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
     const controller = new AbortController();
     operation.current = controller;
     setRunning(true);
+    setUpdate(null);
     try {
-      await runTests(controller.signal);
+      await runTests(controller.signal, setUpdate);
     } catch (error) {
       if (!controller.signal.aborted && error instanceof Error) notifications.error(error.message);
     } finally {
@@ -129,6 +132,10 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       }) : <p className="muted">{labels.noQuestions}</p>)}
     </section>
     {running && createPortal(<ProgressDialog open title={testLabels.rerun} progressLabel={testLabels.running}
+      progress={testGradingPercent(update?.run)}
+      details={<TestGradingDetails run={update?.run} locale={locale} t={t} />}
+      message={update?.finalizing ? t("aiGrading.saving") : update?.run.students[0]?.name}
+      cancelling={update?.finalizing}
       cancelLabel={labels.cancel} onCancel={() => operation.current?.abort()} />, document.body)}
   </div>;
 }

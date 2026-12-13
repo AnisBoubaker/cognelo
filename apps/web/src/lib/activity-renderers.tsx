@@ -1,3 +1,4 @@
+import type { ReportTestRun } from "@cognelo/activity-ui";
 import type { ComponentProps, ComponentType, ElementType, ReactNode } from "react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -149,7 +150,7 @@ export type AiFeedbackReviewRendererContext = {
   feedback: Record<string, unknown>;
   submission: Record<string, unknown>;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;
-  onRunTests?: (signal: AbortSignal) => Promise<void>;
+  onRunTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
   readOnly?: boolean;
   maxScore?: number;
   recordedGrade?: number | null;

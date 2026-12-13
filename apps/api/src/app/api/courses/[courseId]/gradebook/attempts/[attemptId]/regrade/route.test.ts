@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   requireUser: vi.fn()
 }));
 
-vi.mock("@cognelo/activity-sdk/server", () => ({ resolvePluginGradingHandler: () => mocks.gradeAttempt }));
+vi.mock("@cognelo/activity-sdk/server", () => ({ resolvePluginAutomaticGrading: () => null, resolvePluginGradingHandler: () => mocks.gradeAttempt }));
 vi.mock("@cognelo/core", () => ({
   AppError: class AppError extends Error {},
   getActivityAttemptRegradeContext: mocks.getContext,

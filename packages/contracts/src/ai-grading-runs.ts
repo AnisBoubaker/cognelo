@@ -7,6 +7,7 @@ export const GradingTeamScopeSchema = z.object({
 export type GradingTeamScope = z.infer<typeof GradingTeamScopeSchema>;
 
 export const AiGradingRunCreateSchema = z.object({
+  testRun: z.enum(["single", "batch"]).optional(),
   teamScope: GradingTeamScopeSchema.optional(),
   attemptIds: z.array(z.string().min(1)).min(1).max(500),
   instructions: z.string().trim().min(1).max(8000).optional(),
@@ -30,6 +31,8 @@ export const AutomaticGradingOptionSchema = z.object({
 export type AutomaticGradingOption = z.infer<typeof AutomaticGradingOptionSchema>;
 export const AiGradingRunActionSchema = z.object({ action: z.enum(["heartbeat", "cancel", "interrupt", "keep", "discard", "finish"]) }).strict();
 export type AiGradingRunSummary = {
+  testRun?: "single" | "batch";
+  testProgress?: Array<TestGradingProgress & { at: string; unit: string }>;
   id: string;
   activityId: string;
   status: "running" | "review" | "completed" | "discarded";
@@ -37,4 +40,9 @@ export type AiGradingRunSummary = {
   completed: number;
   total: number;
   students: Array<{ attemptId: string; name: string; status: "pending" | "processing" | "completed" | "failed"; error: string | null }>;
+};
+
+export type TestGradingProgress = {
+  functionName: string; test: string; index: number; total: number;
+  stage: "starting" | "passed" | "failed" | "skipped";
 };

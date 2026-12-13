@@ -19,7 +19,13 @@ The browser drives one target request at a time, with a heartbeat every 10–12 
 
 Model calls occur outside database transactions. Preparation captures the attempt, existing grade, and every child revision. A short serializable transaction rechecks those revisions, publishes plugin artifacts, writes all child feedback/grades, recomputes the parent total, and records ordinary grade events plus research/course audit events. Keeping a subset of completed students uses the same transaction for that entire selected set. A stale/reopened/deleted submission, competing regrade, or changed grade rejects the save without overwriting a newer teacher decision. The run remains available to discard. No partial Test is committed, and release flags remain unchanged.
 
-The legacy direct Test AI endpoint also stages every child and commits them together, protecting callers outside the new run UI. Automatic deterministic regrading and manual review retain their separate contracts; this document governs AI evaluation.
+The legacy direct Test AI endpoint also stages every child and commits them together, protecting callers outside the new run UI.
+
+### Programming Homework test grading
+
+The same run controller supports single and batch homework test grading. The server expands a selected teammate to the authorized submitted members of the same team. Each team has one execution claim on its frozen code, one progress stream, and one private staging row. Individual hand-ins have their own claims. A transaction publishes the whole unit, with fresh membership, submission, assignment, reference and grade checks. If a rubric is selected alongside tests, members retain their individual assessment evidence and the shared tests run once. Keep excludes unfinished units and isolation-only diagnostics from an interrupted run. Normal completion can record a required review instead of a grade. Discard deletes staged test payloads. Single cancellation discards immediately. Previously accepted Judge0 jobs may finish in the sandbox, but late responses cannot publish an interrupted unit.
+
+The progress dialog’s **Show details** control displays up to 100 recent messages for the current unit, with timestamps, case names, functions and test outcomes. The details are available only to the authorized grader. The service rechecks cancellation between test cases and while a runner request is in flight.
 
 ## Plugin contract
 
@@ -38,6 +44,8 @@ Team-menu runs retain the section and team IDs in run guidance. Creation, prepar
 The host never updates plugin tables directly, deletes immutable model evidence, runs code during publication, or stores private provider credentials in a run. Submitted answers and authored configurations remain untouched.
 
 ## Migration and verification
+
+Homework test staging uses the additive `202612130001_staged_test_results` migration and the existing grading run table. `homework-test-grading-cancel.spec.ts` exercises local Judge0 with individual and shared hand-ins, verifies a single suite per team, and checks Keep, Discard and the single-review progress panel.
 
 Migration `202610310001_atomic_ai_grading_runs` adds the core run table and indexes idempotently. Apply through `npm run db:migrate:all` and restart application services so they load the generated client. There are no environment-variable or execution-service changes.
 

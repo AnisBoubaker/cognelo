@@ -269,6 +269,7 @@ model SystemLogEvent {
 }
 
 model AiGradingRun {
+  stagedTestResults StagedTestResult[]
   id          String   @id @default(cuid())
   courseId    String
   activityId  String
@@ -286,6 +287,14 @@ model AiGradingRun {
   updatedAt   DateTime @updatedAt
 
   @@index([courseId, activityId, actorUserId, createdAt])
+}
+
+model StagedTestResult {
+  runId     String
+  attemptId String
+  payload   Json
+  run       AiGradingRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  @@id([runId, attemptId])
 }
 
 model BackgroundJob {

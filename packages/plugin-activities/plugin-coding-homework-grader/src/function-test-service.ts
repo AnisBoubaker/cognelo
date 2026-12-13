@@ -163,7 +163,7 @@ export const homeworkApproveFunctionTest: PluginRouteDefinition = {
   }
 };
 
-export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], signal?: AbortSignal) {
+export async function runSavedHomeworkTests(activityId: string, language: string, suites: HomeworkFunctionSuite[], files: Array<{ path: string; sizeBytes: bigint; sha256: string; storedName: string }>, cases: HomeworkTestResult[], signal?: AbortSignal, report?: (event: import("@cognelo/contracts").TestGradingProgress) => Promise<void>) {
   if (language !== "c" && language !== "python") throw new AppError(409, "HOMEWORK_TEST_LANGUAGE", "Function grading supports C and Python.");
   const owner = { ownerKind: "course_activity" as const, ownerId: activityId };
   const requirementSet = await prisma.pluginCodingHomeworkSubmissionRequirementSet.findUnique({ where: { activityId }, select: { requirements: true } });
@@ -192,7 +192,7 @@ export async function runSavedHomeworkTests(activityId: string, language: string
   const execute = await homeworkJudge0Executor(language, signal);
   const referenceNames = new Set(reference.functions.map(fn => fn.functionName));
   let originalBuild: boolean | undefined;
-  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, prepare: execute.prepare,
+  const result = await evaluateFunctionTests(reference.files, student, suites, execute, { cases, report, prepare: execute.prepare,
     protectedNames, providedPaths: new Set(rules.providedFiles),
     async checkIsolation(lang, suite, test, run) {
       if (!suite.weight || run.passed) return;

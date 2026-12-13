@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef } from "react";
-import { ActionIcon, DialogHeader, ProgressDialog, useBodyScrollLock } from "@cognelo/activity-ui";
+import { ActionIcon, DialogHeader, ProgressDialog, TestGradingDetails, testGradingPercent, useBodyScrollLock } from "@cognelo/activity-ui";
 import { useI18n } from "../lib/i18n";
 import type { useAiGradingRun } from "../lib/use-ai-grading-run";
 
 export function AiGradingRunDialog({ grading }: { grading: ReturnType<typeof useAiGradingRun> }) {
   const { run, busy, finalizing, error, act } = grading;
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const dialog = useRef<HTMLElement>(null);
   const review = run?.status === "review";
   useBodyScrollLock(review);
@@ -17,11 +17,13 @@ export function AiGradingRunDialog({ grading }: { grading: ReturnType<typeof use
     return () => previous?.focus();
   }, [review]);
   if (!run) return error ? <p className="error" role="alert">{error}</p> : null;
-  if (!review) return <ProgressDialog open title={t("courseDetail.aiAssessmentRunning")}
-    eyebrow={t("courseDetail.gradebookEyebrow")} progressLabel={t("courseDetail.aiAssessmentRunning")}
-    progress={run.total ? run.completed / run.total * 100 : 0}
-    progressSummary={t("aiGrading.progress", { completed: run.completed, total: run.total })}
-    message={error || t(finalizing ? "aiGrading.saving" : "aiGrading.stagingHelp")} cancelLabel={t(busy && !finalizing ? "aiGrading.cancelling" : "common.cancel")}
+  const activeUnit = run.testRun && run.students.find(student => student.status === "processing");
+  if (!review) return <ProgressDialog open title={t(run.testRun ? "testGrading.running" : "courseDetail.aiAssessmentRunning")}
+    eyebrow={t("courseDetail.gradebookEyebrow")} progressLabel={t(run.testRun ? "testGrading.running" : "courseDetail.aiAssessmentRunning")}
+    progress={run.testRun ? testGradingPercent(run) : run.total ? run.completed / run.total * 100 : 0}
+    progressSummary={t(run.testRun ? "testGrading.progress" : "aiGrading.progress", { completed: run.completed, total: run.total })}
+    details={run.testRun && <TestGradingDetails run={run} locale={locale} t={t} />}
+    message={error || (finalizing ? t("aiGrading.saving") : activeUnit ? activeUnit.name : t(run.testRun ? "testGrading.preparing" : "aiGrading.stagingHelp"))} cancelLabel={t(busy && !finalizing ? "aiGrading.cancelling" : "common.cancel")}
     cancelling={busy} onCancel={() => void act("cancel")} />;
   const completed = run.students.filter(student => student.status === "completed");
   const pending = run.students.filter(student => student.status !== "completed");
@@ -34,8 +36,8 @@ export function AiGradingRunDialog({ grading }: { grading: ReturnType<typeof use
         else if (event.shiftKey && (document.activeElement === buttons[0] || document.activeElement === dialog.current)) { event.preventDefault(); buttons.at(-1)?.focus(); }
         else if (!event.shiftKey && document.activeElement === buttons.at(-1)) { event.preventDefault(); buttons[0].focus(); }
       }}>
-      <DialogHeader closeLabel={t("common.close")}><h2 id="ai-grading-recovery-title">{t("aiGrading.stoppedTitle")}</h2></DialogHeader>
-      <p>{t("aiGrading.decisionHelp")}</p>
+      <DialogHeader closeLabel={t("common.close")}><h2 id="ai-grading-recovery-title">{t(run.testRun ? "testGrading.stopped" : "aiGrading.stoppedTitle")}</h2></DialogHeader>
+      <p>{t(run.testRun ? "testGrading.decision" : "aiGrading.decisionHelp")}</p>
       {error ? <p className="error" role="alert">{error}</p> : null}
       <div className="ai-grading-recovery-lists">
         <section><h3>{t("aiGrading.completed", { count: completed.length })}</h3>
