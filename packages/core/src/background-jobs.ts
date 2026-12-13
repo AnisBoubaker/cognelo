@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Prisma, prisma } from "@cognelo/db";
+import { boundedLogDetail, captureSystemLog } from "./system-log-events";
 
 export type BackgroundJobStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
 
@@ -294,7 +295,7 @@ async function failBackgroundJob(
   const now = new Date();
   const runAfter = failure.runAfter ?? new Date(now.getTime() + retryDelayMs(job.attempts));
 
-  await prisma.$executeRawUnsafe(
+  const changed = await prisma.$executeRawUnsafe(
     `UPDATE "BackgroundJob"
      SET "status" = $2::"BackgroundJobStatus",
          "error" = $3::jsonb,
@@ -310,6 +311,12 @@ async function failBackgroundJob(
     status === "queued" ? runAfter : job.runAfter,
     now, job.lockedBy
   );
+  if (changed && status === "failed") {
+    const raw = boundedLogDetail(JSON.stringify({ queue: job.queue, handler: job.handlerKey, error: failure.error }));
+    const code = typeof failure.error.code === "string" ? failure.error.code : "BACKGROUND_JOB_FAILED";
+    const entry = captureSystemLog("worker", code, raw);
+    console.error("system_event", JSON.stringify(entry), raw);
+  }
 }
 
 function normalizeJobError(error: unknown) {

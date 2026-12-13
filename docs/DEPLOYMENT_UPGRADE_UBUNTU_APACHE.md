@@ -18,6 +18,8 @@ Activity IP controls add the empty core `ActivityIpObservation` table through `2
 
 ## Before starting
 
+Administrator system logs require core migration `202612120001_system_logs` through `npm run db:migrate:all`. The existing `EMAIL_CREDENTIALS_ENCRYPTION_KEY` protects raw details. After migration, import the desired historical period from the matching instance’s API service using the [journal import procedure](SYSTEM_ERRORS.md#existing-journal-events-and-outage-recovery).
+
 You need:
 
 - SSH and sudo access to the application server;

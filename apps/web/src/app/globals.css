@@ -2075,6 +2075,28 @@ a.card:hover,
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.system-log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.system-log-table { overflow-x: auto; }
+.system-log-table table { border-collapse: collapse; width: 100%; }
+.system-log-table th, .system-log-table td {
+  padding: 10px;
+  text-align: start;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+.system-log-table td p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.system-log-raw {
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .settings-layout {
   align-items: start;
   display: grid;

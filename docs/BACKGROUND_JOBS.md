@@ -1,5 +1,7 @@
 # Durable background jobs
 
+A handler that reaches terminal failure records an instance [system event](SYSTEM_ERRORS.md#administrator-system-logs) with its failure code. The raw detail contains the queue, handler and recorded error. Retries and cancelled claims do not produce terminal-failure events.
+
 Core stores queue records in PostgreSQL and dispatches registered handlers. Enqueue accepts an optional database transaction, allowing an activity's frozen submission and its processing job to commit together. Idempotency keys prevent duplicate jobs.
 
 Claims are serialized briefly with an advisory lock, then ordered by priority and creation time. `registerBackgroundJobQueueLimit` sets a server-wide queue ceiling across API workers; trusted `concurrencyGroup`/`concurrencyLimit` metadata further limits a class/activity. `updateBackgroundJobConcurrency` changes waiting work without restarting active jobs. Each worker replenishes independent execution slots rather than waiting for an entire batch.

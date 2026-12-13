@@ -255,6 +255,19 @@ model ExecutionRunner {
   @@index([updatedById])
 }
 
+model SystemLogEvent {
+  id         String   @id
+  occurredAt DateTime
+  type       String
+  code       String
+  systemCode String?
+  httpStatus Int?
+  rawDetails String?
+
+  @@index([occurredAt, id])
+  @@index([type, occurredAt, id])
+}
+
 model AiGradingRun {
   id          String   @id @default(cuid())
   courseId    String

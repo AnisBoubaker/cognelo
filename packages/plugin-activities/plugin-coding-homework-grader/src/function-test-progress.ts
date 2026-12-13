@@ -1,4 +1,4 @@
-import { AppError } from "@cognelo/core";
+import { AppError, logSystemFailure } from "@cognelo/core";
 import { systemErrorMessage } from "@cognelo/contracts";
 import type { HomeworkTestGenerationProgress } from "./function-tests";
 
@@ -21,7 +21,7 @@ export function homeworkTestProgress(signal: AbortSignal, generate: (
       } catch (error) {
         if (active.aborted) return;
         const status = error instanceof AppError ? error.status : 500;
-        if (status >= 500) console.error("homework_test_generation_failed", { code: error instanceof AppError ? error.code : "INTERNAL_ERROR" });
+        if (status >= 500) logSystemFailure(error, "SYS-006", error instanceof AppError ? error.code : "INTERNAL_ERROR", status);
         const envelope = status < 500 && error instanceof AppError
           ? { code: error.code, message: error.message }
           : { code: error instanceof AppError ? error.code : "INTERNAL_ERROR", systemCode: "SYS-006",

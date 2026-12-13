@@ -1463,6 +1463,8 @@ sudo -u instance1 git -C /srv/cognelo/instance1/repository \
 
 ## 18. Logs and troubleshooting
 
+Instance administrators can use **Settings → System logs** to filter backend incidents and reveal encrypted raw diagnostics. Configure the existing instance credential encryption key for detail capture. For retained incidents from earlier releases or database outages, follow the [single-unit journal import procedure](SYSTEM_ERRORS.md#existing-journal-events-and-outage-recovery).
+
 ```bash
 # Node services
 sudo journalctl -u instance1-api -n 200 --no-pager

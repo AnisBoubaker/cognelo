@@ -31,6 +31,7 @@
     "db:seed": "npm run db:seed --workspace @cognelo/db",
     "db:studio": "npm run db:studio --workspace @cognelo/db",
     "media:gc": "set -a && . ./.env && set +a && npx tsx scripts/media-gc.ts",
+    "system-logs:import": "set -a && . ./.env && set +a && tsx scripts/import-system-logs.ts",
     "media:gc:delete": "set -a && . ./.env && set +a && npx tsx scripts/media-gc.ts --delete",
     "production:bootstrap": "set -a && . ./.env && set +a && npx tsx scripts/bootstrap-production.ts",
     "pdf:install-browser": "playwright install chromium",

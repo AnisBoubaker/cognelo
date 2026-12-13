@@ -46,6 +46,36 @@ export const enMessages = {
     "tooLarge": "This course exceeds the export limit. Contact your teacher.",
     "busy": "Other exports are running. Please try again shortly."
 },
+  systemLogs: {
+    adminOnly: "Only administrators can view system logs.",
+    title: "System logs",
+    navText: "Instance errors and operational events",
+    from: "From",
+    to: "Through",
+    type: "Event type",
+    all: "All types",
+    apply: "Apply filters",
+    date: "Date and time",
+    event: "Event",
+    show: "Show raw details",
+    hide: "Hide raw details",
+    noDetails: "No raw details were stored for this event.",
+    empty: "No system events match these filters.",
+    loadError: "Could not load system logs.",
+    previous: "Previous",
+    next: "Next",
+    uploadStorage: "Homework upload rejected because the disk would have less than 1 GiB free after saving the files.",
+    types: {
+      server: "Server",
+      database: "Database",
+      storage: "Storage",
+      runner: "Execution runner",
+      ai: "AI service",
+      email: "Email delivery",
+      session: "Session rejected",
+      worker: "Background worker",
+    }
+  },
   systemErrors: {
     message: "System error ({code}).",
     ...SYSTEM_ERRORS

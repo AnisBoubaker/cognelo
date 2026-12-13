@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { Prisma } from "@cognelo/db";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Prisma, prisma } from "@cognelo/db";
 import { z } from "zod";
 
 vi.mock("@cognelo/config", () => ({
@@ -17,6 +17,7 @@ const { listContentTypeDefinitions } = await import("@cognelo/content-type-sdk")
 const { listServerContentTypePlugins } = await import("@cognelo/content-type-sdk/server");
 
 describe("API HTTP helpers", () => {
+  beforeEach(() => { vi.spyOn(prisma.systemLogEvent, "create").mockResolvedValue({} as never); });
   afterEach(() => vi.unstubAllEnvs());
 
   it("returns a database support code without private details in production and logs the same code", async () => {
@@ -28,7 +29,8 @@ describe("API HTTP helpers", () => {
     await expect(response.json()).resolves.toEqual({ error: {
       code: "INTERNAL_ERROR", systemCode: "SYS-002", message: "System error (SYS-002)."
     } });
-    expect(log).toHaveBeenCalledWith("system_error", { systemCode: "SYS-002", code: "INTERNAL_ERROR" }, outage);
+    expect(log).toHaveBeenCalledWith("system_error", expect.stringContaining('"systemCode":"SYS-002"'), outage);
+    expect(prisma.systemLogEvent.create).toHaveBeenCalledWith({ data: expect.objectContaining({ type: "database", code: "INTERNAL_ERROR", httpStatus: 503 }) });
   });
 
   it("shows actionable development diagnostics without copying raw exceptions", async () => {

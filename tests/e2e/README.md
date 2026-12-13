@@ -146,6 +146,8 @@ After navigating between Test exercises, wait for the destination heading and sa
 
 ## Run locally
 
+`system-logs.spec.ts` verifies the administrator’s three-day default, date/type filters, explicit raw-detail fetch and hide, and denial of both endpoints to a learner. It uses synthetic encrypted diagnostics in the local database and removes the entries at teardown.
+
 ### AI fixture isolation
 
 Never temporarily replace the shared teacher/admin account's AI preferences to route a test through a mock. Concurrent local/manual submissions can freeze that mock connection at hand-in, and restoring a whole metadata snapshot during cleanup can discard unrelated changes. A provider's generic fixture response also bypasses the actual language/question-design policy; it is not evidence of real-model quality.

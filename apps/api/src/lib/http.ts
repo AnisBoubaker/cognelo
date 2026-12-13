@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { getServerEnv } from "@cognelo/config";
 import { systemErrorMessage } from "@cognelo/contracts";
-import { AppError, readBoundedJson, refreshAuthSession, verifyAuthToken, trustedActivityClientIp, withActivityRequestIp } from "@cognelo/core";
+import { AppError, logSystemFailure, readBoundedJson, refreshAuthSession, verifyAuthToken, trustedActivityClientIp, withActivityRequestIp } from "@cognelo/core";
 import "@cognelo/plugin-registry/server";
 export { AUTH_COOKIE, validateCsrfOrigin } from "./csrf";
 import { AUTH_COOKIE } from "./csrf";
@@ -126,7 +126,7 @@ export async function handleRoute(handler: () => Promise<Response>) {
     const systemCode = error instanceof AppError ? "SYS-006" : classifySystemError(error);
     const code = error instanceof AppError ? error.code : "INTERNAL_ERROR";
     const status = error instanceof AppError ? error.status : ["SYS-002", "SYS-005"].includes(systemCode) ? 503 : 500;
-    console.error("system_error", { systemCode, code }, error);
+    logSystemFailure(error, systemCode, code, status);
     return json({ error: { code, systemCode, message: systemErrorMessage(systemCode, process.env.NODE_ENV === "development") } }, { status });
   }
 }

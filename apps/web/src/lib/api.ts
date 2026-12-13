@@ -1,5 +1,6 @@
 import { localizedActivityIpError } from "./activity-ip-errors";
 import type { GradingReview } from "@cognelo/contracts";
+import type { SystemLogPage, SystemLogQuery } from "@cognelo/contracts";
 import type { StudentCourseExportPolicy } from "@cognelo/contracts";
 import type { CodingPracticeRunAllowance } from "@cognelo/plugin-coding-exercises";
 import type { GradebookActionDefinition } from "@cognelo/activity-sdk";
@@ -1706,6 +1707,10 @@ export const api = {
   finalizeClosedActivityContent: (courseId: string, groupId: string, activityId: string) => request<{ access: ActivityContentAccess }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/content-access`, { method: "POST" }),
   applicationTime: () => request<{ timeZone: string; serverNow: string }>("/application-time"),
   applicationTimeSettings: () => request<ApplicationTimeSettingsDto>("/settings/time"),
+  systemLogs: (filters: SystemLogQuery, signal?: AbortSignal) =>
+    request<SystemLogPage>(`/settings/system-logs?${new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== undefined))}`, { signal }),
+  systemLogDetails: (id: string, signal?: AbortSignal) =>
+    request<{ details: string | null }>(`/settings/system-logs/${encodeURIComponent(id)}/details`, { signal }),
   studentCourseExportPolicy: () => request<StudentCourseExportPolicy>("/settings/course-exports"),
   updateStudentCourseExportPolicy: (input: StudentCourseExportPolicy) => request<StudentCourseExportPolicy>("/settings/course-exports", { method: "PUT", body: JSON.stringify(input) }),
   userProfilePolicy: () => request<UserProfilePolicy>("/settings/users"),

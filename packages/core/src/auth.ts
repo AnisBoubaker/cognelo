@@ -4,6 +4,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { ActivateAccountInputSchema, type CourseGroupParticipantRole, type CurrentUser } from "@cognelo/contracts";
 import { prisma } from "@cognelo/db";
 import { AppError, unauthorized } from "./errors";
+import { captureSystemLog } from "./system-log-events";
 
 const encoder = new TextEncoder();
 
@@ -244,7 +245,9 @@ function logSessionRejection(reason: SessionRejectionReason, userId?: string, se
   const sessionReference = userId && secret
     ? createHmac("sha256", secret).update(`auth-session:${userId}`).digest("hex").slice(0, 16)
     : undefined;
-  console.warn(JSON.stringify({ event: "auth_session_rejected", reason, ...(sessionReference ? { sessionReference } : {}) }));
+  const diagnostic = { event: "auth_session_rejected", reason, ...(sessionReference ? { sessionReference } : {}) };
+  const entry = captureSystemLog("session", reason.toUpperCase(), JSON.stringify(diagnostic));
+  console.warn(JSON.stringify({ ...diagnostic, logId: entry.id }));
 }
 
 async function ensureStudentRole(userId: string, tx: StudentAccessDb = prisma) {

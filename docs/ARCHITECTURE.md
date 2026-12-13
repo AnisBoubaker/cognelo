@@ -45,6 +45,8 @@ The API applies centralized Origin-based CSRF protection to unsafe browser reque
 
 Shared API/client boundaries carry stable [system error codes](SYSTEM_ERRORS.md) for infrastructure and unexpected failures, preserving existing machine codes while withholding raw diagnostics. Production displays a localized system-error label with its support code; development adds fixed guidance. JSON and shared progress responses follow the same policy.
 
+Core records instance system events independently of course audit history. Administrators can filter summary records in Settings and explicitly retrieve an individual encrypted diagnostic through a separate authorized endpoint. The private instance journal provides recovery when database logging is unavailable. See [System logs](SYSTEM_ERRORS.md#administrator-system-logs).
+
 A running progress dialog temporarily yields to shared confirmation prompts, allowing a teacher to accept or cancel a live edit. The shared `DialogProvider` queues promise-based confirmations and text prompts on the accessible `ConfirmationDialog`. Application and plugin UI use this layer instead of native browser modal APIs; only explicitly sandboxed learner-authored previews may expose those APIs.
 
 The shared `useBodyScrollLock` coordinates progress dialogs, picker/filter overlays, and full-screen rich-text editors. Locks are counted per document body, support either cleanup order, and restore the original overflow only after the last owner closes. Components must use this hook rather than taking their own overflow snapshots, which can leave the page permanently unscrollable after overlapping dialogs close.

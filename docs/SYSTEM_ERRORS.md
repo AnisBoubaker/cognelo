@@ -10,6 +10,26 @@ and suggested checks. Test and other modes use production wording by default.
 Development guidance never copies an exception, SQL, connection URL, credential,
 filesystem path, provider response or stack into a browser response.
 
+## Administrator system logs
+
+Administrators use **Settings → System logs** to look up instance failures by date and event type. The initial range covers today and the preceding two calendar dates in the application timezone. Both selected dates are inclusive. Older events remain searchable. Results use pages of 50, newest first, with event ID as the timestamp tie-breaker.
+
+Shared API failures (including streamed progress), Homework test-generation failures, rejected authentication sessions and terminal background-job failures produce system events. The overview shows the event time, type, machine code and any known HTTP status and support code. For example, `UPLOAD_STORAGE_UNAVAILABLE` under Storage explains a rejected upload that would leave less than 1 GiB free. Attendance, answers, grades and course audit history belong in the course activity report.
+
+**Show raw details** retrieves one recorded diagnostic through a separate administrator-authorized request. The expanded text can include the original exception, stack, credentials or student work when present in the diagnostic. The list reads only summary columns. Closing the entry or changing filters discards the detail in the UI. Both endpoints use `Cache-Control: no-store`. Diagnostics are bounded to 64 KiB plus a truncation marker and encrypted with the existing instance credential key using AES-256-GCM and event-specific associated data. If the key is absent at capture, the database keeps the summary.
+
+### Existing journal events and outage recovery
+
+The API continues writing its private service journal during a database outage. An operator can import retained events from a single instance after the migration, including events from before this feature or raw diagnostics missed while the encryption key was unavailable. From that instance's release directory with its normal database and encryption configuration, stream the matching service journal into the importer:
+
+```sh
+set -o pipefail
+sudo journalctl -u instance1-api.service --since '3 days ago' --output=json --no-pager |
+  npm run system-logs:import -- --unit instance1-api.service
+```
+
+Choose an earlier start for a longer history. The importer checks the originating unit, recognizes structured and legacy system-error and session-rejection records, and retains contiguous stack lines from the same process. Re-importing the same journal range preserves event identity and can restore missing raw details. Raw exceptions stay out of command output. The web service needs no permission to read the host journal.
+
 ## Code catalogue
 
 Codes describe failure categories, not unique incidents. Never renumber or reuse

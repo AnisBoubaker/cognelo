@@ -72,6 +72,8 @@ Teacher activity reports use the shared three-dot **Activity actions** menu for 
 
 ## Read by topic
 
+- [Administrator system logs](../../../docs/SYSTEM_ERRORS.md#administrator-system-logs) for diagnosing upload-storage and streamed test-generation failures.
+
 - [Rubric authoring, AI/manual assessment, team scores and released results](docs/GRADING.md)
 - [Editor sections, optional questions and ZIP simulation](../../../docs/PROGRAMMING_HOMEWORK_EDITOR.md)
 - [Approved choices and delivery scope](../../../docs/CODING_HOMEWORK_SUBMISSION_WORKFLOW.md)
