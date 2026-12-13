@@ -2075,27 +2075,101 @@ a.card:hover,
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.system-log-panel {
+  container-type: inline-size;
+  min-width: 0;
+}
 .system-log-filters {
-  display: flex;
-  flex-wrap: wrap;
   align-items: end;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) auto;
   gap: 12px;
 }
-.system-log-table { overflow-x: auto; }
+.system-log-filters .field { gap: 5px; min-width: 0; }
+.system-log-filters label { color: var(--muted); font-size: .82rem; }
+.system-log-filters .field :is(input, select) {
+  min-width: 0;
+  height: var(--button-height);
+  min-height: var(--button-height);
+  padding-block: 6px;
+  font-size: .875rem;
+}
+.system-log-select { position: relative; }
+.system-log-select select { appearance: none; padding-inline-end: 2rem; }
+.system-log-select svg {
+  position: absolute;
+  inset-inline-end: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.system-log-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: .875rem;
+}
+.system-log-empty svg { flex: none; }
+.table-list.system-log-table { overflow-x: auto; box-shadow: none; }
 .system-log-table table { border-collapse: collapse; width: 100%; }
 .system-log-table th, .system-log-table td {
-  padding: 10px;
+  padding: 10px 12px;
   text-align: start;
   vertical-align: top;
   border-bottom: 1px solid var(--line);
 }
+.system-log-table td { font-size: .875rem; }
+.system-log-table tbody tr:last-child td { border-bottom: 0; }
 .system-log-table td p { margin: 0 0 6px; overflow-wrap: anywhere; }
+.system-log-codes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.system-log-codes strong { min-width: 0; }
+.system-log-codes span { color: var(--muted); white-space: nowrap; }
 .system-log-raw {
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
   max-height: 24rem;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+@container (max-width: 44rem) {
+  .system-log-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .system-log-filters button { justify-self: start; max-width: 100%; }
+}
+@container (max-width: 34rem) {
+  .system-log-table table, .system-log-table tbody { display: block; }
+  .system-log-table .table-head {
+    display: table-header-group;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .system-log-table tr { display: block; }
+  .system-log-table .system-log-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 12px;
+  }
+  .system-log-entry ~ .system-log-entry { border-block-start: 1px solid var(--line); }
+  .system-log-table td { display: block; border: 0; }
+  .system-log-entry > td { padding: 0; }
+  .system-log-entry > td:nth-child(-n+2) { color: var(--muted); font-size: .8rem; }
+  .system-log-entry > td:last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 23rem) {
+  .system-log-filters { grid-template-columns: minmax(0, 1fr); }
 }
 .settings-layout {
   align-items: start;

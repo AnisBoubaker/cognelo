@@ -5,6 +5,42 @@ import { prisma } from "@cognelo/db";
 import { captureSystemLog } from "../../packages/core/src/system-log-events";
 import { API_BASE_URL, WEB_BASE_URL, expect, test } from "./fixtures/auth";
 
+test("system log filters align on desktop and fit narrow settings panels", async ({ adminPage: page }, testInfo) => {
+  const panel = page.locator(".system-log-panel");
+  const form = panel.locator("form");
+  await page.route("**/api/settings/system-logs?*", route => {
+    const type = new URL(route.request().url()).searchParams.get("type");
+    return route.fulfill({ json: { from: "2026-12-10", to: "2026-12-12", next: null, events: type === "storage" ? [{
+      id: "00000000-0000-4000-8000-000000000001", occurredAt: "2026-12-12T15:30:00.000Z",
+      type, code: "UPLOAD_STORAGE_UNAVAILABLE", systemCode: "SYS-006", httpStatus: 507
+    }] : [] } });
+  });
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("/settings/system-logs");
+  await expect(panel.getByRole("status")).toHaveText("No system events match these filters.");
+  const controls = form.locator("input, select, button");
+  const bounds = await controls.evaluateAll(nodes => nodes.map(node => {
+    const { y, height } = node.getBoundingClientRect();
+    return { y, height };
+  }));
+  expect(bounds).toHaveLength(4);
+  for (const box of bounds) {
+    expect(Math.abs(box.y - bounds[0].y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.height - bounds[0].height)).toBeLessThanOrEqual(1);
+  }
+  await panel.screenshot({ path: testInfo.outputPath("system-logs-desktop.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await form.getByLabel("Event type").selectOption("storage");
+  await form.getByRole("button", { name: "Apply filters" }).click();
+  await expect(panel.getByRole("button", { name: "Show raw details" })).toBeVisible();
+  const entry = panel.getByRole("row").filter({ hasText: "UPLOAD_STORAGE_UNAVAILABLE" });
+  const summary = entry.getByRole("cell").filter({ hasText: "UPLOAD_STORAGE_UNAVAILABLE" });
+  expect((await summary.boundingBox())!.width).toBeGreaterThan((await entry.boundingBox())!.width * .85);
+  expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await panel.screenshot({ path: testInfo.outputPath("system-logs-mobile.png") });
+});
+
 test("administrators filter system events and explicitly open raw details", async ({ adminPage, studentPage }) => {
   for (const address of [API_BASE_URL, WEB_BASE_URL, process.env.DATABASE_URL!]) {
     expect(["localhost", "127.0.0.1", "[::1]"]).toContain(new URL(address).hostname);
