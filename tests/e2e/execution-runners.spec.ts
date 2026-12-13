@@ -108,6 +108,15 @@ test.describe("execution runner administration", () => {
     await expect(page.getByRole("heading", { name: "Web Design runner", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "SageMath runner", exact: true })).toBeVisible();
 
+    const limitsLabel = "Enable Judge0 per-process and per-thread limits";
+    const limitsHelp = page.getByRole("button", { name: `Help: ${limitsLabel}`, exact: true });
+    await limitsHelp.hover();
+    await expect(page.getByRole("tooltip")).toContainText("Leave this off in production");
+    await limitsHelp.click();
+    await limitsHelp.press("Escape");
+    await expect(page.getByRole("tooltip")).toBeHidden();
+    await expect(page.getByRole("checkbox", { name: limitsLabel, exact: true })).toBeChecked();
+
     const sageCard = page.locator("article").filter({ has: page.getByRole("heading", { name: "SageMath runner", exact: true }) });
     await sageCard.getByLabel("Base URL").fill("https://sage-pool.runner.test");
     await page.getByRole("button", { name: "Save runner settings", exact: true }).click();

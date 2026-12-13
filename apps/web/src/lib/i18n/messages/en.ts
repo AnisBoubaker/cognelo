@@ -587,6 +587,7 @@ export const enMessages = {
       runnerSageMathTitle: "SageMath runner",
       runnerSageMathHelp: "Reserved for symbolic mathematics and linear algebra exercise validation.",
       runnerJudge0ProcessLimits: "Enable Judge0 per-process and per-thread limits",
+      runnerJudge0ProcessLimitsHelp: "Leave this off in production so the whole program shares one CPU time limit and one memory limit. Turning it on applies the limits separately to each process and thread, a fallback for local development with Docker Desktop.",
       runnerTest: "Test connection and capabilities",
       runnerTesting: "Testing…",
       runnerSaveBeforeTest: "Save this endpoint before testing it.",

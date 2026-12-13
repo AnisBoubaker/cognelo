@@ -245,14 +245,16 @@ export default function RunnerSettingsPage() {
                       </div>
 
                       {runnerType === "judge0" ? (
-                        <label className="checkbox-row">
-                          <input
-                            type="checkbox"
-                            checked={form.enablePerProcessAndThreadLimits}
-                            onChange={(event) => updateForm(setForms, runnerType, { enablePerProcessAndThreadLimits: event.target.checked })}
-                          />
-                          <span>{t("settings.runnerJudge0ProcessLimits")}</span>
-                        </label>
+                        <HelpLabel help={t("settings.runnerJudge0ProcessLimitsHelp")}>
+                          <label className="checkbox-row">
+                            <input
+                              type="checkbox"
+                              checked={form.enablePerProcessAndThreadLimits}
+                              onChange={(event) => updateForm(setForms, runnerType, { enablePerProcessAndThreadLimits: event.target.checked })}
+                            />
+                            <span>{t("settings.runnerJudge0ProcessLimits")}</span>
+                          </label>
+                        </HelpLabel>
                       ) : null}
 
                       <div>

@@ -8,6 +8,8 @@ Move instructions and background explanations, not user-authored descriptions, r
 
 Core [evaluation flags](EVALUATION_FLAGS.md) reuse the tooltip's accessible positioning and interaction through an alert-icon trigger and explicit localized accessible label. This keeps the warning sign visible beside the grade; ordinary contextual help retains its question-mark trigger.
 
+In **Settings → Runners → Judge0**, the help beside the per-process and per-thread limits checkbox explains the shared CPU time and memory limits used in production and the per-process and per-thread fallback for local Docker Desktop development.
+
 Display timezone names only where the administrator/course owner actually chooses the timezone. Routine date/time fields, labels, deadlines and timestamps use that configured zone silently; removing reminders must never alter UTC persistence, parsing, server-clock enforcement or permission to configure the zone.
 
 ## Delivery checkpoints

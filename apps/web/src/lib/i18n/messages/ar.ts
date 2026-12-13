@@ -935,6 +935,7 @@ export const arMessages = {
       runnerSageMathTitle: "مشغل SageMath",
       runnerSageMathHelp: "مخصص للتحقق من تمارين الرياضيات الرمزية والجبر الخطي.",
       runnerJudge0ProcessLimits: "تفعيل حدود Judge0 لكل عملية وخيط",
+      runnerJudge0ProcessLimitsHelp: "في بيئة الإنتاج، اترك هذا الخيار معطّلًا ليُطبَّق حدّ وقت المعالج وحدّ الذاكرة على البرنامج بأكمله. عند تفعيله، تُطبَّق الحدود على كل عملية وخيط تنفيذ على حدة. يُستخدم هذا الوضع كخيار بديل للتطوير المحلي باستخدام Docker Desktop.",
       runnerTest: "اختبار الاتصال والقدرات",
       runnerTesting: "جارٍ الاختبار…",
       runnerSaveBeforeTest: "احفظ نقطة الاتصال قبل اختبارها.",

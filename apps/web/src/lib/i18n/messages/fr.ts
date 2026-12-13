@@ -593,6 +593,7 @@ export const frMessages = {
       runnerSageMathTitle: "Exécuteur SageMath",
       runnerSageMathHelp: "Réservé à la validation d’exercices de mathématiques symboliques et d’algèbre linéaire.",
       runnerJudge0ProcessLimits: "Activer les limites Judge0 par processus et par fil",
+      runnerJudge0ProcessLimitsHelp: "En production, laissez cette option désactivée pour que les limites de temps processeur et de mémoire s’appliquent à l’ensemble du programme. Si vous l’activez, les limites s’appliquent séparément à chaque processus et fil d’exécution. Ce mode sert au développement local avec Docker Desktop.",
       runnerTest: "Tester la connexion et les capacités",
       runnerTesting: "Test en cours…",
       runnerSaveBeforeTest: "Enregistrez ce point d’accès avant de le tester.",

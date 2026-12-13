@@ -593,6 +593,7 @@ export const zhMessages = {
       runnerSageMathTitle: "SageMath 运行器",
       runnerSageMathHelp: "用于符号数学和线性代数练习验证。",
       runnerJudge0ProcessLimits: "启用 Judge0 每进程和每线程限制",
+      runnerJudge0ProcessLimitsHelp: "生产环境中请保持关闭，让整个程序共用 CPU 时间限额和内存限额。开启后，每个进程和线程分别受限。这是在 Docker Desktop 上进行本地开发时的备用模式。",
       runnerTest: "测试连接和功能",
       runnerTesting: "正在测试…",
       runnerSaveBeforeTest: "请先保存此端点再进行测试。",
