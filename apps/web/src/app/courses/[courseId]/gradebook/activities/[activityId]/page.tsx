@@ -1248,10 +1248,12 @@ export default function GradebookActivityResultsPage() {
                 const team = first.team && { scope: { groupId: first.groupId, teamId: first.team.id }, label: `${first.team.title} · ${first.groupTitle}` };
                 const actions = team ? teamMenu(team, teamRows) : [];
                 return <div key={key} className="gradebook-team-section" role="group" aria-labelledby={headingId}>
-                  <header className="gradebook-team-header">
+                  <header className={team ? "gradebook-team-header is-team" : "gradebook-team-header"}>
+                    <div className="gradebook-team-identity">
+                      <h3 id={headingId}>{team && <AppIcon name="participants" size={20} />}<span>{first.team?.title ?? t("courseDetail.reportNoTeam")}</span></h3>
+                      <span className="gradebook-team-section-name">{first.groupTitle}</span>
+                    </div>
                     {team && actions.length > 0 && <ActivityReportActionsMenu label={t("courseDetail.teamActions", { team: team.label })} actions={actions} />}
-                    <h3 id={headingId}>{first.team?.title ?? t("courseDetail.reportNoTeam")}</h3>
-                    <span>{first.groupTitle}</span>
                   </header>
                   {teamRows.map(renderStudentRow)}
                 </div>;

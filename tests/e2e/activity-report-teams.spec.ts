@@ -50,7 +50,9 @@ test("activity results group teammates and filter assigned sections from the tab
   await expect(page.getByRole("group", { name: "Students without a team", exact: true }).filter({ hasText: "Ungrouped Student" })).toBeVisible();
   const menuButton = firstTeam.getByRole("button", { name: /Team actions for Blue/ });
   await expect(menuButton).toBeVisible();
-  expect((await menuButton.boundingBox())!.x).toBeLessThan((await firstTeam.getByRole("heading", { name: "Blue" }).boundingBox())!.x);
+  const desktopMenu = (await menuButton.boundingBox())!;
+  const studentMenu = (await firstTeam.locator(".table-actions button").first().boundingBox())!;
+  expect(Math.abs(desktopMenu.x + desktopMenu.width - studentMenu.x - studentMenu.width)).toBeLessThan(2);
   await expect(page.getByRole("group", { name: "Students without a team", exact: true }).getByRole("button", { name: /Team actions/ })).toHaveCount(0);
   await menuButton.click();
   await expect(page.getByRole("menuitem", { name: "Run automatic grading for team" })).toBeDisabled();
@@ -75,6 +77,11 @@ test("activity results group teammates and filter assigned sections from the tab
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(filter).toBeVisible();
   await expect(firstTeam.getByText("First Student", { exact: true })).toBeVisible();
+  const mobileHeader = (await firstTeam.locator("header").boundingBox())!;
+  const mobileMenu = (await menuButton.boundingBox())!;
+  const mobileTitle = (await firstTeam.getByRole("heading", { name: "Blue" }).boundingBox())!;
+  expect(mobileMenu.x).toBeGreaterThan(mobileTitle.x + mobileTitle.width);
+  expect(mobileHeader.x + mobileHeader.width - mobileMenu.x - mobileMenu.width).toBeLessThan(16);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("team-results-mobile.png") });
 

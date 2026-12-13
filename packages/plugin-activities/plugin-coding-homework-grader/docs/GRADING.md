@@ -20,7 +20,7 @@ Private authoring lives under assignment `settings.grading`. New selections reco
 
 ## Function tests
 
-On team assignments, the menu before a team name in **Student results** runs the selected grading components for eligible submitted members. Teachers can navigate the team’s submitted work, narrow review to members requiring a decision, or export team answers. Function-test isolation and required-review rules apply to team runs.
+On team assignments, the menu at the right of the team heading in **Student results** runs the selected grading components for eligible submitted members. Teachers can navigate the team’s submitted work, narrow review to members requiring a decision, or export team answers. Function-test isolation and required-review rules apply to team runs.
 
 The test-generation progress stream records server failures in [administrator system logs](../../../../docs/SYSTEM_ERRORS.md#administrator-system-logs). Teachers receive the support code. Administrators can filter by event type and open the original recorded diagnostic.
 

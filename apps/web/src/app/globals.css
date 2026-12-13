@@ -3743,11 +3743,24 @@ button:hover > .disclosure-indicator {
   align-items: center;
   background: var(--surface-2);
   border-block: 1px solid var(--line);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
   grid-column: 1 / -1;
   padding: 9px 12px;
+}
+
+.gradebook-team-header.is-team {
+  background: color-mix(in srgb, var(--brand-blue) 10%, var(--surface));
+  border-inline-start: 4px solid var(--brand-blue);
+}
+
+.gradebook-team-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
 }
 
 .gradebook-team-header h3 {
@@ -3756,9 +3769,25 @@ button:hover > .disclosure-indicator {
   overflow-wrap: anywhere;
 }
 
-.gradebook-team-header span {
+.gradebook-team-header.is-team h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 1.075rem;
+  font-weight: 800;
+}
+
+.gradebook-team-header h3 svg { flex: none; color: var(--accent); }
+.gradebook-team-header .activity-report-menu-trigger {
+  --button-border: color-mix(in srgb, var(--brand-blue) 55%, white);
+}
+.gradebook-team-header .activity-report-menu-trigger svg { stroke-width: 2.6; }
+
+.gradebook-team-section-name {
   color: var(--muted);
   font-size: .85rem;
+  overflow-wrap: anywhere;
 }
 
 .table-row-gradebook-detail.table-head > span:last-child {
