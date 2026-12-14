@@ -6,15 +6,16 @@ vi.mock("./db-client", () => ({ prisma: { pluginCodingHomeworkSubmissionRequirem
 vi.mock("@cognelo/core", () => ({ AppError: class extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }, assertCanGradeGroup: mocks.authorize, assessmentInstructionPrompt: (value: string) => `Teacher policy: ${value}`, generateAiAgentText: mocks.model, getCourseAssessmentFeedbackAiAgentConnection: mocks.connection, getCourseAssessmentFeedbackPolicy: mocks.policy, hashAiFeedbackValue: (value: unknown) => JSON.stringify(value) }));
 vi.mock("./hand-in", () => ({ readFrozenHomeworkFile: mocks.file }));
 vi.mock("./file-preparation", () => ({ record: (value: unknown) => value && typeof value === "object" ? value : {}, json: (value: unknown) => value }));
-const { evaluateHomeworkWithAi, createHomeworkFeedbackDraft, homeworkGradeCompletions, reviseHomeworkTeacherFeedback, homeworkChallengeAssessmentActions, homeworkEvaluationFlags } = await import("./rubric-grading");
+const { evaluateHomeworkWithAi, createHomeworkFeedbackDraft, homeworkGradeCompletions, reviseHomeworkTeacherFeedback, homeworkChallengeAssessmentActions, homeworkEvaluationFlags, homeworkAutomaticGrading } = await import("./rubric-grading");
 const criterion = { id: "criterion", title: "Understanding", description: "", weightPercent: 100 };
 const policy: HomeworkGradingPolicy = { ...defaultHomeworkGrading(), enabled: true, code: { criteria: [criterion], instructions: "Code directions" }, questions: { criteria: [criterion], instructions: "Question directions" } };
+const assignmentVersion = new Date("2026-12-13T12:00:00.000Z");
 const context = { user: { id: "teacher", roles: ["teacher"] }, courseId: "course", groupId: "group", activityId: "activity", coreAttemptId: "attempt", pluginAttemptRef: "submission", activity: { id: "activity", title: "Homework" }, triggerKind: "teacher_single" } as unknown as Parameters<typeof evaluateHomeworkWithAi>[0];
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.attempt.mockResolvedValue({ id: "attempt", userId: "student", pluginAttemptRef: "submission" });
   mocks.submission.mockResolvedValue({ id: "submission", coreAttemptId: "attempt", metadata: {}, files: [{ path: "main.c", sizeBytes: 30 }], questions: [{ id: "q1", submissionId: "submission", questionText: "Explain the result.", studentAnswer: "It adds one.", metadata: {} }, { id: "q2", submissionId: "submission", questionText: "Explain the guard.", studentAnswer: "  ", metadata: {} }] });
-  mocks.assignment.mockResolvedValue({ settings: { grading: policy }, promptMarkdown: "Implement add one." });
+  mocks.assignment.mockResolvedValue({ settings: { grading: policy }, promptMarkdown: "Implement add one.", updatedAt: assignmentVersion });
   mocks.solution.mockResolvedValue({ files: [{ path: "main.c", text: "int add(int a){return a+1;}" }] });
   mocks.course.mockResolvedValue({ subject: { teachingLanguage: "fr" } });
   mocks.policy.mockResolvedValue({ enabled: true }); mocks.connection.mockResolvedValue({ model: "assessment-model" });
@@ -31,7 +32,7 @@ describe("homework rubric assessment boundary", () => {
   });
   it("honors a disabled challenge component without clearing its rubric or making question-model calls", async () => {
     mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, assessQuestions: false, codeWeightPercent: 100, questionsWeightPercent: 0,
-      questionWarning: { enabled: true, thresholdPercent: 60, mode: "mean" } } }, promptMarkdown: "Add one" });
+      questionWarning: { enabled: true, thresholdPercent: 60, mode: "mean" } } }, promptMarkdown: "Add one", updatedAt: assignmentVersion });
     expect(await homeworkChallengeAssessmentActions.list({ ...context, attempts: [{ id: "attempt", groupId: "group", pluginAttemptRef: "submission" }] })).toEqual([]);
     expect(mocks.submissions).not.toHaveBeenCalled();
     await expect(homeworkChallengeAssessmentActions.evaluate({ ...context, actionId: "challenge-answers" })).rejects.toMatchObject({ code: "HOMEWORK_CHALLENGE_ASSESSMENT_UNAVAILABLE" });
@@ -51,7 +52,7 @@ describe("homework rubric assessment boundary", () => {
     expect(mocks.artifact.mock.calls[0][0].data.metadata.assessmentScope).toBe("questions");
   });
   it("keeps missing code assessment pending during answer-only assessment and projects flags without a final grade", async () => {
-    mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, questionWarning: { enabled: true, thresholdPercent: 60, mode: "any" } } }, promptMarkdown: "Add one" });
+    mocks.assignment.mockResolvedValue({ settings: { grading: { ...policy, questionWarning: { enabled: true, thresholdPercent: 60, mode: "any" } } }, promptMarkdown: "Add one", updatedAt: assignmentVersion });
     const evaluation = await homeworkChallengeAssessmentActions.evaluate({ ...context, actionId: "challenge-answers" });
     expect(evaluation.feedback).toMatchObject({ codeScore: null, questionsScore: 40, combinedScore: null });
     mocks.reviews.mockResolvedValue([{ submissionId: "submission", rubric: evaluation.feedback }]);
@@ -76,6 +77,17 @@ describe("homework rubric assessment boundary", () => {
   it("stages complete immutable artifacts without publishing grades or shared source state", async () => {
     await evaluateHomeworkWithAi({ ...context, deferPublication: true });
     expect(mocks.artifact).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ metadata: expect.objectContaining({ status: "staged", coreAttemptId: "attempt", promptVersion: "homework-rubric-v3" }) }) }));
+  });
+  it("rejects a different hand-in before making another code-rubric model request", async () => {
+    let sharedSourceId = "original";
+    mocks.submission.mockImplementation(async () => ({ id: "submission", sharedSourceId, coreAttemptId: "attempt",
+      metadata: {}, files: [{ path: "main.c", sizeBytes: 30 }], questions: [] }));
+    const input = { ...context, componentIds: ["code-rubric"], currentFeedback: null, deferPublication: true,
+      sharedRubricCache: new Map<string, unknown>() };
+    await homeworkAutomaticGrading.evaluate!(input);
+    sharedSourceId = "replacement";
+    await expect(homeworkAutomaticGrading.evaluate!(input)).rejects.toMatchObject({ code: "HOMEWORK_GRADING_CONFLICT" });
+    expect(mocks.model).toHaveBeenCalledOnce();
   });
   it("requests all deduction evidence inside criterion feedback and preserves long model comments in stored artifacts", async () => {
     const evidence = Array.from({ length: 150 }, (_, index) => `main.c, function f${index}: « return a; » omet l'incrément requis. La valeur retournée reste inchangée.`).join("\n\n");

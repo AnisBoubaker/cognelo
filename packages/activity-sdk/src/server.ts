@@ -285,6 +285,8 @@ export type PluginAiFeedbackHandler = (input: {
   currentFeedback?: Record<string, unknown> | null;
   /** The same run has already staged a scored deterministic component for this copy. */
   hasStagedTestScore?: boolean;
+  /** Request-local exchange between members of one frozen hand-in. */
+  sharedRubricCache?: Map<string, unknown>;
 }) => Promise<PluginAiFeedbackResult>;
 
 export type PluginAiFeedbackTeacherReviewContext = {
@@ -548,6 +550,7 @@ export type ServerActivityPlugin = {
   automaticGrading?: {
     activityTypeKeys: readonly string[];
     stagedTests?: StagedTestGrading;
+    sharedRubricComponentId?: string;
     list: (input: { user: CurrentUser; courseId: string; activityId: string;
       attempts: Array<{ id: string; groupId: string; pluginAttemptRef: string | null }> }) => Promise<AutomaticGradingOption[]>;
     evaluate?: (input: Parameters<PluginAiFeedbackHandler>[0] & { componentIds: string[]; currentFeedback: Record<string, unknown> | null }) => Promise<PluginAiFeedbackResult>;

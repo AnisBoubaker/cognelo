@@ -123,7 +123,7 @@ test("homework test cancellation keeps complete hand-ins, runs team code once, a
     expect(await gradeIds()).toEqual(before);
     expect(await reports()).toEqual(kept);
 
-    // Selecting a member with both tests and a rubric still executes one team suite.
+    // A batch selecting every teammate executes one suite and assesses the code once.
     const model = await homeworkModelFixture(data);
     try {
       const current = await responseJson<{ assignment: Record<string, unknown>; requirements: { requirements: Record<string, unknown> } }>(await api.get(base+"/authoring"));
@@ -133,13 +133,14 @@ test("homework test cancellation keeps complete hand-ins, runs team code once, a
         requirements: current.requirements.requirements } }));
       await prisma.course.update({ where: { id: data.courseId }, data: { metadata: { aiSettings: { automaticFeedbackEnabled: true, assessmentFeedbackAiAgentConnectionId: model.connection.id } } } });
       const { run } = await responseJson<{ run: AiGradingRunSummary }>(await model.api.post(`${course}/gradebook/activities/${activityId}/ai-grading-runs`, {
-        data: { testRun: "single", attemptIds: [team[1].id], componentIds: ["function-tests","code-rubric"] }
+        data: { testRun: "batch", attemptIds: team.map(member => member.id), componentIds: ["function-tests","code-rubric"] }
       }));
       expect(run.total).toBe(1);
       expect(run.students[0].name).toContain("Team Blue");
       const result = await responseJson<{ run: AiGradingRunSummary }>(await model.api.post(`${runPath}/${run.id}/attempts/${run.students[0].attemptId}`));
       expect(result.run.students[0].error).toBeNull();
       expect(result.run.testProgress?.filter(line => line.stage === "passed")).toHaveLength(3);
+      expect(model.requests.filter(request => request.systemPrompt?.includes("Apply this general rubric to the student-authored project"))).toHaveLength(1);
       expect(await reports()).toEqual(kept);
       await responseJson(await model.api.patch(`${runPath}/${run.id}`, { data: { action: "finish" } }));
       const changed = (await reports()).filter(r => teamReports.some(t => t.id === r.id));

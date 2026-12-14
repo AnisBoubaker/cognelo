@@ -85,7 +85,10 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
       const count = await transaction.execute`WITH pending AS MATERIALIZED (
           SELECT r.id AS "reviewId", s.id AS "submissionId", r.metadata->'privateTestRun' AS report
           FROM "PluginCodingHomeworkReview" r JOIN "PluginCodingHomeworkSubmission" s ON r."submissionId"=s.id
+          JOIN "PluginCodingHomeworkAssignment" a ON a."activityId"=s."activityId"
           WHERE r.id=${feedbackRef} AND s."activityId"=${activityId} AND s."coreAttemptId"=${coreAttemptId}
+            AND (r.metadata->>'gradingAssignmentVersion' IS NULL OR
+              (r.metadata->>'gradingAssignmentVersion')::timestamptz = a."updatedAt" AT TIME ZONE 'UTC')
             AND r.metadata->>'status'='staged' FOR UPDATE OF r
         ), saved_report AS (
           UPDATE "PluginCodingHomeworkSubmission" s

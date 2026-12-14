@@ -21,7 +21,7 @@ export type PreparedAiGrading = {
 
 export async function prepareAiGradingAttempt(user: CurrentUser, courseId: string, attemptId: string,
   options: AiGradingGuidance = {}, checkRunning: () => Promise<void> = async () => {},
-  stagedFeedback?: Record<string, unknown>, signal?: AbortSignal) : Promise<PreparedAiGrading> {
+  stagedFeedback?: Record<string, unknown>, signal?: AbortSignal, sharedRubricCache?: Map<string, unknown>) : Promise<PreparedAiGrading> {
   const context = await getActivityAttemptRegradeContext(user, courseId, attemptId);
   await assertNoRequiredGradingReview(attemptId);
   if (!["submitted", "graded"].includes(context.lifecycle)) throw new AppError(409, "SUBMISSION_NOT_COMPLETED", "A submitted attempt is required.");
@@ -47,7 +47,7 @@ export async function prepareAiGradingAttempt(user: CurrentUser, courseId: strin
     await checkRunning();
     const evaluation = await plugin.evaluate({ user, courseId, groupId: context.groupId, activityId: context.activityId,
       coreAttemptId: attemptId, pluginAttemptRef: context.pluginAttemptRef, activity: context.activity,
-      triggerKind: "teacher_batch", deferPublication: true, componentIds, currentFeedback, batchGuidance, signal,
+      triggerKind: "teacher_batch", deferPublication: true, componentIds, currentFeedback, batchGuidance, signal, sharedRubricCache,
       ...(stagedFeedback && { hasStagedTestScore: true }) });
     prepared.evaluations.push({ activityId: context.activityId, activityTypeKey: context.activityTypeKey, evaluation });
   } else if (context.activityTypeKey === "test") {

@@ -70,7 +70,7 @@ import { type Locale, useI18n } from "@/lib/i18n";
 import { latestCompletedTestAttempt, type TestReviewAllSubmission } from "@/lib/test-review-all";
 
 type ReportTeam = { scope: GradingTeamScope; label: string };
-type BatchPlan = { attemptIds: string[]; componentIds?: string[]; team?: ReportTeam; testRun?: "single" | "batch" };
+type BatchPlan = { attemptIds: string[]; componentIds?: string[]; team?: ReportTeam; testRun?: "single" | "batch"; sharedSubmission?: boolean };
 
 export default function GradebookActivityResultsPage() {
   const params = useParams<{ courseId: string; activityId: string }>();
@@ -628,7 +628,7 @@ export default function GradebookActivityResultsPage() {
       const componentIds = components.map(option => option.id);
       const testRun = components.some(option => option.standaloneRegrade) ? (row ? "single" : "batch") : undefined;
       if (!row && components.some(option => option.batchGuidance)) {
-        await openAiGradingBatchDialog({ attemptIds, componentIds, team, testRun });
+        await openAiGradingBatchDialog({ attemptIds, componentIds, team, testRun, sharedSubmission: components.some(option => option.sharedSubmission) });
         return;
       }
       if (!confirmed && !await dialogs.confirm({ message: row ? t("courseDetail.regradeConfirm", { name: row.participantName })
@@ -651,7 +651,7 @@ export default function GradebookActivityResultsPage() {
 
   function aiFeedbackBatchTargets(plan: BatchPlan, excludedAttemptIds: readonly string[] = []) {
     const allowed = new Set(plan.attemptIds);
-    const exampleTeams = new Set(plan.testRun ? groupedRows.flatMap(row =>
+    const exampleTeams = new Set(plan.testRun || plan.sharedSubmission ? groupedRows.flatMap(row =>
       row.team && row.attempts.some(a => excludedAttemptIds.includes(a.id)) ? [row.team.id] : []) : []);
     const eligible = (plan.team ? rowsForTeam(plan.team) : groupedRows).flatMap((row) => {
       if (row.team && exampleTeams.has(row.team.id)) return [];

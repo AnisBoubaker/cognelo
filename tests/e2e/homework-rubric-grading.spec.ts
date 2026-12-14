@@ -2,7 +2,7 @@ import { prisma } from "@cognelo/db";
 import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import type { CourseActivityAssignmentSettings } from "../../apps/web/src/lib/api";
-import type { StudentGroupingDto } from "@cognelo/contracts";
+import type { AiGradingRunSummary, StudentGroupingDto } from "@cognelo/contracts";
 import { test, expect } from "./fixtures/bank-course";
 import { createCourseActivity, responseJson } from "./fixtures/activity-suite";
 import { createAuthenticatedApi, createAuthenticatedApiWithCredentials, credentialsFor } from "./fixtures/auth";
@@ -92,6 +92,7 @@ test("team AI grading shares code, grades answers individually and preserves ind
   const longFeedback = "Evidence-based criterion feedback\n\n" + "main.c:1, add: « return a+1; » supports the assessment of this criterion.\n".repeat(200);
   const model = await homeworkModelFixture(data, { rubricFeedback: longFeedback }), student = await createAuthenticatedApi("student");
   let peer: Awaited<ReturnType<typeof createAuthenticatedApiWithCredentials>> | undefined, peerId: string | undefined;
+  let third: Awaited<ReturnType<typeof createAuthenticatedApiWithCredentials>> | undefined, thirdId: string | undefined;
   try {
     const course = `/api/courses/${data.courseId}`;
     const seed = await prisma.user.findUniqueOrThrow({ where: { email: credentialsFor("student").email } });
@@ -99,8 +100,15 @@ test("team AI grading shares code, grades answers individually and preserves ind
     const created = await prisma.user.create({ data: { email, passwordHash: seed.passwordHash, isActive: true, emailVerifiedAt: new Date(), roles: { create: { role: { connect: { key: "student" } } } } } }); peerId = created.id;
     const { participant } = await responseJson<{ participant: { id: string } }>(await api.post(`${course}/groups/${data.groupId}/participants`, { data: { email, role: "student" } }));
     peer = await createAuthenticatedApiWithCredentials({ email, password: credentialsFor("student").password });
+    const thirdEmail = `rubric-third-${data.token}@example.test`;
+    const thirdUser = await prisma.user.create({ data: { email: thirdEmail, passwordHash: seed.passwordHash, isActive: true, emailVerifiedAt: new Date(),
+      roles: { create: { role: { connect: { key: "student" } } } } } });
+    thirdId = thirdUser.id;
+    const thirdParticipant = (await responseJson<{ participant: { id: string } }>(await api.post(`${course}/groups/${data.groupId}/participants`,
+      { data: { email: thirdEmail, role: "student" } }))).participant;
+    third = await createAuthenticatedApiWithCredentials({ email: thirdEmail, password: credentialsFor("student").password });
     const own = await prisma.courseGroupParticipant.findFirstOrThrow({ where: { groupId: data.groupId, userId: seed.id } });
-    const { grouping } = await responseJson<{ grouping: StudentGroupingDto }>(await api.post(`${course}/groups/${data.groupId}/groupings`, { data: { title: "Rubric team", teams: [{ title: "Team", participantIds: [own.id, participant.id] }] } }));
+    const { grouping } = await responseJson<{ grouping: StudentGroupingDto }>(await api.post(`${course}/groups/${data.groupId}/groupings`, { data: { title: "Rubric team", teams: [{ title: "Team", participantIds: [own.id, participant.id, thirdParticipant.id] }] } }));
     const id = await createCourseActivity(data, { activityTypeKey: "coding-homework-grader", title: "Shared code individual answers", config: {} });
     const base = `${course}/activities/${id}/coding-homework-grader`;
     const current = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(`${base}/authoring`));
@@ -117,7 +125,7 @@ test("team AI grading shares code, grades answers individually and preserves ind
     const state = await responseJson<{ teamwork: { contextKey: string } }>(await student.get(`${endpoint}/workspace`));
     await responseJson(await student.post(`${endpoint}/preparation`, { data: { kind: "file", path: "main.c", expectedRevision: 0, contextKey: state.teamwork.contextKey, base64: Buffer.from("int add(int a){return a+1;}").toString("base64") } }));
     await responseJson(await student.post(`${endpoint}/hand-in`, { data: { expectedRevision: 1, contextKey: state.teamwork.contextKey } }));
-    for (const [index, client] of [student, peer].entries()) {
+    for (const [index, client] of [student, peer, third].entries()) {
       await expect.poll(async () => (await responseJson<{ submission: { status: string } }>(await client!.get(`${endpoint}/workspace`))).submission.status, { timeout: 30_000 }).toBe("challenge_ready");
       const workspace = await responseJson<{ submission: { id: string } }>(await client!.get(`${endpoint}/workspace`));
       const answering = await responseJson<{ submissionId: string; questions: Array<{ id: string }> }>(await client!.post(`${endpoint}/answering`, { data: { submissionId: workspace.submission.id } }));
@@ -132,11 +140,19 @@ test("team AI grading shares code, grades answers individually and preserves ind
     expect((await api.patch(`${course}/gradebook/items/${partialAttempt.gradebookItemId}/release`, { data: { released: true } })).status()).toBe(409);
     const sourceBefore = await prisma.$queryRaw<Array<{ shared: unknown }>>`SELECT metadata->'sharedCodeRubric' AS shared FROM "PluginCodingHomeworkSubmission" WHERE "activityId"=${id} AND kind='team_source'`;
     const runs = `${course}/gradebook/activities/${id}/ai-grading-runs`;
-    const createRun = async () => (await responseJson<{ run: { id: string } }>(await model.api.post(runs, { data: {
+    const createRun = async (componentIds: string[]) => (await responseJson<{ run: AiGradingRunSummary }>(await model.api.post(runs, { data: {
+      componentIds,
       attemptIds: attempts.map(attempt => attempt.id), teamScope: { groupId: data.groupId, teamId: grouping.teams[0].id }
-    } }))).run.id;
-    const discarded = await createRun(), discardedPath = `${course}/gradebook/ai-grading-runs/${discarded}`;
-    await responseJson(await model.api.post(`${discardedPath}/attempts/${attempts[0].id}`));
+    } }))).run;
+    const codeRequests = () => model.requests.filter(request => request.systemPrompt?.includes("Apply this general rubric to the student-authored project")).length;
+    const answerRequests = () => model.requests.filter(request => request.systemPrompt?.includes("Apply this generic question rubric")).length;
+    const discarded = await createRun(["code-rubric"]), discardedPath = `${course}/gradebook/ai-grading-runs/${discarded.id}`;
+    expect(discarded.total).toBe(1);
+    expect(discarded.students[0].name).toContain("Team");
+    const discardedResult = await responseJson<{ run: AiGradingRunSummary }>(await model.api.post(`${discardedPath}/attempts/${discarded.students[0].attemptId}`));
+    expect(discardedResult.run.completed).toBe(1);
+    expect(codeRequests()).toBe(1);
+    expect(answerRequests()).toBe(0);
     expect(await prisma.grade.count({ where: { selectedAttemptId: { in: attempts.map(attempt => attempt.id) } } })).toBe(1);
     const history = await responseJson<unknown>(await api.get(`${endpoint}/gradebook-attempts?participantId=${attempts[0].participantId}`));
     expect(JSON.stringify(history)).not.toContain("Evidence-based criterion feedback");
@@ -144,21 +160,27 @@ test("team AI grading shares code, grades answers individually and preserves ind
     await responseJson(await model.api.patch(discardedPath, { data: { action: "discard" } }));
     const source = await prisma.$queryRaw<Array<{ shared: unknown }>>`SELECT metadata->'sharedCodeRubric' AS shared FROM "PluginCodingHomeworkSubmission" WHERE "activityId"=${id} AND kind='team_source'`;
     expect(source).toEqual(sourceBefore);
-    const kept = await createRun(), keptPath = `${course}/gradebook/ai-grading-runs/${kept}`;
-    for (const attempt of attempts) await responseJson(await model.api.post(`${keptPath}/attempts/${attempt.id}`));
+    const kept = await createRun(["code-rubric", "challenge-answers"]), keptPath = `${course}/gradebook/ai-grading-runs/${kept.id}`;
+    expect(kept.total).toBe(1);
+    await responseJson(await model.api.post(`${keptPath}/attempts/${kept.students[0].attemptId}`));
+    expect(codeRequests()).toBe(2);
+    expect(answerRequests()).toBe(6);
     expect(await prisma.grade.count({ where: { selectedAttemptId: { in: attempts.map(attempt => attempt.id) } } })).toBe(1);
     await responseJson(await model.api.patch(keptPath, { data: { action: "finish" } }));
     const ownAttempt = attempts.find(attempt => attempt.userId === seed.id)!, peerAttempt = attempts.find(attempt => attempt.userId === peerId)!;
     const grade = (attemptId: string) => prisma.grade.findFirstOrThrow({ where: { participantId: attempts.find(attempt => attempt.id === attemptId)!.participantId, gradebookItemId: attempts.find(attempt => attempt.id === attemptId)!.gradebookItemId } });
     expect((await grade(ownAttempt.id)).normalizedScore).toBe(80);
     expect((await grade(peerAttempt.id)).normalizedScore).toBe(68);
+    expect((await grade(attempts.find(attempt => attempt.userId === thirdId)!.id)).normalizedScore).toBe(68);
     await teacherPage.goto(`/courses/${data.courseId}/gradebook/activities/${id}?report=students`);
     await teacherPage.getByRole("button", { name: /Team actions for Team/ }).click();
     await teacherPage.getByRole("menuitem", { name: "Review team submissions" }).click();
     const teamReview = teacherPage.getByRole("dialog", { name: "Review and grade" });
-    await expect(teamReview.getByText("1 / 2", { exact: true })).toBeVisible();
+    await expect(teamReview.getByText("1 / 3", { exact: true })).toBeVisible();
     await teamReview.getByRole("button", { name: "Next student" }).click();
-    await expect(teamReview.getByText("2 / 2", { exact: true })).toBeVisible();
+    await expect(teamReview.getByText("2 / 3", { exact: true })).toBeVisible();
+    await teamReview.getByRole("button", { name: "Next student" }).click();
+    await expect(teamReview.getByText("3 / 3", { exact: true })).toBeVisible();
     await expect(teamReview.getByRole("button", { name: "Next student" })).toBeDisabled();
     await teamReview.getByRole("button", { name: "Close", exact: true }).click();
     const storedReviews = await prisma.$queryRaw<Array<{ rubric: { code: { criteria: Array<{ feedback: string }> }; questions: Array<{ criteria: Array<{ feedback: string }> }> } }>>`SELECT rubric FROM "PluginCodingHomeworkReview" WHERE "submissionId"=${ownAttempt.pluginAttemptRef} AND metadata->>'status'='completed'`;
@@ -273,7 +295,31 @@ test("team AI grading shares code, grades answers individually and preserves ind
     await peerRow.getByRole("button", { name: /actions/i }).click();
     await expect(teacherPage.getByRole("menuitem", { name: "Review and grade" })).toBeVisible();
     await expect(teacherPage.getByRole("menuitem", { name: "Edit final grade override" })).toHaveCount(0);
-  } finally { await student.dispose(); await peer?.dispose(); if (peerId) await prisma.user.deleteMany({ where: { id: peerId } }); await model.close(); }
+
+    // A code-only run started from a teammate's row updates shared feedback even when every final grade is overridden.
+    for (const [index, attempt] of attempts.entries()) {
+      const current = await grade(attempt.id);
+      await responseJson(await api.patch(`${course}/gradebook/items/${current.gradebookItemId}/participants/${current.participantId}/override`,
+        { data: { score: 91 + index, maxScore: 100, expectedGradeUpdatedAt: current.updatedAt.toISOString() } }));
+    }
+    const codeOnly = (await responseJson<{ run: AiGradingRunSummary }>(await model.api.post(runs,
+      { data: { attemptIds: [peerAttempt.id], componentIds: ["code-rubric"] } }))).run;
+    expect(codeOnly.total).toBe(1);
+    const codeOnlyPath = `${course}/gradebook/ai-grading-runs/${codeOnly.id}`;
+    await responseJson(await model.api.post(`${codeOnlyPath}/attempts/${codeOnly.students[0].attemptId}`));
+    await responseJson(await model.api.patch(codeOnlyPath, { data: { action: "finish" } }));
+    expect(codeRequests()).toBe(3);
+    expect(answerRequests()).toBe(6);
+    for (const [index, attempt] of attempts.entries()) {
+      expect(await grade(attempt.id)).toMatchObject({ normalizedScore: 91 + index, source: "override",
+        normalizedResult: { studentFeedback: { codeScore: 80, questionsScore: attempt.id === ownAttempt.id ? 80 : 40 } } });
+    }
+    expect(await teamSource()).not.toEqual(originalSource);
+  } finally {
+    await student.dispose(); await peer?.dispose(); await third?.dispose();
+    await prisma.user.deleteMany({ where: { id: { in: [peerId, thirdId].filter((value): value is string => value !== undefined) } } });
+    await model.close();
+  }
 });
 
 test("real rubric generation uses private solution and separate guidance without saving criteria", async ({ bankCourse: data }) => {

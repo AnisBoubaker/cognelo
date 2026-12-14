@@ -119,7 +119,7 @@ See [reference](docs/REFERENCE.md) for routes/persistence and [historical decisi
 
 - The [teacher test-run tab](docs/GRADING.md#test-run-details) refreshes the exact review after publication. Stage homework tests by frozen hand-in. Team members share one suite execution and one atomic publication decision. Single cancellation discards; batch Keep accepts only finished units. Keep intermediate diagnostics private and preserve existing grades and reports on cancellation. Individual feedback and final overrides retain their usual ownership.
 
-- The homework automatic-grading contract lists configured, runnable components for exact eligible hand-ins. Selected components compose with compatible saved scores, and only a selected code rubric propagates shared code changes. Tests-only use the deterministic rerun; staged selections preserve individual final overrides. See [teacher grading](docs/GRADING.md#teacher-grading).
+- The homework automatic-grading contract lists configured, runnable components for exact eligible hand-ins. A selected test suite or code rubric runs once per frozen team hand-in, including runs started from one teammate’s row. Reuse the code rubric within that unit and publish the canonical rubric once, even when every member has a final override. Selected challenge answers are assessed individually. Keep and Discard operate on complete hand-ins. See [teacher grading](docs/GRADING.md#teacher-grading).
 
 - [Grading PDFs](docs/GRADING.md#grading-report-pdf) project the exact selected hand-in and its saved grade feedback. Compute function points from the recorded weighted suite results. Keep individual answers and rubric comments scoped to that member, and keep private runner transcripts out of the PDF.
 

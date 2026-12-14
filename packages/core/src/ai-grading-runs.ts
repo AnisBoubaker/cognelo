@@ -10,7 +10,7 @@ import { AppError, notFound } from "./errors";
 import { prepareAiGradingAttempt, commitPreparedAiGrading, type PreparedAiGrading, type AiGradingGuidance } from "./ai-grading-preparation";
 import { resolvePluginSharedGrading, resolvePluginAiFeedbackAdditionalActions, resolvePluginAutomaticGrading } from "@cognelo/activity-sdk/server";
 import { synchronizeActivitySharedGrading } from "./gradebook";
-import { planTestGrading, prepareTestPayload, publishTestUnit, type TestUnit } from "./test-grading-units";
+import { planGradingUnits, prepareTestPayload, publishTestUnit, prepareRubricUnit, publishRubricUnit, type RubricPayload, type GradingUnit } from "./shared-grading-units";
 
 type AiGradingRun = Prisma.AiGradingRunGetPayload<Record<string, never>>;
 const LEASE_MS = 45_000;
@@ -19,7 +19,7 @@ type Entry = {
   status: "pending" | "processing" | "completed" | "failed";
   token?: string; error?: string; prepared?: PreparedAiGrading;
   componentIds?: string[];
-  testUnit?: TestUnit;
+  testUnit?: GradingUnit;
   reviewReason?: string;
   progress?: NonNullable<AiGradingRunSummary["testProgress"]>;
 };
@@ -82,7 +82,11 @@ function summary(run: AiGradingRun): AiGradingRunSummary {
     stopReason: run.stopReason, students, total: students.length, completed: students.filter(s => s.status === "completed").length };
 }
 function testGuidance(run: AiGradingRun) {
-  return (run.guidance ?? {}) as { testRun?: "single" | "batch"; activityTypeKey?: string };
+  return (run.guidance ?? {}) as { testRun?: "single" | "batch"; activityTypeKey?: string; discardOnCancel?: boolean };
+}
+function discardOnCancel(run: AiGradingRun) {
+  const guidance = testGuidance(run);
+  return guidance.testRun === "single" || guidance.discardOnCancel === true;
 }
 
 async function authorize(user: CurrentUser, courseId: string, run: AiGradingRun | null) {
@@ -97,7 +101,7 @@ async function locked(tx: Prisma.TransactionClient, id: string) {
   return tx.aiGradingRun.findUniqueOrThrow({ where: { id } });
 }
 async function expire(tx: Prisma.TransactionClient, run: AiGradingRun) {
-  if (run.status === "running" && Date.now()-run.heartbeatAt.getTime() >= LEASE_MS && testGuidance(run).testRun === "single") {
+  if (run.status === "running" && Date.now()-run.heartbeatAt.getTime() >= LEASE_MS && discardOnCancel(run)) {
     await tx.stagedTestResult.deleteMany({ where: { runId: run.id } });
     return tx.aiGradingRun.update({ where: { id: run.id }, data: { status: "discarded", stopReason: "interrupted", activeKey: null, entries: [] } });
   }
@@ -117,7 +121,7 @@ export async function createAiGradingRun(user: CurrentUser, courseId: string, ac
   if (input.testRun) {
     if (input.actionId || (!input.componentIds && (input.templateAttemptIds?.length || input.instructions)) || input.testRun === "single" && input.attemptIds.length !== 1)
       throw new AppError(400, "TEST_GRADING_SELECTION_INVALID", "Choose a test run and its submitted work.");
-    const { activityTypeKey, units } = await planTestGrading(user, courseId, activityId, input.attemptIds, input.teamScope, input.componentIds, input.templateAttemptIds);
+    const { activityTypeKey, units } = await planGradingUnits(user, courseId, activityId, input.attemptIds, input);
     return createRun(user, courseId, activityId, units.map(unit => ({ attemptId: unit.attemptId, name: unit.name, groupId: unit.groupId, status: "pending", testUnit: unit })),
       { testRun: input.testRun, activityTypeKey, instructions: input.instructions, templateAttemptIds: input.templateAttemptIds });
   }
@@ -128,16 +132,25 @@ export async function createAiGradingRun(user: CurrentUser, courseId: string, ac
   // Older clients submit component IDs or a complete assessment without a run
   // mode. They must use the same shared hand-in whenever that includes tests.
   const provider = resolvePluginAutomaticGrading(contexts[0].activityTypeKey);
-  if (provider?.stagedTests && !input.actionId) {
+  if (provider && (provider.stagedTests || provider.sharedRubricComponentId) && !input.actionId) {
     const choices = await provider.list({ user, courseId, activityId,
       attempts: contexts.map(c => ({ id: c.attemptId, groupId: c.groupId, pluginAttemptRef: c.pluginAttemptRef })) });
     const tests = choices.find(option => option.standaloneRegrade);
-    if (tests && (!input.componentIds || input.componentIds.includes(tests.id))) {
+    if (provider.stagedTests && tests && (!input.componentIds || input.componentIds.includes(tests.id))) {
       if (!input.componentIds && !(await getCourseAssessmentFeedbackPolicy(user, courseId)).enabled) {
         throw new AppError(409, "AI_FEEDBACK_DISABLED", "Configure the course assessment-feedback model first.");
       }
       const componentIds = input.componentIds ?? choices.map(o => o.id);
       return createAiGradingRun(user, courseId, activityId, { ...input, componentIds, testRun: input.attemptIds.length === 1 ? "single" : "batch" });
+    }
+    const sharedRubric = choices.find(option => option.id === provider.sharedRubricComponentId);
+    if (sharedRubric && (!input.componentIds || input.componentIds.includes(sharedRubric.id))) {
+      const { activityTypeKey, units } = await planGradingUnits(user, courseId, activityId, input.attemptIds,
+        { ...input, componentIds: input.componentIds ?? choices.map(option => option.id), includeTests: false });
+      return createRun(user, courseId, activityId, units.map(unit => ({
+        attemptId: unit.attemptId, name: unit.name, groupId: unit.groupId, status: "pending", testUnit: unit
+      })), { activityTypeKey, instructions: input.instructions, templateAttemptIds: input.templateAttemptIds,
+        discardOnCancel: input.attemptIds.length === 1 && !input.teamScope });
     }
   }
   if (input.teamScope) await assertGradingTeamAttempts(courseId, activityId, input.teamScope, [
@@ -215,6 +228,7 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
     if (run.status !== "running" || Date.now() - run.heartbeatAt.getTime() >= LEASE_MS) throw stopped();
   };
   const unit = entries(claimed).find(entry => entry.attemptId === attemptId)?.testUnit;
+  const guidance = claimed.guidance as AiGradingGuidance & { teamScope?: GradingTeamScope };
   const cancellation = new AbortController();
   const signal = requestSignal ? AbortSignal.any([requestSignal, cancellation.signal]) : cancellation.signal;
   // A proxy may keep the processing request alive after the teacher cancels.
@@ -226,7 +240,9 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
   }, 1000) : undefined;
   try {
     if (unit) {
-      const result = await prepareTestPayload(user, courseId, claimed.activityId, testGuidance(claimed).activityTypeKey!, unit, signal, async progress => {
+      let result: { data: unknown; reviewReason?: string };
+      if (testGuidance(claimed).testRun) {
+        result = await prepareTestPayload(user, courseId, claimed.activityId, testGuidance(claimed).activityTypeKey!, unit, signal, async progress => {
           signal.throwIfAborted();
           await prisma.$transaction(async tx => {
             const run = await locked(tx, id);
@@ -235,7 +251,10 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
             item.progress = [...(item.progress ?? []), { ...progress, at: new Date().toISOString(), unit: unit.name }].slice(-100);
             await tx.aiGradingRun.update({ where: { id }, data: { entries: json(items) } });
           });
-        }, claimed.guidance as AiGradingGuidance);
+        }, guidance);
+      } else {
+        result = { data: await prepareRubricUnit(user, courseId, claimed.activityId, unit, signal, guidance) };
+      }
       await prisma.$transaction(async tx => {
         const run = await expire(tx, await locked(tx, id));
         const items = entries(run), entry = items.find(i => i.attemptId === attemptId);
@@ -246,7 +265,6 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
       });
       return getAiGradingRun(user, courseId, id);
     }
-    const guidance = claimed.guidance as (AiGradingGuidance & { teamScope?: GradingTeamScope }) | null;
     if (guidance?.teamScope) await assertGradingTeamAttempts(courseId, claimed.activityId, guidance.teamScope,
       [attemptId, ...new Set(guidance.templateAttemptIds)]);
     const planned = entries(claimed).find(entry => entry.attemptId === attemptId)?.componentIds;
@@ -267,7 +285,7 @@ export async function processAiGradingRunAttempt(user: CurrentUser, courseId: st
       if (run.status !== "running") return;
       const items = entries(run); const entry = items.find(item => item.attemptId === attemptId);
       if (entry?.token !== token) return;
-      if (testGuidance(run).testRun === "single" && requestSignal?.aborted) {
+      if (discardOnCancel(run) && requestSignal?.aborted) {
         await tx.stagedTestResult.deleteMany({ where: { runId: id } });
         await tx.aiGradingRun.update({ where: { id }, data: { activeKey: null, status: "discarded", stopReason: "cancelled", entries: [] } });
         return;
@@ -289,7 +307,7 @@ export async function actOnAiGradingRun(user: CurrentUser, courseId: string, id:
       if (["completed", "discarded"].includes(run.status)) return run;
       const items = entries(run);
       const tests = testGuidance(run);
-      if (tests.testRun === "single" && (action === "cancel" || action === "interrupt")) {
+      if (discardOnCancel(run) && (action === "cancel" || action === "interrupt")) {
         await tx.stagedTestResult.deleteMany({ where: { runId: id } });
         return tx.aiGradingRun.update({ where: { id }, data: { activeKey: null, status: "discarded", stopReason: action, entries: [] } });
       }
@@ -304,10 +322,14 @@ export async function actOnAiGradingRun(user: CurrentUser, courseId: string, id:
       if (action === "finish" && items.some(entry => entry.status !== "completed")) throw stopped();
       if (action === "keep" && run.status !== "review") throw stopped();
       const completed = items.filter(entry => entry.status === "completed" && !(tests.testRun && action === "keep" && entry.reviewReason));
-      if (tests.testRun) {
+      if (items.some(entry => entry.testUnit)) {
         if (action !== "discard") for (const entry of completed) {
           if (!entry.testUnit) throw stopped();
-          await publishTestUnit(user, courseId, run, tests.activityTypeKey!, entry.testUnit, tx);
+          if (tests.testRun) await publishTestUnit(user, courseId, run, tests.activityTypeKey!, entry.testUnit, tx);
+          else {
+            const stored = await tx.stagedTestResult.findUniqueOrThrow({ where: { runId_attemptId: { runId: id, attemptId: entry.attemptId } } });
+            await publishRubricUnit(user, courseId, run.activityId, entry.testUnit, stored.payload as RubricPayload, tx);
+          }
         }
         await tx.stagedTestResult.deleteMany({ where: { runId: id } });
       } else if (action !== "discard") {

@@ -26,6 +26,7 @@ export type AiGradingAction = z.infer<typeof AiGradingActionSchema>;
 export const AutomaticGradingOptionSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]+$/).max(80), labels: localizedText.optional(),
   kind: z.enum(["regrade", "ai", "component"]), standaloneRegrade: z.literal(true).optional(), batchGuidance: z.literal(true).optional(),
+  sharedSubmission: z.literal(true).optional(),
   attemptIds: z.array(z.string().min(1)).min(1)
 }).strict();
 export type AutomaticGradingOption = z.infer<typeof AutomaticGradingOptionSchema>;
