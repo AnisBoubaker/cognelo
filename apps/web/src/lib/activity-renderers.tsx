@@ -152,6 +152,7 @@ export type AiFeedbackReviewRendererContext = {
   submission: Record<string, unknown>;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;
   onRunTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
+  onTestContextDirtyChange?: (dirty: boolean) => void;
   readOnly?: boolean;
   maxScore?: number;
   recordedGrade?: number | null;
@@ -1514,12 +1515,14 @@ function CodingFeedbackReviewRenderer(context: AiFeedbackReviewRendererContext) 
 function HomeworkRubricReviewRenderer(context: AiFeedbackReviewRendererContext) {
   const { locale } = useI18n();
   const client = useMemo(() => createCodingHomeworkGraderClient(apiRequest), []);
-  const { courseId, groupId, activityId, participantId, submissionId, canRunTests } = context.submission;
+  const { courseId, groupId, activityId, participantId, submissionId, canRunTests, coreAttemptId } = context.submission;
   const readFile = useCallback((path: string, signal: AbortSignal) => client.groupGradebookFile(String(courseId), String(groupId), String(activityId), {
     participantId: String(participantId), attemptId: String(submissionId), path
   }, signal), [client, courseId, groupId, activityId, participantId, submissionId]);
   return <HomeworkRubricReview key={String(submissionId)} {...context} locale={locale} readFile={readFile}
-    runTests={canRunTests === true ? context.onRunTests : undefined} />;
+    runTests={canRunTests === true ? context.onRunTests : undefined}
+    saveTestContext={canRunTests === true && typeof coreAttemptId === "string" ? value =>
+      client.saveTestContext(String(courseId), String(groupId), String(activityId), { attemptId: coreAttemptId, ...value }) : undefined} />;
 }
 
 export function getAiFeedbackReviewRenderer(activityTypeKey: string) {

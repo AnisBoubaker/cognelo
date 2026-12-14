@@ -7453,6 +7453,7 @@ button.help-tooltip-trigger:hover, button.help-tooltip-trigger:focus-visible { c
 }
 
 .homework-test-run-layout { grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); align-items: start; }
+.homework-test-context-input { font-family: var(--font-mono); resize: vertical; }
 .homework-test-run-layout .settings-nav, .homework-test-run-cases, .homework-test-run-case, .homework-test-run-output { min-width: 0; }
 .homework-test-run-heading { align-items: baseline; }
 .homework-test-run-heading :is(h3, h4), .homework-test-run-output p { margin: 0; }

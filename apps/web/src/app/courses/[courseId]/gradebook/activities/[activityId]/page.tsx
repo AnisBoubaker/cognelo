@@ -171,6 +171,7 @@ export default function GradebookActivityResultsPage() {
     draft: Record<string, unknown> | null;
     gradeDraft: string;
     gradeTouched: boolean;
+    testContextDirty?: boolean;
     gradeFollowsCalculated: boolean;
     preserveTeacherGrade: boolean;
     initialGrade: number | null;
@@ -1518,6 +1519,8 @@ export default function GradebookActivityResultsPage() {
               }}
               onSave={saveFeedbackReview}
               onRunTests={runFeedbackReviewTests}
+              onTestContextDirtyChange={dirty => setFeedbackReview(current => current?.review?.attemptId === feedbackReview.review?.attemptId && current
+                ? { ...current, testContextDirty: dirty } : current)}
               onOverrideSaved={async () => { setFeedbackReview(null); await refresh(); }}
               t={t}
             />
@@ -1546,6 +1549,7 @@ type AiFeedbackReviewState = {
   draft: Record<string, unknown> | null;
   gradeDraft: string;
   gradeTouched: boolean;
+  testContextDirty?: boolean;
   gradeFollowsCalculated: boolean;
   preserveTeacherGrade: boolean;
   initialGrade: number | null;
@@ -1554,7 +1558,7 @@ type AiFeedbackReviewState = {
   error: string;
 };
 
-function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onGradeChange, onSelectIndex, onSave, onRunTests, onOverrideSaved, t }: {
+function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onGradeChange, onSelectIndex, onSave, onRunTests, onTestContextDirtyChange, onOverrideSaved, t }: {
   onOverrideSaved: () => Promise<void>;
   courseId: string;
   state: AiFeedbackReviewState;
@@ -1564,6 +1568,7 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
   onSelectIndex: (index: number) => void;
   onSave: () => Promise<void>;
   onRunTests: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
+  onTestContextDirtyChange: (dirty: boolean) => void;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const [showMessages, setShowMessages] = useState(false);
@@ -1601,7 +1606,7 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
       {state.review?.gradesReleased ? <p className="inline-panel muted">{t("courseDetail.feedbackReviewReleasedNote")}</p> : null}
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
-        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, maxScore: row?.maxScore,
+        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, onTestContextDirtyChange, maxScore: row?.maxScore,
           recordedGrade: state.initialGrade, finalOverrideAction: row?.canEditFinalOverride && state.review.hasFinalOverride
             ? <FinalOverrideButton courseId={courseId} row={row} disabled={state.saving || hasUnsavedFeedbackReview(state)} onSaved={onOverrideSaved} /> : undefined, t })
         : null}
@@ -1630,7 +1635,7 @@ function hasUnsavedFeedbackReview(state: AiFeedbackReviewState) {
   return Boolean(
     state.review &&
     state.draft &&
-    (JSON.stringify(state.review.feedback) !== JSON.stringify(state.draft) || state.gradeTouched)
+    (JSON.stringify(state.review.feedback) !== JSON.stringify(state.draft) || state.gradeTouched || state.testContextDirty)
   );
 }
 

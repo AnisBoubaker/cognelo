@@ -186,15 +186,18 @@ export type PluginGradingHandler = (input: {
 }) => Promise<PluginGradingResult | PluginGradingDeferredResult>;
 
 export type TestGradingTarget = { attemptId: string; groupId: string; pluginAttemptRef: string | null; componentIds?: string[] };
+/** A completed assisted rerun can settle the specific review it addressed. */
+export type TestReviewRecovery = { reasonCode: string; revision: string };
 export type StagedTestGrading = {
   /** Run the suite once for the entire frozen submission. Preparation must be read-only. */
   prepare: (input: { user: CurrentUser; courseId: string; activityId: string; teamId?: string; targets: TestGradingTarget[];
     signal: AbortSignal; report: (progress: TestGradingProgress) => Promise<void> }) => Promise<{
-      payload: Record<string, unknown>; reviewReason?: string; feedbackByAttempt?: Record<string, Record<string, unknown>>
+      payload: Record<string, unknown>; reviewReason?: string; feedbackByAttempt?: Record<string, Record<string, unknown>>;
+      reviewRecoveryByAttempt?: Record<string, TestReviewRecovery>;
     }>;
   publish: (input: { activityId: string; targets: TestGradingTarget[]; payload: Record<string, unknown>;
     transaction: Pick<PluginTeamworkTransaction, "execute" | "query"> }) => Promise<Array<{
-      attemptId: string; result: PluginGradingResult | PluginGradingDeferredResult
+      attemptId: string; result: PluginGradingResult | PluginGradingDeferredResult; reviewRecovery?: TestReviewRecovery;
     }>>;
 };
 

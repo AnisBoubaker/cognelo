@@ -1,4 +1,5 @@
 import type { HomeworkWorkflowDraftInput } from "../workflow-contract";
+import type { HomeworkTestContext } from "../function-tests";
 import type { StudentQuestionContext } from "../question-context";
 export type CodingHomeworkAttachmentRecord = {
   id: string;
@@ -574,6 +575,9 @@ export function createCodingHomeworkGraderClient(request: Requester) {
     },
     groupGradebookFile: (courseId: string, groupId: string, activityId: string, input: { participantId: string; attemptId: string; path: string }, signal?: AbortSignal) =>
       request<{ path: string; text: string }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/coding-homework-grader/gradebook-file?${new URLSearchParams(input).toString()}`, { signal }),
+    saveTestContext: (courseId: string, groupId: string, activityId: string, input: HomeworkTestContext & { attemptId: string }) =>
+      request<HomeworkTestContext>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/coding-homework-grader/test-context`,
+        { method: "PUT", body: JSON.stringify(input) }),
     getBankAuthoring: (activityBankId: string, bankActivityId: string) =>
       request<CodingHomeworkAuthoringRecord>(
         `/activity-banks/${activityBankId}/activities/${bankActivityId}/coding-homework-grader/authoring`

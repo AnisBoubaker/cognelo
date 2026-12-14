@@ -16,6 +16,7 @@ export type HomeworkIsolationContext = {
   referenceFunctions: CodingHomeworkParsedFunction[];
   protectedNames: ReadonlySet<string>;
   providedPaths: ReadonlySet<string>;
+  globalContext?: string;
 };
 
 export type HomeworkPreparedFunction = {
@@ -60,7 +61,7 @@ export function isolationTools(runner: ResolvedExecutionRunner, projectId: numbe
   }
   return {
     async prepare(context: HomeworkIsolationContext): Promise<HomeworkPreparedFunction> {
-      const { student: files, teacher, target: fn, providedPaths, protectedNames } = context;
+      const { student: files, teacher, target: fn, providedPaths, protectedNames, globalContext = "" } = context;
       const file = files.find(item => item.path === fn.sourcePath)!;
       if (language === "python") {
         const archive = sourceArchive(files.filter(item => !providedPaths.has(item.path)));
@@ -70,12 +71,12 @@ export function isolationTools(runner: ResolvedExecutionRunner, projectId: numbe
           teacherPaths: teacher.map(item => item.path), protectedNames: [...protectedNames] }));
         archive["prepare.py"] = strToU8(pythonDependencyPreparation);
         const result = await job(archive, null, `exec ${quote(executable)} -I -S prepare.py\n`);
-        if (result.status?.id !== 3) return { replacement: () => fn.functionCode };
+        if (result.status?.id !== 3) return { replacement: () => [globalContext, fn.functionCode].filter(Boolean).join("\n") };
         try {
           const plan = pythonSupportSchema.parse(JSON.parse(Buffer.from(String(result.stdout ?? ""), "base64").toString("utf8")));
           const paths = new Set(files.map(item => item.path).filter(path => !providedPaths.has(path)));
           if (plan.files.some(item => !paths.has(item.path) || item.path === fn.sourcePath)) throw new Error("Unexpected support file.");
-          return { replacement: () => [plan.before, fn.functionCode, plan.after].filter(Boolean).join("\n") + "\n", fileAdditions: plan.files };
+          return { replacement: () => [plan.before, globalContext, fn.functionCode, plan.after].filter(Boolean).join("\n") + "\n", fileAdditions: plan.files };
         } catch {
           throw new HomeworkIsolationReview(fn.functionName);
         }
@@ -83,13 +84,14 @@ export function isolationTools(runner: ResolvedExecutionRunner, projectId: numbe
       const dependencies = prepareCTestDependencies(context);
       const prepared = (before: string[] = [], after: string[] = []): HomeworkPreparedFunction => ({
         replacement: () => ["\n", ...before, '#pragma GCC diagnostic push', '#pragma GCC diagnostic error "-Wimplicit-function-declaration"', '#pragma GCC diagnostic error "-Wincompatible-pointer-types"',
-          '#pragma GCC diagnostic error "-Wint-conversion"', dependencies.prelude(), fn.functionCode, "#pragma GCC diagnostic pop", ...after, "\n"].join("\n"),
+          '#pragma GCC diagnostic error "-Wint-conversion"', dependencies.prelude(), ...(globalContext ? [globalContext] : []),
+          fn.functionCode, "#pragma GCC diagnostic pop", ...after, "\n"].join("\n"),
         repair: dependencies.addMissing
       });
       const identifiers = (text: string) => text.match(/[A-Za-z_]\w*/g) ?? [];
       const defineNames = (sources: HomeworkTestFile[]) => new Set(sources.flatMap(f =>
         [...f.text.matchAll(/^\s*#\s*define\s+([A-Za-z_]\w*)/gm)].map(m => m[1])));
-      const shared = defineNames(teacher);
+      const shared = defineNames([...teacher, { path: "", text: globalContext }]);
       const missing = new Set([...defineNames(files.filter(item => !providedPaths.has(item.path)))].filter(name => !shared.has(name) && !dependencies.owns(name) && !name.startsWith("__")));
       const used = identifiers(fn.functionCode);
       if (!used.some(name => missing.has(name))) return prepared();

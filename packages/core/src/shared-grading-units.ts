@@ -1,4 +1,4 @@
-import { resolvePluginAutomaticGrading, resolvePluginSharedGrading, type TestGradingTarget } from "@cognelo/activity-sdk/server";
+import { resolvePluginAutomaticGrading, resolvePluginSharedGrading, type TestGradingTarget, type TestReviewRecovery } from "@cognelo/activity-sdk/server";
 import type { CurrentUser, GradingTeamScope, TestGradingProgress } from "@cognelo/contracts";
 import { prisma, type Prisma } from "@cognelo/db";
 import { AppError } from "./errors";
@@ -6,7 +6,7 @@ import { hashAiFeedbackValue } from "./ai-feedback";
 import { getCourseGradebook, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, synchronizeActivitySharedGrading } from "./gradebook";
 import { commitPreparedAiGrading, prepareAiGradingAttempt, type AiGradingGuidance, type PreparedAiGrading } from "./ai-grading-preparation";
 import { assertGradingTeamAttempts, gradingTeamParticipants } from "./gradebook-team-scope";
-import { getActivityGradingReviews, requestActivityGradingReview } from "./grading-review";
+import { getActivityGradingReviews, requestActivityGradingReview, resolveRecoveredTestReview } from "./grading-review";
 
 export type GradingUnit = { attemptId: string; name: string; groupId: string; targets: TestGradingTarget[]; teamScope?: GradingTeamScope; sharedRubric?: string };
 const changed = () => new AppError(409, "TEST_GRADING_CHANGED", "The homework submission, team or grade changed. Refresh and grade the hand-in again.");
@@ -82,14 +82,17 @@ type TestPayload = { versions: unknown; payload: Record<string, unknown>; rubric
 export type RubricPayload = { versions: unknown; rubrics: PreparedAiGrading[] };
 
 async function prepareUnitRubrics(user: CurrentUser, courseId: string, unit: GradingUnit, signal: AbortSignal,
-  guidance: AiGradingGuidance, feedbackByAttempt?: Record<string, Record<string, unknown>>) {
+  guidance: AiGradingGuidance, staged?: {
+    feedbackByAttempt?: Record<string, Record<string, unknown>>; reviewRecoveryByAttempt?: Record<string, TestReviewRecovery>;
+  }) {
   const rubrics: PreparedAiGrading[] = [];
   const cache = unit.sharedRubric ? new Map<string, unknown>() : undefined;
   for (const target of unit.targets) {
     if (!target.componentIds?.length) continue;
     signal.throwIfAborted();
     rubrics.push(await prepareAiGradingAttempt(user, courseId, target.attemptId, { ...guidance, componentIds: target.componentIds },
-      async () => signal.throwIfAborted(), feedbackByAttempt?.[target.attemptId], signal, cache));
+      async () => signal.throwIfAborted(), { stagedFeedback: staged?.feedbackByAttempt?.[target.attemptId], signal, sharedRubricCache: cache,
+        testReviewRecovery: staged?.reviewRecoveryByAttempt?.[target.attemptId] }));
   }
   return rubrics;
 }
@@ -137,7 +140,7 @@ export async function prepareTestPayload(user: CurrentUser, courseId: string, ac
   if (!provider) throw changed();
   const versions = await gradingUnitVersions(courseId, activityId, unit);
   const prepared = await provider.prepare({ user, courseId, activityId, teamId: unit.teamScope?.teamId, targets: unit.targets, signal, report });
-  const rubrics = prepared.reviewReason ? [] : await prepareUnitRubrics(user, courseId, unit, signal, guidance, prepared.feedbackByAttempt);
+  const rubrics = prepared.reviewReason ? [] : await prepareUnitRubrics(user, courseId, unit, signal, guidance, prepared);
   return { data: { versions, payload: prepared.payload, rubrics }, reviewReason: prepared.reviewReason };
 }
 async function publishPayload(user: CurrentUser, courseId: string, activityId: string, type: string, unit: GradingUnit,
@@ -150,7 +153,8 @@ async function publishPayload(user: CurrentUser, courseId: string, activityId: s
   if (results.length !== unit.targets.length || unit.targets.some(t => !results.some(r => r.attemptId === t.attemptId))) throw changed();
   if (rubrics?.length) await publishSharedRubric(activityId, unit, rubrics, tx);
   const receipts = new Map<string, { result: unknown; deferred?: string; componentSaved?: boolean; evaluation?: unknown }>();
-  for (const { attemptId, result } of results) {
+  for (const { attemptId, result, reviewRecovery } of results) {
+    if (reviewRecovery && !("deferred" in result)) await resolveRecoveredTestReview(tx, { attemptId, courseId, userId: user.id, recovery: reviewRecovery });
     const rubric = rubrics?.find(r => r.attemptId === attemptId);
     if (rubric) {
       const saved = await commitPreparedAiGrading(user, courseId, rubric, tx, false);

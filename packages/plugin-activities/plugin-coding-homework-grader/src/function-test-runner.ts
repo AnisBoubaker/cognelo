@@ -17,6 +17,7 @@ type GradingRunOptions = {
   prepare?: (context: HomeworkIsolationContext) => Promise<HomeworkPreparedFunction>;
   protectedNames?: ReadonlySet<string>;
   providedPaths?: ReadonlySet<string>;
+  globalContext?: string;
   checkIsolation?: (language: Language, suite: HomeworkFunctionSuite, test: HomeworkFunctionCase, execution: HomeworkTestExecution) => Promise<void>;
 };
 const setupError = (message: string) => new AppError(409, "HOMEWORK_TEST_SETUP", message);
@@ -44,10 +45,11 @@ export async function evaluateFunctionTests(teacher: HomeworkTestFile[], student
     const start = original.startOffset, end = original.endOffset;
     let prepared: HomeworkPreparedFunction | null = null;
     if (candidate.length === 1 && JSON.stringify(candidate[0].signature) === JSON.stringify(original.signature)) {
-      prepared = { replacement: () => candidate[0].functionCode };
+      prepared = { replacement: () => [options.globalContext, candidate[0].functionCode].filter(Boolean).join("\n") };
       try {
         if (options.prepare) prepared = await options.prepare({ student, teacher, target: candidate[0], studentFunctions: submitted,
-          referenceFunctions: reference, protectedNames: options.protectedNames ?? new Set(), providedPaths: options.providedPaths ?? new Set() });
+          referenceFunctions: reference, protectedNames: options.protectedNames ?? new Set(), providedPaths: options.providedPaths ?? new Set(),
+          globalContext: options.globalContext });
       } catch (error) {
         if (suite.weight > 0 || !(error instanceof HomeworkIsolationReview)) throw error;
       }

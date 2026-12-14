@@ -2,13 +2,13 @@ import type { CurrentUser } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
 import { resolvePluginAiFeedbackHandler, resolvePluginAiFeedbackPublisher, resolvePluginAiFeedbackTeacherReviewHandler,
   resolvePluginAiGradingBatchHandler, type PluginAiFeedbackResult, type PluginAiFeedbackTeacherReviewContext,
-  type PluginAiGradingBatchGuidance, resolvePluginAiFeedbackAdditionalActions, resolvePluginAutomaticGrading } from "@cognelo/activity-sdk/server";
+  type PluginAiGradingBatchGuidance, type TestReviewRecovery, resolvePluginAiFeedbackAdditionalActions, resolvePluginAutomaticGrading } from "@cognelo/activity-sdk/server";
 import { AppError } from "./errors";
 import { getActivityAttemptRegradeContext, recordActivityAttemptGradingResult, recordActivityAttemptAiFeedback } from "./gradebook";
 import { getTeacherAttemptAiFeedbackReview, recordAiFeedbackResearchEvent } from "./ai-feedback";
 import { resolveTestAiGradingGuidance } from "./test-ai-grading";
 import { recordTestItemAiFeedback, recalculateTestAttemptGrade } from "./test-execution";
-import { assertNoRequiredGradingReview } from "./grading-review";
+import { assertNoRequiredGradingReview, recoveredTestReview } from "./grading-review";
 
 export type AiGradingGuidance = { instructions?: string; templateAttemptIds?: string[]; actionId?: string; componentIds?: string[] };
 type Evaluation = { activityId: string; activityTypeKey: string; testItemId?: string; expectedUpdatedAt?: string; evaluation: PluginAiFeedbackResult };
@@ -21,9 +21,11 @@ export type PreparedAiGrading = {
 
 export async function prepareAiGradingAttempt(user: CurrentUser, courseId: string, attemptId: string,
   options: AiGradingGuidance = {}, checkRunning: () => Promise<void> = async () => {},
-  stagedFeedback?: Record<string, unknown>, signal?: AbortSignal, sharedRubricCache?: Map<string, unknown>) : Promise<PreparedAiGrading> {
+  { stagedFeedback, signal, sharedRubricCache, testReviewRecovery }: {
+    stagedFeedback?: Record<string, unknown>; signal?: AbortSignal; sharedRubricCache?: Map<string, unknown>; testReviewRecovery?: TestReviewRecovery;
+  } = {}) : Promise<PreparedAiGrading> {
   const context = await getActivityAttemptRegradeContext(user, courseId, attemptId);
-  await assertNoRequiredGradingReview(attemptId);
+  if (!testReviewRecovery || (await recoveredTestReview(attemptId, testReviewRecovery)).otherReviews.length) await assertNoRequiredGradingReview(attemptId);
   if (!["submitted", "graded"].includes(context.lifecycle)) throw new AppError(409, "SUBMISSION_NOT_COMPLETED", "A submitted attempt is required.");
   const before = await prisma.activityAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: { testItemAttempts: true } });
   const grade = await prisma.grade.findUnique({ where: { gradebookItemId_participantId: {

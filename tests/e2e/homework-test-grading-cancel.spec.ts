@@ -153,3 +153,125 @@ test("homework test cancellation keeps complete hand-ins, runs team code once, a
     await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   }
 });
+
+test("review test context repairs a shared hand-in and lists cases that were not reached", async ({ bankCourse: data, teacherApi: api, teacherPage: page }) => {
+  test.setTimeout(120_000);
+  const runner = await prisma.executionRunner.findFirst({ where: { runnerType: "judge0", isEnabled: true }, orderBy: { position: "asc" } });
+  test.skip(!runner || !["localhost", "127.0.0.1"].includes(new URL(runner.baseUrl).hostname), "Requires local Judge0");
+  const student = await createAuthenticatedApi("student");
+  const others: Array<{ id: string; email: string; participantId: string; client: APIRequestContext }> = [];
+  try {
+    const course = `/api/courses/${data.courseId}`;
+    const seed = await prisma.user.findUniqueOrThrow({ where: { email: credentialsFor("student").email } });
+    const own = await prisma.courseGroupParticipant.findFirstOrThrow({ where: { groupId: data.groupId, userId: seed.id } });
+    for (const name of ["teammate", "individual"]) {
+      const email = `test-context-${name}-${data.token}@example.test`;
+      const user = await prisma.user.create({ data: { email, passwordHash: seed.passwordHash, emailVerifiedAt: new Date(),
+        roles: { create: { role: { connect: { key: "student" } } } } } });
+      const { participant } = await responseJson<{ participant: { id: string } }>(await api.post(`${course}/groups/${data.groupId}/participants`,
+        { data: { email, role: "student" } }));
+      const client = await createAuthenticatedApiWithCredentials({ email, password: credentialsFor("student").password });
+      others.push({ id: user.id, email, participantId: participant.id, client });
+    }
+    const [teammate, individual] = others;
+    const { grouping } = await responseJson<{ grouping: StudentGroupingDto }>(await api.post(`${course}/groups/${data.groupId}/groupings`, {
+      data: { title: "Test context teams", teams: [{ title: "Context team", participantIds: [own.id, teammate.participantId] }] }
+    }));
+    const activityId = await createCourseActivity(data, { activityTypeKey: "coding-homework-grader", title: "Global test context", config: {} });
+    const base = `${course}/activities/${activityId}/coding-homework-grader`;
+    const reference = 'int glyph(void) { return 88; }\nint twice(int x) { return 2*x; }\n';
+    const source = '#define SQUARE "X"\nint glyph(void) { return SQUARE[0]; }\nint twice(int x) { return 2*x; }\n';
+    await responseJson(await api.put(base + "/teacher-solution", { data: { fileName: "solution.zip",
+      base64: Buffer.from(zipSync({ "work.c": strToU8(reference) })).toString("base64") } }));
+    const { assignment } = await responseJson<{ assignment: Record<string, unknown> }>(await api.get(base + "/authoring"));
+    const grading = { ...defaultHomeworkGrading(false), enabled: true, testsEnabled: true, codeRubricEnabled: false, assessQuestions: false,
+      testWeightPercent: 100, questionsWeightPercent: 0, codeWeightPercent: 0, functionTests: [
+        { filePath: "work.c", name: "glyph", weight: 1, cases: [{ title: "Print the square", code: 'printf("%c", glyph());', expectedOutput: "X" }] },
+        { filePath: "work.c", name: "twice", weight: 1, cases: [{ title: "Double a number", code: 'printf("%d", twice(3));', expectedOutput: "6" }] }
+      ] };
+    await responseJson(await api.put(base + "/authoring", { data: {
+      assignment: { ...assignment, languageKey: "c", settings: { questionGenerationEnabled: false, grading } },
+      requirements: { languageKey: "c", requiredFunctions: ["glyph", "twice"].map(name => ({ name, filePath: "work.c" })) }
+    } }));
+    await responseJson(await api.post(`${course}/groups/${data.groupId}/activities`, { data: { activityId, metadata: { assessmentMode: "summative" } } }));
+    const settingsPath = `${course}/activities/${activityId}/assign-all-groups`;
+    const { settings } = await responseJson<{ settings: CourseActivityAssignmentSettings }>(await api.get(settingsPath));
+    await responseJson(await api.post(settingsPath, { data: { ...settings.general, assessmentMode: "summative", teamworkEnabled: true,
+      groupAssignments: settings.groups.map(group => ({ ...group, teamGroupingId: grouping.id, allowIndividualSubmission: true })) } }));
+    await responseJson(await api.put(base + "/workflow-settings", { data: { enabled: true } }));
+    const endpoint = `${course}/groups/${data.groupId}/activities/assigned/${activityId}/coding-homework-grader`;
+    for (const client of [student, individual.client]) {
+      const { teamwork } = await responseJson<{ teamwork: { contextKey: string } }>(await client.get(endpoint + "/workspace"));
+      await responseJson(await client.post(endpoint + "/preparation", { data: { kind: "file", path: "work.c",
+        base64: Buffer.from(source).toString("base64"), contextKey: teamwork.contextKey, expectedRevision: 0 } }));
+      await responseJson(await client.post(endpoint + "/hand-in", { data: { contextKey: teamwork.contextKey, expectedRevision: 1 } }));
+    }
+    const attempts = await prisma.activityAttempt.findMany({ where: { activityId } });
+    expect(attempts).toHaveLength(3);
+    const [ownAttempt, peerAttempt, soloAttempt] = [own.id, teammate.participantId, individual.participantId].map(id =>
+      attempts.find(attempt => attempt.participantId === id)!);
+    const review = async (id: string) => (await responseJson<{ review: {
+      gradingReviews: Array<{ reasonCode: string }>;
+      submission: { testContext: { code: string; revision: string | null }; latestTestRun: { cases: Array<{ passed: boolean }> } | null };
+    } }>(await api.get(`${course}/gradebook/attempts/${id}/ai-feedback`))).review;
+    const code = 'static const char square[] = "X";\nstatic const char *square_label(void) { return square; }\n#define SQUARE square_label()';
+    const input = { attemptId: ownAttempt.id, revision: null, code };
+    expect((await student.put(endpoint + "/test-context", { data: input })).status()).toBe(403);
+    await responseJson(await api.patch(`${course}/gradebook/items/${peerAttempt.gradebookItemId}/participants/${peerAttempt.participantId}/override`,
+      { data: { score: 77, maxScore: 100, expectedGradeUpdatedAt: null } }));
+
+    await page.goto(`/courses/${data.courseId}/gradebook/activities/${activityId}?report=students`);
+    const row = page.locator(".table-row-gradebook-detail").filter({ hasText: teammate.email });
+    await row.getByRole("button", { name: /actions/i }).click();
+    await page.getByRole("menuitem", { name: "Review and grade" }).click();
+    const dialog = page.getByRole("dialog", { name: "Review and grade" });
+    await dialog.getByRole("tab", { name: "Test results", exact: true }).click();
+    const run = dialog.getByRole("button", { name: "Run tests", exact: true });
+    await run.click();
+    const results = dialog.getByRole("region", { name: "Test results" });
+    await expect(results.getByText(/loses required context \(SQUARE\)/)).toBeVisible({ timeout: 30_000 });
+    expect((await review(ownAttempt.id)).gradingReviews).toEqual([expect.objectContaining({ reasonCode: "coding-homework-grader.isolation" })]);
+    await results.getByRole("tab", { name: /twice/ }).click();
+    await expect(results.getByRole("tab", { name: /twice/ })).toContainText("Not run");
+    await expect(results.getByText("Double a number")).toBeVisible();
+    await expect(results.getByRole("combobox")).toHaveCount(0);
+    await dialog.locator("summary").filter({ hasText: "Global test context" }).click();
+    const editor = dialog.getByRole("textbox", { name: "Global test context" });
+    await editor.fill(code);
+    await expect(run).toBeDisabled();
+    await dialog.getByRole("button", { name: "Save test context" }).click();
+    await expect(run).toBeEnabled();
+    const ownContext = (await review(ownAttempt.id)).submission.testContext;
+    expect(ownContext).toMatchObject({ code, revision: expect.any(String) });
+    expect((await review(peerAttempt.id)).submission.testContext).toEqual(ownContext);
+    expect((await review(soloAttempt.id)).submission.testContext).toMatchObject({ code: "", revision: null });
+    expect((await api.put(endpoint + "/test-context", { data: input })).status()).toBe(409);
+
+    const { run: staged } = await responseJson<{ run: AiGradingRunSummary }>(
+      await api.post(`${course}/gradebook/activities/${activityId}/ai-grading-runs`, { data: { attemptIds: [ownAttempt.id], testRun: "single" } }));
+    const stagedPath = `${course}/gradebook/ai-grading-runs/${staged.id}`;
+    await responseJson(await api.post(`${stagedPath}/attempts/${staged.students[0].attemptId}`));
+    await responseJson(await api.put(endpoint + "/test-context", { data: {
+      attemptId: peerAttempt.id, revision: ownContext.revision, code: code + "\n/* Shared context updated */"
+    } }));
+    expect((await api.patch(stagedPath, { data: { action: "finish" } })).status()).toBe(409);
+    expect((await review(ownAttempt.id)).gradingReviews).toHaveLength(1);
+    await responseJson(await api.patch(stagedPath, { data: { action: "discard" } }));
+
+    await run.click();
+    await expect(results.getByRole("tab", { name: /twice/ })).toContainText("1/1", { timeout: 30_000 });
+    for (const id of [ownAttempt.id, peerAttempt.id]) {
+      const updated = await review(id);
+      expect(updated.gradingReviews).toEqual([]);
+      expect(updated.submission.latestTestRun?.cases).toEqual([{ passed: true }, { passed: true }].map(test => expect.objectContaining(test)));
+    }
+    const grades = await prisma.grade.findMany({ where: { gradebookItem: { activityId } } });
+    expect(grades.find(grade => grade.participantId === own.id)?.normalizedScore).toBe(100);
+    expect(grades.find(grade => grade.participantId === teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
+    expect(grades.find(grade => grade.participantId === individual.participantId)).toBeUndefined();
+  } finally {
+    await student.dispose();
+    for (const entry of others) await entry.client.dispose();
+    await prisma.user.deleteMany({ where: { id: { in: others.map(entry => entry.id) } } });
+  }
+});

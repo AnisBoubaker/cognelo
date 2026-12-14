@@ -4,6 +4,8 @@ export const maxHomeworkCasesPerFunction = 12;
 export const maxHomeworkCases = 48;
 export const maxHomeworkSuites = 32;
 export const maxHomeworkTestDirectivesLength = 4000;
+export const maxHomeworkTestContextLength = 8000;
+export type HomeworkTestContext = { code: string; revision: string | null };
 export const homeworkGenerationOptions = z.object({
   minTests: z.number().int().min(1).max(maxHomeworkCasesPerFunction).default(1),
   maxTests: z.number().int().min(1).max(maxHomeworkCasesPerFunction).default(6),
@@ -66,7 +68,14 @@ export type HomeworkTestResult = {
   skippedReason?: "missing" | "ambiguous" | "signature";
 };
 
-export type HomeworkTestRun = { finishedAt: string; cases: HomeworkTestResult[]; interrupted?: true; error?: string };
+export type HomeworkPlannedTest = Pick<HomeworkTestResult, "filePath" | "name" | "title" | "weight" | "expectedOutput" | "outputMatchMode">;
+export type HomeworkTestRun = { finishedAt: string; cases: HomeworkTestResult[]; plannedCases?: HomeworkPlannedTest[];
+  testContextRevision?: string | null; interrupted?: true; error?: string };
+
+export function homeworkTestPlan(suites: HomeworkFunctionSuite[]): HomeworkPlannedTest[] {
+  return suites.flatMap(({ filePath, name, weight, cases }) => cases.map(({ title, expectedOutput, outputMatchMode }) =>
+    ({ filePath, name, weight, title, expectedOutput, outputMatchMode })));
+}
 
 export type HomeworkTestOverrides = Record<string, "passed" | "failed">;
 

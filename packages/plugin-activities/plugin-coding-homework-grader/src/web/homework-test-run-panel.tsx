@@ -2,7 +2,7 @@
 
 import { formatZonedDateTime, SideNavigation, sideNavigationItemId, useApplicationTime } from "@cognelo/activity-ui";
 import { useId, useState } from "react";
-import { homeworkTestPassed, type HomeworkTestExecution, type HomeworkTestOverrides, type HomeworkTestResult, type HomeworkTestRun } from "../function-tests";
+import { homeworkTestPassed, type HomeworkPlannedTest, type HomeworkTestExecution, type HomeworkTestOverrides, type HomeworkTestResult, type HomeworkTestRun } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
 import { homeworkRubricCopy } from "./rubric-copy";
 
@@ -28,8 +28,9 @@ export function savedHomeworkTestRun(value: unknown): HomeworkTestRun | undefine
   }
 }
 
-export function HomeworkTestRunPanel({ run, gradedRunAt, unscoredRunAt, legacyScored, legacyUnscored, locale, overrides, unscoredOverrides }: {
+export function HomeworkTestRunPanel({ run, configuredTests, gradedRunAt, unscoredRunAt, legacyScored, legacyUnscored, locale, overrides, unscoredOverrides }: {
   run?: HomeworkTestRun; gradedRunAt?: string; legacyScored?: HomeworkTestResult[];
+  configuredTests?: HomeworkPlannedTest[];
   unscoredRunAt?: string; legacyUnscored?: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides; unscoredOverrides?: Overrides;
 }) {
   const labels = testRunLabels[locale];
@@ -42,43 +43,65 @@ export function HomeworkTestRunPanel({ run, gradedRunAt, unscoredRunAt, legacySc
     cases: run.cases, overrides: graded ? overrides : unscored ? unscoredOverrides : undefined,
     finishedAt: run.finishedAt, interrupted: run.interrupted, error: run.error
   } : saved;
-  if (!visible) return <p className="muted">{labels.empty}</p>;
-  const finishedAt = "finishedAt" in visible ? visible.finishedAt : undefined;
-  const interrupted = "interrupted" in visible && visible.interrupted;
+  const finishedAt = visible && "finishedAt" in visible ? visible.finishedAt : undefined;
+  const interrupted = visible && "interrupted" in visible && visible.interrupted;
+  const plan = interrupted ? run?.plannedCases ?? configuredTests : !visible ? configuredTests : undefined;
   return <section className="stack" aria-label={labels.tab}>
+    {!visible && <p className="muted">{labels.empty}</p>}
     {finishedAt && <time className="muted" dateTime={finishedAt}>{formatZonedDateTime(finishedAt, timeZone, locale)}</time>}
     {interrupted && <div className="inline-panel stack stack-tight">
       <strong>{labels.interrupted}</strong>{visible.error && <p>{visible.error}</p>}
     </div>}
-    {!finishedAt && visible.cases.every(test => test.expectedOutput === undefined) && <p className="muted">{labels.legacy}</p>}
-    <FunctionResults cases={visible.cases} locale={locale} overrides={visible.overrides} />
+    {visible && !finishedAt && visible.cases.every(test => test.expectedOutput === undefined) && <p className="muted">{labels.legacy}</p>}
+    <FunctionResults cases={visible?.cases ?? []} plan={plan} locale={locale} overrides={visible?.overrides} />
   </section>;
 }
 
-function FunctionResults({ cases, locale, overrides }: { cases: HomeworkTestResult[]; locale: CodingHomeworkLocale; overrides?: Overrides }) {
+type DisplayCase = { test: HomeworkTestResult; index: number | null };
+function displayCases(cases: HomeworkTestResult[], plan: HomeworkPlannedTest[] = []): DisplayCase[] {
+  const recorded = new Map(cases.map((test, index) => [index, { test, index }]));
+  const planned = plan.map((test): DisplayCase => {
+    const match = [...recorded.values()].find(result => result.test.name === test.name && result.test.filePath === test.filePath &&
+      result.test.title === test.title && result.test.expectedOutput === test.expectedOutput);
+    if (!match) return { test: { ...test, execution: null, passed: false }, index: null };
+    recorded.delete(match.index);
+    return match;
+  });
+  return [...planned, ...recorded.values()];
+}
+
+function FunctionResults({ cases, plan, locale, overrides }: {
+  cases: HomeworkTestResult[]; plan?: HomeworkPlannedTest[]; locale: CodingHomeworkLocale; overrides?: Overrides;
+}) {
   const id = useId();
   const [selection, setSelection] = useState("");
   const labels = testRunLabels[locale];
-  const functions = new Map<string, Array<{ test: HomeworkTestResult; index: number }>>();
-  cases.forEach((test, index) => {
+  const functions = new Map<string, DisplayCase[]>();
+  for (const entry of displayCases(cases, plan)) {
+    const { test } = entry;
     const key = JSON.stringify([test.filePath, test.name]);
     const group = functions.get(key);
-    const entry = { test, index };
     if (group) group.push(entry);
     else functions.set(key, [entry]);
-  });
+  }
   const active = functions.has(selection) ? selection : functions.keys().next().value;
   if (active === undefined) return null;
   const panelId = id + "-panel";
   const results = functions.get(active)!;
   const change = overrides?.change;
   return <div className="settings-layout homework-test-run-layout">
-    <SideNavigation ariaLabel={labels.functions} items={[...functions].map(([key, tests]) => ({ id: key, label: tests[0].test.name,
-      text: `${tests[0].test.filePath} · ${tests.filter(({ test, index }) => homeworkTestPassed(test, overrides?.values?.[index])).length}/${tests.length}`, isActive: key === active }))}
+    <SideNavigation ariaLabel={labels.functions} items={[...functions].map(([key, tests]) => {
+      const recorded = tests.filter(({ index }) => index !== null);
+      const passed = recorded.filter(({ test, index }) => homeworkTestPassed(test, overrides?.values?.[index!])).length;
+      const pending = tests.length - recorded.length;
+      const status = recorded.length ? [`${passed}/${recorded.length}`, pending ? `${pending} · ${labels.notRun}` : ""].filter(Boolean).join(" · ") : labels.notRun;
+      return { id: key, label: tests[0].test.name, text: `${tests[0].test.filePath} · ${status}`, isActive: key === active };
+    })}
       tabs={{ idPrefix: id, panelId, onSelect: setSelection }} />
     <section id={panelId} role="tabpanel" aria-labelledby={sideNavigationItemId(id, active)} tabIndex={0} className="stack homework-test-run-cases">
-      {results.map(({ test, index }) => <TestRunCase key={index} test={test} locale={locale} override={overrides?.values?.[index]}
-        onOverride={change && (value => change(index, value))} />)}
+      {results.map(({ test, index }, position) => <TestRunCase key={index ?? `pending-${position}`} test={test} locale={locale}
+        override={index === null ? undefined : overrides?.values?.[index]}
+        onOverride={change && index !== null ? value => change(index, value) : undefined} />)}
     </section>
   </div>;
 }

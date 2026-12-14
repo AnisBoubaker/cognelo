@@ -6,7 +6,8 @@ import { isProvided, type ProvidedTargets } from "./provided-targets";
 import { randomUUID } from "node:crypto";
 import { runSavedHomeworkTests } from "./function-test-service";
 import { homeworkUnscoredTestSnapshot, saveHomeworkTestRun } from "./function-test-run-history";
-import type { HomeworkTestResult, HomeworkTestRun } from "./function-tests";
+import { homeworkTestPlan, type HomeworkPlannedTest, type HomeworkTestResult, type HomeworkTestRun } from "./function-tests";
+import { readHomeworkTestContext } from "./test-context";
 import { homeworkSourceLanguage } from "./source-language";
 import { z } from "zod";
 import { prisma as coreDb } from "@cognelo/db";
@@ -144,8 +145,11 @@ export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeac
   const { submission, attempt } = await homeworkReviewSubmission(context);
   const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { settings: true } });
   const policy = homeworkGradingPolicy(assignment?.settings);
-  return { kind: "coding-homework-grader", provided: await savedProvidedTargets(context.activityId), courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
-    canRunTests: policy.enabled && suitesToRun(policy).length > 0,
+  const provided = await savedProvidedTargets(context.activityId);
+  const suites = suitesToRun(policy).filter(suite => !isProvided(provided, suite.filePath, suite.name));
+  return { kind: "coding-homework-grader", provided, courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
+    canRunTests: policy.enabled && suites.length > 0, coreAttemptId: attempt.id, testContext: await readHomeworkTestContext(submission),
+    configuredTests: homeworkTestPlan(suites),
     files: submission.files.map(file => ({ path: file.path, sizeBytes: Number(file.sizeBytes) })),
     questions: submission.questions.map(question => ({ id: question.id, questionText: question.questionText, studentAnswer: question.studentAnswer ?? "", context: retainedQuestionContext(question) })),
     submittedAt: submission.createdAt.toISOString(), submissionTiming: record(submission.metadata).submissionTiming ?? null,
@@ -385,13 +389,17 @@ async function runHomeworkGradingTests(context: PluginAiFeedbackTeacherReviewCon
   submission: Awaited<ReturnType<typeof homeworkReviewSubmission>>["submission"], language: string, suites: Parameters<typeof runSavedHomeworkTests>[2],
   signal?: AbortSignal) {
   const cases: HomeworkTestResult[] = [];
+  const plannedCases: HomeworkPlannedTest[] = [];
+  const testContext = await readHomeworkTestContext(submission);
   try {
-    const result = await runSavedHomeworkTests(context.activityId, language, suites, submission.files, cases, signal);
-    return { result, report: { finishedAt: new Date().toISOString(), cases } satisfies HomeworkTestRun };
+    const result = await runSavedHomeworkTests(context.activityId, language, suites, submission.files,
+      { cases, plannedCases, globalContext: testContext.code, signal });
+    return { result, report: { finishedAt: new Date().toISOString(), cases, plannedCases, testContextRevision: testContext.revision } satisfies HomeworkTestRun };
   } catch (error) {
     signal?.throwIfAborted();
     const message = error instanceof AppError && error.status < 500 ? error.message.slice(0, 1000) : undefined;
-    await saveHomeworkTestRun(submission.id, context.coreAttemptId, { finishedAt: new Date().toISOString(), cases, interrupted: true, error: message });
+    await saveHomeworkTestRun(submission.id, context.coreAttemptId, { finishedAt: new Date().toISOString(), cases, plannedCases,
+      testContextRevision: testContext.revision, interrupted: true, error: message });
     throw error;
   }
 }

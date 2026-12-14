@@ -4,6 +4,7 @@ import { getActivityPluginForActivityType } from "@cognelo/activity-sdk";
 import { GradingReviewRequestSchema, type CurrentUser, type GradingReview, type GradingReviewRequest } from "@cognelo/contracts";
 import { assertCanGradeGroup } from "./authorization";
 import { AppError, notFound } from "./errors";
+import type { TestReviewRecovery } from "@cognelo/activity-sdk/server";
 
 type ReadDatabase = Pick<Prisma.TransactionClient, "$queryRaw">;
 type ReviewRow = Omit<GradingReview, "requestedAt" | "resolvedAt"> & { requestedAt: Date; resolvedAt: Date | null };
@@ -91,6 +92,23 @@ export async function resolveGradebookGradingReviews(tx: Prisma.TransactionClien
 export async function resolveTestItemGradingReview(tx: Prisma.TransactionClient, input: { parentAttemptId: string; testItemAttemptId: string; courseId: string; userId: string }) {
   const reviews = await getActivityGradingReviews([input.parentAttemptId], tx);
   for (const review of reviews.filter(review => review.testItemAttemptId === input.testItemAttemptId)) await resolveReview(tx, review, input.courseId, input.userId);
+}
+
+export async function recoveredTestReview(attemptId: string, recovery: TestReviewRecovery, db: ReadDatabase = prisma) {
+  const reviews = await getActivityGradingReviews([attemptId], db);
+  const review = reviews.find(item => item.testItemAttemptId === null && item.reasonCode === recovery.reasonCode);
+  if (!review || gradingReviewRevision([review]) !== recovery.revision) {
+    throw new AppError(409, "GRADING_REVIEW_CHANGED", "The required test review changed. Reload the submission before running tests again.");
+  }
+  return { review, otherReviews: reviews.filter(item => item.id !== review.id) };
+}
+
+export async function resolveRecoveredTestReview(tx: Prisma.TransactionClient, input: {
+  attemptId: string; courseId: string; userId: string; recovery: TestReviewRecovery;
+}) {
+  await tx.$queryRaw`SELECT id FROM "ActivityAttempt" WHERE id=${input.attemptId} FOR UPDATE`;
+  const { review } = await recoveredTestReview(input.attemptId, input.recovery, tx);
+  await resolveReview(tx, review, input.courseId, input.userId);
 }
 
 /** A teacher reopening a submission withdraws its old review along with the old grade. */
