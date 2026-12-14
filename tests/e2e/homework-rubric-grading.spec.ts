@@ -228,6 +228,15 @@ test("team AI grading shares code, grades answers individually and preserves ind
     expect(peerFeedback).toMatchObject({ codeScore: 60, questionsScore: 40 });
     expect((await api.patch(reviewPath, { data: { feedback: review.feedback, expectedFeedbackHash: review.feedback.feedbackHash } })).status()).toBe(409);
 
+    await teacherPage.reload();
+    await teacherPage.getByRole("tab", { name: "Class overview", exact: true }).click();
+    await expect(teacherPage.getByRole("heading", { name: "Grade distribution" })).toBeVisible();
+    const codeOverview = teacherPage.getByRole("region", { name: "Code rubric results", exact: true });
+    await expect(codeOverview.getByRole("row", { name: /Project quality/ })).toContainText("60%");
+    await expect(codeOverview.getByRole("row", { name: /Project quality/ }).getByRole("cell", { name: "1", exact: true })).toBeVisible();
+    const answerOverview = teacherPage.getByRole("region", { name: "Answer rubric results", exact: true });
+    await expect(answerOverview.getByRole("row", { name: /Understanding/ }).getByRole("cell", { name: "3", exact: true })).toBeVisible();
+
     const reportPath = `${endpoint.replace(/\/coding-homework-grader$/, "")}/grading-report`;
     expect((await peer.post(reportPath, { data: { locale: "en" } })).status()).toBe(403);
     const gradesPage = `/courses/${data.courseId}/groups/${data.groupId}?tab=grades`;

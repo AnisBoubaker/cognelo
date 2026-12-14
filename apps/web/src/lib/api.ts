@@ -5,7 +5,7 @@ import type { SystemLogPage, SystemLogQuery } from "@cognelo/contracts";
 import type { StudentCourseExportPolicy } from "@cognelo/contracts";
 import type { CodingPracticeRunAllowance } from "@cognelo/plugin-coding-exercises";
 import type { GradebookActionDefinition } from "@cognelo/activity-sdk";
-import type { ActivityLogCursor, ActivityLogPage, ActivityStudentActionList, ActivityBatchActionList } from "@cognelo/contracts";
+import type { ActivityClassAssessmentOverview, ActivityLogCursor, ActivityLogPage, ActivityStudentActionList, ActivityBatchActionList } from "@cognelo/contracts";
 import type { WorkInspection, WorkInspectionFile } from "@cognelo/contracts";
 import type { SubmissionStagePolicies } from "@cognelo/contracts";
 import type { SubmissionStageDefinition } from "@cognelo/activity-sdk";
@@ -2074,6 +2074,8 @@ export const api = {
   },
   inspectActivityWorkFile: (courseId: string, activityId: string, groupId: string, participantId: string, file: string, signal?: AbortSignal) =>
     request<WorkInspectionFile>(`/courses/${courseId}/gradebook/activities/${activityId}/work-in-progress?${new URLSearchParams({ groupId, participantId, file })}`, { signal }),
+  activityClassAssessmentOverview: (courseId: string, activityId: string, groupId?: string) =>
+    request<{ assessment: ActivityClassAssessmentOverview | null }>(`/courses/${courseId}/gradebook/activities/${activityId}/overview${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`),
   activityStudentActions: (courseId: string, activityId: string, groupId?: string, signal?: AbortSignal) => request<ActivityStudentActionList>(`/courses/${courseId}/gradebook/activities/${activityId}/student-actions${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`, { signal }),
   activityBatchActions: (courseId: string, activityId: string, groupId?: string, signal?: AbortSignal) => request<ActivityBatchActionList>(`/courses/${courseId}/gradebook/activities/${activityId}/activity-actions${groupId ? `?groupId=${encodeURIComponent(groupId)}` : ""}`, { signal }),
   executeActivityBatchAction: (courseId: string, activityId: string, input: { actionId: string; reason: string; revision: string; operationId: string; groupId?: string }) => request<{ completed: boolean; affectedCount: number }>(`/courses/${courseId}/gradebook/activities/${activityId}/activity-actions`, { method: "POST", body: JSON.stringify(input) }),

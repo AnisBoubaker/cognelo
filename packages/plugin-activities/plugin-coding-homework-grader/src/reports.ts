@@ -7,10 +7,12 @@ import { cancelHomeworkSubmission } from "./submission-management";
 import { resetHomeworkStudentChallenges } from "./team-management";
 import { recoverHomeworkForClass } from "./automatic-hand-in";
 import { homeworkWorkflowCopy } from "./web/workflow-copy";
+import { homeworkClassOverview } from "./class-overview";
 
 const localized = (field: keyof ReturnType<typeof homeworkWorkflowCopy>) => Object.fromEntries((["en", "fr", "zh", "ar"] as const).map(locale => [locale, homeworkWorkflowCopy(locale)[field]]));
 export const homeworkReports: NonNullable<ServerActivityPlugin["reports"]> = {
   activityTypeKeys: ["coding-homework-grader"],
+  classOverview: homeworkClassOverview,
   activityActions: homeworkBatchActions,
   studentActions: {
     async list(context) {

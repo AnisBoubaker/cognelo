@@ -11,7 +11,7 @@ import { useActivityBatchActions } from "@/lib/use-activity-batch-actions";
 import { WorkInspectionDialog } from "@/components/work-inspection-dialog";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { ActivityLogs } from "@/components/activity-logs";
-import type { ActivityStudentAction, AutomaticGradingOption, GradingTeamScope } from "@cognelo/contracts";
+import type { ActivityClassAssessmentOverview, ActivityStudentAction, AutomaticGradingOption, GradingTeamScope } from "@cognelo/contracts";
 import { useGradebookPluginActions } from "@/lib/use-gradebook-plugin-actions";
 import { useGradingReportDownload } from "@/components/grading-report-download";
 import type { GradebookPluginAction } from "@/lib/api";
@@ -36,6 +36,7 @@ import { activityEditorHref } from "@/lib/activity-editor-navigation";
 import { ActivitySettingsModal } from "@/components/activity-settings-dialog";
 import { AppIcon } from "@/components/app-icon";
 import { TestReviewAllPanel } from "@/components/test-review-all-panel";
+import { ClassAssessmentOverview, ClassGradeOverview } from "@/components/class-overview-statistics";
 import { ActivityReviewAllPanel, toActivityReviewResponse, type ActivityReviewResponse } from "@/components/activity-review-all-panel";
 import { codingRubricResultsFromFeedback, type CodingRubricCriterion } from "@/lib/activity-review-all";
 import { FinalOverrideButton, FinalOverrideDialog } from "@/components/final-override-dialog";
@@ -161,8 +162,10 @@ export default function GradebookActivityResultsPage() {
     solution?: unknown;
     tests?: Array<{ id: string; name: string }>;
     rubricCriteria?: CodingRubricCriterion[];
+    assessment?: ActivityClassAssessmentOverview | null;
     mcqContext?: Parameters<typeof renderTestReviewAllItem>[0];
   } | null>(null);
+  const reviewAllRequest = useRef(0);
   const openReviewAllRef = useRef<() => void>(() => undefined);
   const [feedbackReview, setFeedbackReview] = useState<{
     rows: CourseGradebookRow[];
@@ -204,6 +207,8 @@ export default function GradebookActivityResultsPage() {
     if (scopeRef.current !== scopeKey) return;
     setCourse(courseResult.course);
     setGradebook(gradebookResult.gradebook);
+    reviewAllRequest.current++;
+    setReviewAll(null);
     if (inProgressResult) { setInProgressAttempts(inProgressResult.attempts); setStudentProgress(inProgressResult.progress ?? []); }
   }, [activityId, courseId, groupId, requestStudentProgress, scopeKey]);
 
@@ -361,11 +366,17 @@ export default function GradebookActivityResultsPage() {
   }
 
   async function openReviewAll() {
+    const request = ++reviewAllRequest.current;
     const saveReview = (review: typeof reviewAll) => {
-      if (scopeRef.current === scopeKey) setReviewAll(review);
+      if (scopeRef.current === scopeKey && reviewAllRequest.current === request) setReviewAll(review);
     };
     saveReview({ loading: true, error: "", submissions: [] });
     try {
+      if (activityTypeKey === "coding-homework-grader") {
+        const { assessment } = await api.activityClassAssessmentOverview(courseId, activityId, groupId);
+        saveReview({ loading: false, error: "", submissions: [], assessment });
+        return;
+      }
       if (activityTypeKey !== "test") {
         const activityResult = await api.activity(courseId, activityId);
         let solution: unknown = null;
@@ -460,7 +471,7 @@ export default function GradebookActivityResultsPage() {
       })));
       saveReview({ loading: false, error: "", submissions });
     } catch (err) {
-      if (scopeRef.current !== scopeKey) return;
+      if (scopeRef.current !== scopeKey || reviewAllRequest.current !== request) return;
       const message = err instanceof Error ? err.message : t("courseDetail.answerLoadError");
       notifications.error(message);
       saveReview({ loading: false, error: message, submissions: [] });
@@ -1221,8 +1232,16 @@ export default function GradebookActivityResultsPage() {
           </div>}
 
           {reportTab === "overview" ? (
-            <div role="tabpanel">
-              {!reviewAll ? !reportLoadError && <p className="muted">{t("courseDetail.loadingStudentAnswers")}</p> : isTest ? (
+            <div className="stack" role="tabpanel">
+              {gradebook && <ClassGradeOverview rows={rows} />}
+              {!reviewAll || (activityTypeKey === "coding-homework-grader" && reviewAll.loading)
+                ? !reportLoadError && <p className="muted">{t("courseDetail.loadingStudentAnswers")}</p>
+                : activityTypeKey === "coding-homework-grader" ? (
+                  reviewAll.error ? <div className="inline-panel stack" role="alert">
+                    <p>{reviewAll.error}</p>
+                    <button type="button" className="secondary" onClick={() => void openReviewAll()}>{t("workInspection.retry")}</button>
+                  </div> : reviewAll.assessment && <ClassAssessmentOverview assessment={reviewAll.assessment} />
+                ) : isTest ? (
                 <TestReviewAllPanel
                   activityTitle={activityTitle}
                   participantCount={rows.length}

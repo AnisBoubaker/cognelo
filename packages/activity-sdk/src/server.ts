@@ -4,7 +4,7 @@ import type { GradingReportExportHandler, SubmissionExportHandler, StudentActivi
 export * from "./submission-export";
 import type { ActivityStudentProgress, CurrentUser, AiGradingAction, AutomaticGradingOption, EvaluationFlag, TestGradingProgress } from "@cognelo/contracts";
 import type { GradingReviewRequest } from "@cognelo/contracts";
-import type { ActivityLogCursor, ActivityLogEvidence, ActivityStudentActionList, ActivityBatchAction } from "@cognelo/contracts";
+import type { ActivityClassAssessmentOverview, ActivityLogCursor, ActivityLogEvidence, ActivityStudentActionList, ActivityBatchAction } from "@cognelo/contracts";
 import type { GradebookActionContext } from "./gradebook-actions";
 import type { WorkInspectionFile, WorkInspectionSection } from "@cognelo/contracts";
 import type { GradebookActionParticipant } from "./gradebook-actions";
@@ -470,6 +470,8 @@ export type ServerActivityPlugin = {
   };
   reports?: {
     activityTypeKeys: readonly string[];
+    /** Aggregate assessment evidence for the host's authorized section roster. */
+    classOverview?: (context: GradebookActionContext) => Promise<ActivityClassAssessmentOverview>;
     /** Read-only, newest-first lifecycle evidence. Never expose raw plugin metadata. */
     logs?: (context: GradebookActionContext & { before?: ActivityLogCursor; limit: number }) => Promise<ActivityLogEvidence[]>;
     studentActions?: {

@@ -96,6 +96,12 @@ Homework owns threshold detection and published private evidence; core owns the 
 
 Core's student-row **Review unauthorized assistance flag** action confirms/clears a flag, manually flags an unflagged result, or returns it to automatic. Reasons, reviewer/time, automatic evidence and before/after states are retained atomically in audit/research. Teacher decisions persist through reassessment and automatic-policy changes for the same submitted source; a new submission does not inherit them. They do not change grades or release policy. Core migration `202611280001_evaluation_flag_decisions` is applied with `npm run db:migrate:all`; plugin rubric/threshold storage and environment variables are unchanged. See [teacher decisions](../../../../docs/EVALUATION_FLAGS.md#teacher-decisions-and-research).
 
+## Class overview
+
+The activity report’s **Class overview** follows the **Section** filter. It charts complete summative grades and shows per-case counts for passed, failed, skipped and unrun cases. Shared team code is counted once per frozen hand-in. The latest available run supplies the recorded results, with saved team decisions taking precedence. Legacy individual overrides contribute to a team count only when the available copies agree.
+
+The code and answer rubric tables show each configured criterion, its weight, the number assessed, the average and the score distribution. The code rubric uses one score per frozen hand-in. The answer rubric averages each student’s scored answers for that criterion before including them in the class result. Pending or blank criterion scores are excluded. The report reads existing records without running tests or invoking AI.
+
 ## Teams and concurrency
 
 Team code-rubric feedback belongs to the exact frozen shared source. **Save review** from any current submitted member publishes changes to the code criteria, comments and component score to the team. Comment-only edits and drafts saved before a final grade is available use the same transaction. Cognelo recomposes grades where eligible, preserves pending required reviews and retains individual answers, question scores, overall comments and explicit final-grade overrides. Ungraded teammates receive the shared component in their own feedback. A new grade for a teammate requires all configured weighted components. Cancelled/deleted hand-ins, replaced workspaces and old memberships are excluded.

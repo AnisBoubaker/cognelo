@@ -207,6 +207,8 @@ TAs and group teachers:
 
 The activity report's tab bar has a right-aligned **Section** filter. It defaults to **All sections**, unless a section was selected in the link. The options come from the activity's assigned sections within the grader's scope, including assigned sections with no rows. The selection applies to Class overview, Student results, Logs, and report actions.
 
+**Class overview** shows enrollment, submissions and final grades. It normalizes complete summative scores to percentages before calculating the average, median, population standard deviation and distribution. Late grades count after grading. Programming Homework adds section-scoped test case and rubric aggregates. One frozen team hand-in counts once for shared code components, while answer rubric results count each assessed student once per criterion.
+
 The row and report menus use one **Rerun automatic grading** action. Activity contracts determine the available components. Multiple options start selected, and a single option skips the chooser. New batches inherit the report’s section scope. Saved AI directions and staged run decisions continue to use their existing workflow.
 
 For team activities, Student results organizes the individual rows under section and team headings. Team names come from the grouping selected for each assignment. Students without a team appear under a separate heading in their section. Each student retains their own progress, submissions, grade, and actions.

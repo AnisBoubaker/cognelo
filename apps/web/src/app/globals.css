@@ -4050,6 +4050,37 @@ button:hover > .disclosure-indicator {
 .rubric-overview-criterion + .rubric-overview-criterion { border-top: 1px solid var(--line); padding-top: 18px; }
 .rubric-overview-title { align-items: baseline; display: flex; flex-wrap: wrap; gap: 8px 14px; justify-content: space-between; }
 .rubric-score-band-1 { background: #b91c1c; }
+.class-overview :is(h2, h3) { margin: 0; }
+.class-overview-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+.class-overview-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(137px, 1fr)); gap: 10px; margin: 0; }
+.class-overview-metrics > div { background: color-mix(in srgb, var(--brand-blue) 5%, white); border: 1px solid color-mix(in srgb, var(--brand-blue) 20%, white); border-radius: 10px; padding: 12px 14px; }
+.class-overview-metrics dt { font-size: 0.85rem; }
+.class-overview-metrics dd { margin: 4px 0 0; font-size: clamp(1.18rem, 2vw, 1.65rem); font-weight: 720; font-variant-numeric: tabular-nums; }
+.class-overview-histogram { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: clamp(3px, 1.3vw, 15px); direction: ltr; margin: 0; padding: 0; list-style: none; }
+.class-overview-histogram li { display: grid; grid-template-rows: auto 100px auto; gap: 5px; text-align: center; font-variant-numeric: tabular-nums; }
+.class-overview-histogram li > span:first-child { font-size: 0.85rem; font-weight: 650; }
+.class-overview-histogram-track { display: flex; align-items: end; background: color-mix(in srgb, var(--brand-blue) 7%, white); border-radius: 7px 7px 3px 3px; overflow: hidden; }
+.class-overview-histogram-track > span { width: 100%; background: var(--brand-blue); border-radius: 7px 7px 0 0; }
+.class-overview-function { border: 1px solid color-mix(in srgb, var(--brand-blue) 20%, white); border-radius: 9px; }
+.class-overview-function > summary { cursor: pointer; padding: 10px 13px; overflow-wrap: anywhere; }
+.class-overview-function > summary > small { margin-inline-start: 0.7em; }
+.class-overview-table { overflow-x: auto; max-width: 100%; }
+.class-overview-table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.class-overview-table :is(th, td) { text-align: start; padding: 8px 12px; vertical-align: middle; }
+.class-overview-table thead { background: color-mix(in srgb, var(--brand-blue) 7%, white); }
+.class-overview-table thead th { font-size: 0.82rem; white-space: nowrap; }
+.class-overview-table tbody tr + tr { border-top: 1px solid color-mix(in srgb, var(--brand-blue) 15%, white); }
+.class-overview-table tbody th { min-width: 9rem; font-weight: 600; }
+.class-overview-test-bar, .class-overview-rubric-bar { display: flex; gap: 2px; height: 6px; border-radius: 8px; overflow: hidden; }
+.class-overview-test-bar { margin-top: 7px; max-width: 21rem; }
+.class-overview-rubric-bar { min-width: 72px; }
+.class-overview-test-bar .is-passed { background: #168566; }
+.class-overview-test-bar .is-failed { background: #be483d; }
+.class-overview-test-bar .is-skipped { background: #a47415; }
+.class-overview-test-bar .is-notRun { background: #a7b5ca; }
+.class-overview-count.is-passed { color: #08634d; }
+.class-overview-count.is-failed { color: #a32722; }
+.class-overview-count.is-skipped { color: #815b0e; }
 .rubric-score-band-2 { background: #c2410c; }
 .rubric-score-band-3 { background: #a16207; }
 .rubric-score-band-4 { background: #2563eb; }

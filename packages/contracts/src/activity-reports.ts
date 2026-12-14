@@ -18,3 +18,28 @@ export type ActivityBatchAction = {
   labels: Record<string, string>; messages: Record<string, string>; reasonLabels: Record<string, string>;
 };
 export type ActivityBatchActionList = { actions: ActivityBatchAction[] };
+export type ActivityClassAssessmentOverview = {
+  handIns: number;
+  tests: Array<{
+    id: string;
+    title: string;
+    functionName: string;
+    filePath: string;
+    scored: boolean;
+    passed: number;
+    failed: number;
+    skipped: number;
+    notRun: number;
+  }>;
+  rubrics: Array<{
+    kind: "code" | "answers";
+    criteria: Array<{
+      id: string;
+      title: string;
+      weightPercent: number;
+      count: number;
+      average: number | null;
+      bands: number[];
+    }>;
+  }>;
+};

@@ -4,6 +4,12 @@ import type { CurrentUser, ActivityStudentActionList } from "@cognelo/contracts"
 import { activityReportScope } from "./activity-report-scope";
 import { AppError, notFound } from "./errors";
 
+export async function getActivityClassAssessmentOverview(user: CurrentUser, courseId: string, activityId: string, groupId?: string) {
+  const context = await activityReportScope(user, courseId, activityId, groupId);
+  const readOverview = getActivityReportService(context.activity.activityType.key)?.classOverview;
+  return { assessment: readOverview ? await readOverview(context) : null };
+}
+
 export async function listActivityStudentActions(user: CurrentUser, courseId: string, activityId: string, groupId?: string) {
   const context = await activityReportScope(user, courseId, activityId, groupId);
   const service = getActivityReportService(context.activity.activityType.key)?.studentActions;
