@@ -533,7 +533,7 @@ for (const language of ["c", "python"] as const) {
       expect((await prisma.grade.findFirstOrThrow({ where: { selectedAttemptId: attemptId } })).rawScore).toBe(50);
       const { panel } = await openTestResults();
       const latest = panel.getByRole("region", { name: "Test results", exact: true });
-      await expect(latest.getByRole("tab", { name: /^lab_afficher_grille.*1\/1/ })).toBeVisible();
+      await expect(latest.getByRole("tab", { name: /^lab_afficher_grille/ }).locator(".status-pill")).toHaveText("Passed");
       await expect(latest.getByLabel("Actual output", { exact: true })).toHaveText("0");
       await latest.getByRole("tab", { name: /^lab_est_cases_adjacentes/ }).click();
       await expect(latest.getByLabel("Expected output", { exact: true })).toHaveText("0");
