@@ -212,7 +212,8 @@ test("review test context repairs a shared hand-in and lists cases that were not
       attempts.find(attempt => attempt.participantId === id)!);
     const review = async (id: string) => (await responseJson<{ review: {
       gradingReviews: Array<{ reasonCode: string }>;
-      submission: { testContext: { code: string; revision: string | null }; latestTestRun: { cases: Array<{ passed: boolean }> } | null };
+      submission: { testContext: { code: string; revision: string | null }; latestTestRun: { finishedAt: string; cases: Array<{ passed: boolean }> } | null;
+        manualTestReview: { outcomes: Record<string, string>; version: string } | null };
     } }>(await api.get(`${course}/gradebook/attempts/${id}/ai-feedback`))).review;
     const code = 'static const char square[] = "X";\nstatic const char *square_label(void) { return square; }\n#define SQUARE square_label()';
     const input = { attemptId: ownAttempt.id, revision: null, code };
@@ -234,7 +235,31 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await results.getByRole("tab", { name: /twice/ }).click();
     await expect(results.getByRole("tab", { name: /twice/ })).toContainText("Not run");
     await expect(results.getByText("Double a number")).toBeVisible();
-    await expect(results.getByRole("combobox")).toHaveCount(0);
+    const originalReview = (await review(peerAttempt.id)).submission.manualTestReview!;
+    const saveOutcomes = dialog.getByRole("button", { name: "Save test outcomes" });
+    await results.getByRole("combobox", { name: "Override result" }).selectOption("passed");
+    await saveOutcomes.click();
+    await expect(saveOutcomes).toBeDisabled();
+    expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 1: "passed" });
+    expect(await prisma.grade.findFirst({ where: { participantId: own.id, gradebookItem: { activityId } } })).toBeNull();
+    expect((await review(ownAttempt.id)).gradingReviews).toHaveLength(1);
+    expect((await api.put(endpoint + "/test-outcomes", { data: { attemptId: peerAttempt.id, version: originalReview.version, outcomes: {} } })).status()).toBe(409);
+    const interruptedAt = (await review(ownAttempt.id)).submission.latestTestRun?.finishedAt;
+    await run.click();
+    await expect.poll(async () => (await review(ownAttempt.id)).submission.latestTestRun?.finishedAt, { timeout: 30_000 }).not.toBe(interruptedAt);
+    await expect(run).toBeEnabled();
+    expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 1: "passed" });
+    await results.getByRole("tab", { name: /glyph/ }).click();
+    await results.getByRole("combobox", { name: "Override result" }).selectOption("failed");
+    await saveOutcomes.click();
+    await expect(saveOutcomes).toBeDisabled();
+    expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 0: "failed", 1: "passed" });
+    expect((await review(ownAttempt.id)).gradingReviews).toEqual([]);
+    expect((await review(peerAttempt.id)).gradingReviews).toEqual([]);
+    expect((await review(ownAttempt.id)).submission.latestTestRun?.cases).toHaveLength(1);
+    const recordedGrade = (participantId: string) => prisma.grade.findFirst({ where: { participantId, gradebookItem: { activityId } } });
+    expect((await recordedGrade(own.id))?.normalizedScore).toBe(50);
+    expect(await recordedGrade(teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
     await dialog.locator("summary").filter({ hasText: "Global test context" }).click();
     const editor = dialog.getByRole("textbox", { name: "Global test context" });
     await editor.fill(code);
@@ -255,10 +280,11 @@ test("review test context repairs a shared hand-in and lists cases that were not
       attemptId: peerAttempt.id, revision: ownContext.revision, code: code + "\n/* Shared context updated */"
     } }));
     expect((await api.patch(stagedPath, { data: { action: "finish" } })).status()).toBe(409);
-    expect((await review(ownAttempt.id)).gradingReviews).toHaveLength(1);
+    expect((await recordedGrade(own.id))?.normalizedScore).toBe(50);
     await responseJson(await api.patch(stagedPath, { data: { action: "discard" } }));
 
     await run.click();
+    await expect.poll(async () => (await review(ownAttempt.id)).submission.latestTestRun?.cases.length, { timeout: 30_000 }).toBe(2);
     await expect(results.getByRole("tab", { name: /twice/ })).toContainText("1/1", { timeout: 30_000 });
     for (const id of [ownAttempt.id, peerAttempt.id]) {
       const updated = await review(id);

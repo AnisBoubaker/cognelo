@@ -85,5 +85,5 @@ export * from "./student-course-export-policy";
 export { trustedActivityClientIp, withActivityRequestIp } from "./activity-ip";
 export * from "./system-logs";
 export { assertGradingTeamAttempts } from "./gradebook-team-scope";
-export { regradeTestUnit, regradeRubricUnit } from "./shared-grading-units";
+export { regradeTestUnit, regradeRubricUnit, saveTestUnitReview } from "./shared-grading-units";
 export { logSystemFailure } from "./system-log-events";

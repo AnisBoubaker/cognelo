@@ -6,8 +6,9 @@ import { isProvided, type ProvidedTargets } from "./provided-targets";
 import { randomUUID } from "node:crypto";
 import { runSavedHomeworkTests } from "./function-test-service";
 import { homeworkUnscoredTestSnapshot, saveHomeworkTestRun } from "./function-test-run-history";
-import { homeworkTestPlan, type HomeworkPlannedTest, type HomeworkTestResult, type HomeworkTestRun } from "./function-tests";
+import { homeworkTestPlan, type HomeworkPlannedTest, type HomeworkScoredTests, type HomeworkTestResult, type HomeworkTestRun } from "./function-tests";
 import { readHomeworkTestContext } from "./test-context";
+import { homeworkTestReviewOwner, manualHomeworkTestReview } from "./manual-test-review";
 import { homeworkSourceLanguage } from "./source-language";
 import { z } from "zod";
 import { prisma as coreDb } from "@cognelo/db";
@@ -143,13 +144,16 @@ async function gradingSources(files: Array<{ path: string; sizeBytes: bigint; st
 
 export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeacherReviewContext) {
   const { submission, attempt } = await homeworkReviewSubmission(context);
-  const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { settings: true } });
+  const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { settings: true, updatedAt: true } });
   const policy = homeworkGradingPolicy(assignment?.settings);
   const provided = await savedProvidedTargets(context.activityId);
   const suites = suitesToRun(policy).filter(suite => !isProvided(provided, suite.filePath, suite.name));
+  const configuredTests = homeworkTestPlan(suites);
+  const owner = await homeworkTestReviewOwner(submission);
   return { kind: "coding-homework-grader", provided, courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
     canRunTests: policy.enabled && suites.length > 0, coreAttemptId: attempt.id, testContext: await readHomeworkTestContext(submission),
-    configuredTests: homeworkTestPlan(suites),
+    configuredTests, manualTestReview: assignment && policy.enabled
+      ? manualHomeworkTestReview(submission.metadata, owner.metadata, configuredTests, assignment.updatedAt.toISOString(), false)?.review : undefined,
     files: submission.files.map(file => ({ path: file.path, sizeBytes: Number(file.sizeBytes) })),
     questions: submission.questions.map(question => ({ id: question.id, questionText: question.questionText, studentAnswer: question.studentAnswer ?? "", context: retainedQuestionContext(question) })),
     submittedAt: submission.createdAt.toISOString(), submissionTiming: record(submission.metadata).submissionTiming ?? null,
@@ -404,9 +408,9 @@ async function runHomeworkGradingTests(context: PluginAiFeedbackTeacherReviewCon
   }
 }
 
-function applyTestRun(feedback: HomeworkRubricFeedback, result: Awaited<ReturnType<typeof runSavedHomeworkTests>>, report: HomeworkTestRun): HomeworkRubricFeedback {
+function applyTestRun(feedback: HomeworkRubricFeedback, result: HomeworkScoredTests, report?: HomeworkTestRun): HomeworkRubricFeedback {
   const { tests: _manualTestScore, ...overrides } = feedback.privateComponentOverrides ?? {};
-  return { ...feedback, ...result, privateTestOverrides: undefined, privateTestBaseScore: undefined, privateGradedTestRunAt: report.finishedAt,
+  return { ...feedback, ...result, privateTestOverrides: undefined, privateTestBaseScore: undefined, privateGradedTestRunAt: report?.finishedAt,
     privateComponentOverrides: Object.keys(overrides).length ? overrides : undefined };
 }
 
@@ -439,8 +443,8 @@ function retainHomeworkFeedback(draft: HomeworkRubricFeedback, previous: unknown
     summary: previous.summary, strengths: previous.strengths, improvements: previous.improvements };
 }
 
-export function scoredHomeworkTests(draft: HomeworkRubricFeedback, previous: unknown, result: Awaited<ReturnType<typeof runSavedHomeworkTests>>,
-  report: HomeworkTestRun, expectedVersions: NonNullable<PluginGradingResult["expectedVersions"]>): PluginGradingResult {
+export function scoredHomeworkTests(draft: HomeworkRubricFeedback, previous: unknown, result: HomeworkScoredTests,
+  report: HomeworkTestRun | undefined, expectedVersions: NonNullable<PluginGradingResult["expectedVersions"]>): PluginGradingResult {
   const feedback = calculateHomeworkFeedback(applyTestRun(retainHomeworkFeedback(draft, previous), result, report));
   const identity = { feedbackRef: "homework-tests:" + randomUUID(), feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback) };
   const studentFeedback = { ...feedback, ...identity };

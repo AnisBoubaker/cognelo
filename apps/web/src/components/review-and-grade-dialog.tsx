@@ -60,7 +60,7 @@ type FeedbackReviewState = {
   draft: Record<string, unknown> | null;
   gradeDraft: string;
   gradeTouched: boolean;
-  testContextDirty?: boolean;
+  testDraftDirty?: boolean;
   gradeFollowsCalculated: boolean;
   preserveTeacherGrade: boolean;
   initialGrade: number | null;
@@ -407,18 +407,22 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
     setFeedbackReview(current => current ? { ...current, saving: true, error: "" } : current);
     try {
       const { review, notice } = await regradeReviewAttempt(courseId, row.activityId, attemptId, signal, report);
-      const score = review.gradeScore;
-      setFeedbackReview(current => current?.review?.attemptId === attemptId ? {
-        ...current, review, draft: review.feedback, gradeTouched: false,
-        initialGrade: score ?? current.initialGrade,
-        gradeDraft: score == null ? current.gradeDraft : formatGradeNumber(score)
-      } : current);
-      await onSaved?.();
+      await refreshHomeworkTestReview(review);
       if (notice) notifications.warning(notice);
       else notifications.success(t("testGrading.saved"));
     } finally {
       setFeedbackReview(current => current?.review?.attemptId === attemptId ? { ...current, saving: false } : current);
     }
+  }
+
+  async function refreshHomeworkTestReview(review: TeacherAiFeedbackReview) {
+    const score = review.gradeScore;
+    setFeedbackReview(current => current?.review?.attemptId === review.attemptId ? {
+      ...current, review, draft: review.feedback, gradeTouched: false,
+      initialGrade: score ?? current.initialGrade,
+      gradeDraft: score == null ? current.gradeDraft : formatGradeNumber(score)
+    } : current);
+    await onSaved?.();
   }
 
   async function deleteSelectedSubmission(selectedAttempt: ReviewAttempt | null) {
@@ -547,8 +551,9 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
           onSelectAttemptIndex={(selectedAttemptIndex) => void selectFeedbackAttemptIndex(selectedAttemptIndex)}
           onSave={saveFeedbackReview}
           onRunTests={runReviewTests}
-          onTestContextDirtyChange={dirty => setFeedbackReview(current => current?.review?.attemptId === feedbackReview.review?.attemptId && current
-            ? { ...current, testContextDirty: dirty } : current)}
+          onTestOutcomesSaved={refreshHomeworkTestReview}
+          onTestDraftDirtyChange={dirty => setFeedbackReview(current => current?.review?.attemptId === feedbackReview.review?.attemptId && current
+            ? { ...current, testDraftDirty: dirty } : current)}
           t={t}
         />
         ) : <LoadingReviewDialog t={t} />
@@ -609,7 +614,7 @@ function LoadingReviewDialog({ t }: {
   );
 }
 
-function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, onRunTests, onTestContextDirtyChange, finalOverrideAction, t }: {
+function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, onSelectAttemptIndex, onSave, onRunTests, onTestDraftDirtyChange, onTestOutcomesSaved, finalOverrideAction, t }: {
   finalOverrideAction?: React.ReactNode;
   row: CourseGradebookRow;
   state: FeedbackReviewState;
@@ -618,7 +623,8 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
   onSelectAttemptIndex: (index: number) => void;
   onSave: () => Promise<void>;
   onRunTests: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
-  onTestContextDirtyChange: (dirty: boolean) => void;
+  onTestDraftDirtyChange: (dirty: boolean) => void;
+  onTestOutcomesSaved: (review: TeacherAiFeedbackReview) => Promise<void>;
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;
@@ -666,7 +672,8 @@ function AiFeedbackReviewPanel({ row, state, onFeedbackChange, onGradeChange, on
       {state.review?.gradesReleased ? <p className="inline-panel muted">{t("courseDetail.feedbackReviewReleasedNote")}</p> : null}
       {teacherRevision > 0 ? <p className="muted">{t("courseDetail.feedbackReviewRevision", { number: teacherRevision })}</p> : null}
       {!state.loading && state.review && state.draft && renderer
-        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, onTestContextDirtyChange, readOnly, maxScore: row.maxScore,
+        ? renderer({ feedback: state.draft, submission: state.review.submission, onFeedbackChange, onRunTests, onTestDraftDirtyChange, onTestOutcomesSaved,
+          testOutcomeSaveBlocked: state.saving || state.gradeTouched || JSON.stringify(state.review.feedback) !== JSON.stringify(state.draft), readOnly, maxScore: row.maxScore,
           recordedGrade: state.selectedAttemptIndex === 0 ? state.initialGrade : undefined, finalOverrideAction, t })
         : null}
       {!state.loading && state.review && !renderer ? <p className="error-text">{t("courseDetail.feedbackReviewUnavailable")}</p> : null}
@@ -691,7 +698,7 @@ function hasUnsavedFeedbackReview(state: FeedbackReviewState) {
   return Boolean(
     state.review &&
     state.draft &&
-    (JSON.stringify(state.review.feedback) !== JSON.stringify(state.draft) || state.gradeTouched || state.testContextDirty)
+    (JSON.stringify(state.review.feedback) !== JSON.stringify(state.draft) || state.gradeTouched || state.testDraftDirty)
   );
 }
 

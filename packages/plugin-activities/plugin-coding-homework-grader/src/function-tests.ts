@@ -70,7 +70,15 @@ export type HomeworkTestResult = {
 
 export type HomeworkPlannedTest = Pick<HomeworkTestResult, "filePath" | "name" | "title" | "weight" | "expectedOutput" | "outputMatchMode">;
 export type HomeworkTestRun = { finishedAt: string; cases: HomeworkTestResult[]; plannedCases?: HomeworkPlannedTest[];
-  testContextRevision?: string | null; interrupted?: true; error?: string };
+  testContextRevision?: string | null; assignmentVersion?: string; interrupted?: true; error?: string };
+
+export type HomeworkManualTestReview = {
+  version: string;
+  outcomes: HomeworkTestOverrides;
+  hasSavedDecisions: boolean;
+  cases: Array<{ test: HomeworkTestResult; assessed: boolean }>;
+};
+export type HomeworkScoredTests = { testScore: number | null; testResults: HomeworkFunctionResult[]; privateTestCases: HomeworkTestResult[] };
 
 export function homeworkTestPlan(suites: HomeworkFunctionSuite[]): HomeworkPlannedTest[] {
   return suites.flatMap(({ filePath, name, weight, cases }) => cases.map(({ title, expectedOutput, outputMatchMode }) =>

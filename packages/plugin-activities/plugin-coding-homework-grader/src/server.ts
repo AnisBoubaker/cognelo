@@ -18,6 +18,7 @@ import { homeworkTeamworkService } from "./team-workspaces";
 import { homeworkWorkflowRoutes } from "./workflow-routes";
 import { codingHomeworkGradebookFileRoute } from "./gradebook-file";
 import { homeworkTestContextRoute } from "./test-context";
+import { homeworkManualTestReviewRoute } from "./manual-test-review";
 import { finalizeHomeworkSavedAnswers } from "./deadline";
 import { homeworkPreparationRoute, homeworkPreparedFileRoute, homeworkTeacherSolutionRoute, homeworkSelectFunctionsRoute } from "./preparation-routes";
 import { exportHomeworkSubmission, exportStudentHomework } from "./submission-export";
@@ -178,6 +179,7 @@ export const codingHomeworkGraderServerPlugin: ServerActivityPlugin = {
     codingHomeworkGradebookAttemptsRoute,
     codingHomeworkGradebookFileRoute,
     homeworkTestContextRoute,
+    homeworkManualTestReviewRoute,
     codingHomeworkReprocessRoute
   ],
   hooks: {

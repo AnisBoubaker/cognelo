@@ -205,6 +205,27 @@ export async function regradeTestUnit(user: CurrentUser, courseId: string, activ
   }, { isolationLevel: "Serializable", timeout: 30_000 });
 }
 
+export async function saveTestUnitReview(user: CurrentUser, courseId: string, activityId: string, attemptId: string, decision: unknown) {
+  const { activityTypeKey, units } = await planGradingUnits(user, courseId, activityId, [attemptId]);
+  const [unit] = units;
+  const prepare = resolvePluginAutomaticGrading(activityTypeKey)?.stagedTests?.prepareManualReview;
+  if (units.length !== 1 || !prepare) throw changed();
+  const versions = await gradingUnitVersions(courseId, activityId, unit);
+  const { payload, audit } = await prepare({ user, courseId, activityId, attemptId, teamId: unit.teamScope?.teamId, targets: unit.targets, decision });
+  return prisma.$transaction(async tx => {
+    const results = await publishPayload(user, courseId, activityId, activityTypeKey, unit, { versions, payload }, tx, "Teacher test case review");
+    const result = results.get(attemptId);
+    if (!result) throw changed();
+    await tx.courseAuditEvent.create({ data: { courseId, actorUserId: user.id, eventType: "test_outcomes_reviewed",
+      targetType: "ActivityAttempt", targetId: attemptId,
+      nextValue: { ...audit, attemptIds: unit.targets.map(target => target.attemptId) } as Prisma.InputJsonValue } });
+    return result;
+  }, { isolationLevel: "Serializable", timeout: 30_000 }).catch(error => {
+    if ((error as { code?: string }).code === "P2034" || (error as { meta?: { code?: string } }).meta?.code === "40001") throw changed();
+    throw error;
+  });
+}
+
 export async function regradeRubricUnit(user: CurrentUser, courseId: string, activityId: string, attemptId: string, signal: AbortSignal, guidance: AiGradingGuidance) {
   const { units } = await planGradingUnits(user, courseId, activityId, [attemptId], { ...guidance, includeTests: false });
   const [unit] = units;

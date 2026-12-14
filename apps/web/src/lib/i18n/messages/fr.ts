@@ -127,6 +127,7 @@ export const frMessages = {
     saved: "Note finale enregistrée pour {name} : {score}.",
   },
   testGrading: {
+    saveReviewFirst: "Enregistrez vos modifications de la révision avant de sauvegarder les résultats des tests.",
     confirmTeam: "Exécuter tous les tests une fois sur la remise commune de {team} ?",
     confirmBatch: "Exécuter les tests sur {count} remises ? Le code partagé de chaque équipe sera testé une seule fois.",
     running: "Exécution des tests du devoir",

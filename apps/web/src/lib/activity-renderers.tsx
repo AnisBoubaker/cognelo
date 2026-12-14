@@ -64,6 +64,7 @@ import {
   type CodingExerciseHiddenTest,
   type CourseGradebookRow,
   type CourseTestAttemptReview,
+  type TeacherAiFeedbackReview,
   type WebDesignExerciseReferenceBundle,
   type WebDesignExerciseSubmission,
   type WebDesignExerciseTest
@@ -152,7 +153,9 @@ export type AiFeedbackReviewRendererContext = {
   submission: Record<string, unknown>;
   onFeedbackChange: (feedback: Record<string, unknown>) => void;
   onRunTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
-  onTestContextDirtyChange?: (dirty: boolean) => void;
+  onTestDraftDirtyChange?: (dirty: boolean) => void;
+  onTestOutcomesSaved?: (review: TeacherAiFeedbackReview) => Promise<void>;
+  testOutcomeSaveBlocked?: boolean;
   readOnly?: boolean;
   maxScore?: number;
   recordedGrade?: number | null;
@@ -1521,6 +1524,11 @@ function HomeworkRubricReviewRenderer(context: AiFeedbackReviewRendererContext) 
   }, signal), [client, courseId, groupId, activityId, participantId, submissionId]);
   return <HomeworkRubricReview key={String(submissionId)} {...context} locale={locale} readFile={readFile}
     runTests={canRunTests === true ? context.onRunTests : undefined}
+    saveTestOutcomes={canRunTests === true && typeof coreAttemptId === "string" && context.onTestOutcomesSaved ? async decision => {
+      await client.saveTestOutcomes(String(courseId), String(groupId), String(activityId), { attemptId: coreAttemptId, ...decision });
+      const { review } = await api.activityAttemptAiFeedbackReview(String(courseId), coreAttemptId);
+      await context.onTestOutcomesSaved?.(review);
+    } : undefined}
     saveTestContext={canRunTests === true && typeof coreAttemptId === "string" ? value =>
       client.saveTestContext(String(courseId), String(groupId), String(activityId), { attemptId: coreAttemptId, ...value }) : undefined} />;
 }

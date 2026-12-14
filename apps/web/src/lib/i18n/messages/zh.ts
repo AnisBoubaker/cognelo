@@ -127,6 +127,7 @@ export const zhMessages = {
     saved: "已保存 {name} 的最终成绩：{score}。",
   },
   testGrading: {
+    saveReviewFirst: "请先保存评阅修改，再保存测试结果。",
     confirmTeam: "对 {team} 的共同提交完整运行一次测试吗？",
     confirmBatch: "对 {count} 份提交运行测试吗？每份团队代码只测试一次。",
     running: "正在运行作业测试",

@@ -121,6 +121,7 @@ export const enMessages = {
     saved: "Final grade saved for {name}: {score}.",
   },
   testGrading: {
+    saveReviewFirst: "Save your review edits before saving test outcomes.",
     confirmTeam: "Run the full test suite once on the shared submission for {team}?",
     confirmBatch: "Run the tests on {count} submitted hand-ins? Each team’s shared code is tested once.",
     running: "Running homework tests",

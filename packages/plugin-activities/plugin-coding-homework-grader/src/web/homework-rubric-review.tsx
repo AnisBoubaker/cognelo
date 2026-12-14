@@ -8,7 +8,7 @@ import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-vie
 import { homeworkRubricCopy } from "./rubric-copy";
 import { QuestionCodeContext } from "./question-code-context";
 import type { StudentQuestionContext } from "../question-context";
-import { maxHomeworkTestContextLength, type HomeworkFunctionResult, type HomeworkPlannedTest, type HomeworkTestContext, type HomeworkTestOverrides, type HomeworkTestResult } from "../function-tests";
+import { maxHomeworkTestContextLength, type HomeworkFunctionResult, type HomeworkManualTestReview, type HomeworkPlannedTest, type HomeworkTestContext, type HomeworkTestOverrides, type HomeworkTestResult } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
 import { HomeworkTestRunPanel, reviewTestLabels, savedHomeworkTestRun, testRunLabels } from "./homework-test-run-panel";
 
@@ -24,6 +24,12 @@ const contextLabels = {
   zh: { title: "全局测试上下文", save: "保存测试上下文", saved: "测试上下文已保存。", help: "可以为本次提交的每个独立测试提供声明、宏或辅助函数。请先保存更改，再运行测试。", team: "此上下文适用于全队的提交。", changed: "本次运行后，保存的上下文已更改。" },
   ar: { title: "السياق العام للاختبارات", save: "حفظ سياق الاختبارات", saved: "حُفظ سياق الاختبارات.", help: "تصريحات أو تعريفات ماكرو أو دوال مساعدة اختيارية لكل اختبار معزول لهذا التسليم. احفظ التغييرات قبل تشغيل الاختبارات.", team: "ينطبق هذا السياق على تسليم الفريق بأكمله.", changed: "تغيّر السياق المحفوظ منذ آخر تشغيل." }
 };
+const outcomeLabels = {
+  en: { save: "Save test outcomes", saved: "Test outcomes saved.", hint: "The Tests score updates when every scored case has an outcome. Until then, the previous score is kept.", team: "Outcomes apply to the whole team’s hand-in." },
+  fr: { save: "Enregistrer les résultats des tests", saved: "Résultats des tests enregistrés.", hint: "La note des tests est recalculée lorsque tous les cas notés ont un résultat. La note précédente est conservée entre-temps.", team: "Ces résultats s’appliquent à la remise de toute l’équipe." },
+  zh: { save: "保存测试结果", saved: "测试结果已保存。", hint: "每个计分用例都有结果时更新测试分数。在此之前保留原分数。", team: "这些结果适用于全队的提交。" },
+  ar: { save: "حفظ نتائج الاختبارات", saved: "حُفظت نتائج الاختبارات.", hint: "تُحدّث درجة الاختبارات بعد تحديد نتيجة كل حالة محتسبة. وتبقى الدرجة السابقة إلى ذلك الحين.", team: "تنطبق النتائج على تسليم الفريق بأكمله." }
+};
 
 export const homeworkReviewLabels = {
   en: { overview: "Grade overview", files: "Submitted code", manual: "Manual grade", final: "Final grade", recorded: "Recorded grade", empty: "No grading component is enabled.", noRubric: "No code rubric is configured.", noQuestions: "No challenge questions were submitted.", calculated: "Use calculated score", cancel: "Cancel", team: "The code rubric score is shared by teammates. Answer scores are individual." },
@@ -32,13 +38,16 @@ export const homeworkReviewLabels = {
   ar: { overview: "نظرة عامة على الدرجة", files: "الشفرة المسلّمة", manual: "الدرجة اليدوية", final: "الدرجة النهائية", recorded: "الدرجة المسجّلة", empty: "لا يوجد مكوّن نشط للتقييم.", noRubric: "لم تُضبط معايير تقييم الشفرة.", noQuestions: "لم تُسلّم أسئلة الفهم.", calculated: "استخدام الدرجة المحسوبة", cancel: "إلغاء", team: "يتشارك أعضاء الفريق درجة تقييم الشفرة، وتبقى درجات الإجابات فردية." }
 };
 
-export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runTests, saveTestContext, onTestContextDirtyChange,
+export function HomeworkRubricReview({ feedback: value, submission, onFeedbackChange, readOnly = false, locale = "en", readFile, runTests, saveTestContext,
+  saveTestOutcomes, testOutcomeSaveBlocked, onTestDraftDirtyChange,
   maxScore = 100, recordedGrade, finalOverrideAction, t }: {
   finalOverrideAction?: React.ReactNode;
   feedback: Record<string, unknown>; submission: Record<string, unknown>; onFeedbackChange: (feedback: Record<string, unknown>) => void;
   readOnly?: boolean; locale?: CodingHomeworkLocale; readFile?: HomeworkFileReader; runTests?: (signal: AbortSignal, report: ReportTestRun) => Promise<void>;
   saveTestContext?: (value: HomeworkTestContext) => Promise<HomeworkTestContext>;
-  onTestContextDirtyChange?: (dirty: boolean) => void;
+  saveTestOutcomes?: (input: { version: string; outcomes: HomeworkTestOverrides }) => Promise<void>;
+  testOutcomeSaveBlocked?: boolean;
+  onTestDraftDirtyChange?: (dirty: boolean) => void;
   t: (key: string) => string;
   maxScore?: number; recordedGrade?: number | null;
 }) {
@@ -49,6 +58,8 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const [savedContext, setSavedContext] = useState<{ base: string | null; value: HomeworkTestContext }>();
   const [contextDraft, setContextDraft] = useState<string>();
   const [savingContext, setSavingContext] = useState(false);
+  const [testOutcomes, setTestOutcomes] = useState<HomeworkTestOverrides>();
+  const [savingOutcomes, setSavingOutcomes] = useState(false);
   const operation = useRef<AbortController | null>(null);
   const notifications = useNotifications();
   useEffect(() => () => {
@@ -58,10 +69,20 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const serverContext = submission.testContext as HomeworkTestContext | undefined;
   const testContext = savedContext && savedContext.base === serverContext?.revision ? savedContext.value : serverContext;
   const contextCopy = contextLabels[locale];
+  const outcomesCopy = outcomeLabels[locale];
   const contextDirty = contextDraft !== undefined && contextDraft !== testContext?.code;
+  const lastRun = savedHomeworkTestRun(submission.latestTestRun);
+  const suppliedReview = submission.manualTestReview as HomeworkManualTestReview | undefined;
+  const hasEarlierTestResults = isHomeworkFeedback(value) && Boolean(value.privateTestCases?.length);
+  const manual = lastRun?.interrupted || !hasEarlierTestResults || suppliedReview?.hasSavedDecisions ? suppliedReview : undefined;
+  const outcomesDirty = Boolean(manual && testOutcomes && JSON.stringify(testOutcomes) !== JSON.stringify(manual.outcomes));
+  function editOutcomes(outcomes: HomeworkTestOverrides | undefined) {
+    setTestOutcomes(outcomes);
+    onTestDraftDirtyChange?.(contextDirty || Boolean(outcomes && manual && JSON.stringify(outcomes) !== JSON.stringify(manual.outcomes)));
+  }
   function editContext(value: string | undefined) {
     setContextDraft(value);
-    onTestContextDirtyChange?.(value !== undefined && value !== testContext?.code);
+    onTestDraftDirtyChange?.(outcomesDirty || value !== undefined && value !== testContext?.code);
   }
   async function saveContext() {
     if (!saveTestContext || !serverContext || !testContext || contextDraft === undefined || !contextDirty || savingContext) return;
@@ -79,6 +100,22 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
     }
   }
   useUnsavedChangesGuard({ isDirty: contextDirty, onSave: saveContext, onDiscard: () => editContext(undefined) });
+  async function saveOutcomes() {
+    if (!manual || !saveTestOutcomes || !testOutcomes || !outcomesDirty || savingOutcomes) return;
+    if (testOutcomeSaveBlocked) throw new Error(t("testGrading.saveReviewFirst"));
+    setSavingOutcomes(true);
+    try {
+      await saveTestOutcomes({ version: manual.version, outcomes: testOutcomes });
+      editOutcomes(undefined);
+      notifications.success(outcomesCopy.saved);
+    } catch (error) {
+      if (error instanceof Error) notifications.error(error.message);
+      throw error;
+    } finally {
+      setSavingOutcomes(false);
+    }
+  }
+  useUnsavedChangesGuard({ isDirty: outcomesDirty, onSave: saveOutcomes, onDiscard: () => editOutcomes(undefined) });
   if (!isHomeworkFeedback(value)) return null;
   const feedback = calculateHomeworkFeedback(value);
   const files = (Array.isArray(submission.files) ? submission.files : []) as Array<{ path: string; sizeBytes: number }>;
@@ -90,7 +127,6 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const unscored = objectRecord(submission.unscoredTestRun);
   const unscoredRunKey = typeof submission.unscoredTestRunKey === "string" ? submission.unscoredTestRunKey : undefined;
   const unscoredTestOverrides = feedback.privateUnscoredTestOverrides?.runKey === unscoredRunKey ? feedback.privateUnscoredTestOverrides?.values : undefined;
-  const lastRun = savedHomeworkTestRun(submission.latestTestRun);
   const tabs = [
     { key: "overview", label: labels.overview }, { key: "files", label: labels.files },
     { key: "rubric", label: copy.code }, { key: "tests", label: testRunLabels[locale].tab },
@@ -161,9 +197,22 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
         </details>}
         {lastRun && testContext && (lastRun.testContextRevision ?? null) !== testContext.revision && <p className="muted">{contextCopy.changed}</p>}
         {!readOnly && runTests && <div className="row wrap">
-          <button className="button secondary" type="button" disabled={running || contextDirty || savingContext} onClick={() => void runGradingTests()}><ActionIcon name="run" />{testLabels.rerun}</button>
+          <button className="button secondary" type="button" disabled={running || contextDirty || savingContext || outcomesDirty || savingOutcomes} onClick={() => void runGradingTests()}><ActionIcon name="run" />{testLabels.rerun}</button>
+        </div>}
+        {manual && !readOnly && saveTestOutcomes && <div className="stack stack-tight">
+          <small className="muted">{outcomesCopy.hint}{submission.teamSubmission === true ? ` ${outcomesCopy.team}` : ""}</small>
+          <div className="row wrap">
+            <button className="button secondary" type="button" disabled={!outcomesDirty || savingOutcomes || running || testOutcomeSaveBlocked}
+              onClick={() => void saveOutcomes().catch(() => {})}><ActionIcon name="save" />{savingOutcomes ? t("common.saving") : outcomesCopy.save}</button>
+            {outcomesDirty && <button className="button secondary" type="button" disabled={savingOutcomes}
+              onClick={() => editOutcomes(undefined)}>{t("common.cancel")}</button>}
+          </div>
+          {outcomesDirty && testOutcomeSaveBlocked && <small className="muted">{t("testGrading.saveReviewFirst")}</small>}
         </div>}
         <HomeworkTestRunPanel run={lastRun} configuredTests={submission.configuredTests as HomeworkPlannedTest[] | undefined}
+          manual={manual ? { ...manual, outcomes: testOutcomes ?? manual.outcomes } : undefined}
+          onManualDecision={manual && !readOnly && saveTestOutcomes && !savingOutcomes && !running ? (index, result) =>
+            editOutcomes(setTestOutcome(testOutcomes ?? manual.outcomes, index, result)) : undefined}
           gradedRunAt={feedback.privateGradedTestRunAt} legacyScored={feedback.privateTestCases}
           unscoredRunAt={typeof unscored.finishedAt === "string" ? unscored.finishedAt : undefined}
           legacyUnscored={Array.isArray(unscored.privateTestCases) ? unscored.privateTestCases as HomeworkTestResult[] : undefined} locale={locale}
