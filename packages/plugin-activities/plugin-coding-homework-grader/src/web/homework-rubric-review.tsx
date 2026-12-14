@@ -75,8 +75,9 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const lastRun = savedHomeworkTestRun(submission.latestTestRun);
   const suppliedReview = submission.manualTestReview as HomeworkManualTestReview | undefined;
   const hasEarlierTestResults = isHomeworkFeedback(value) && Boolean(value.privateTestCases?.length);
-  const manual = lastRun?.interrupted || !hasEarlierTestResults || suppliedReview?.hasSavedDecisions ? suppliedReview : undefined;
+  const manual = submission.teamSubmission === true || lastRun?.interrupted || !hasEarlierTestResults || suppliedReview?.hasSavedDecisions ? suppliedReview : undefined;
   const outcomesDirty = Boolean(manual && testOutcomes && JSON.stringify(testOutcomes) !== JSON.stringify(manual.outcomes));
+  const canSaveOutcomes = outcomesDirty || manual?.canShareExistingOutcomes;
   function editOutcomes(outcomes: HomeworkTestOverrides | undefined) {
     setTestOutcomes(outcomes);
     onTestDraftDirtyChange?.(contextDirty || Boolean(outcomes && manual && JSON.stringify(outcomes) !== JSON.stringify(manual.outcomes)));
@@ -102,11 +103,11 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   }
   useUnsavedChangesGuard({ isDirty: contextDirty, onSave: saveContext, onDiscard: () => editContext(undefined) });
   async function saveOutcomes() {
-    if (!manual || !saveTestOutcomes || !testOutcomes || !outcomesDirty || savingOutcomes) return;
+    if (!manual || !saveTestOutcomes || !canSaveOutcomes || savingOutcomes) return;
     if (testOutcomeSaveBlocked) throw new Error(t("testGrading.saveReviewFirst"));
     setSavingOutcomes(true);
     try {
-      await saveTestOutcomes({ version: manual.version, outcomes: testOutcomes });
+      await saveTestOutcomes({ version: manual.version, outcomes: testOutcomes ?? manual.outcomes });
       editOutcomes(undefined);
       notifications.success(outcomesCopy.saved);
     } catch (error) {
@@ -208,7 +209,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
         {manual && !readOnly && saveTestOutcomes && <div className="stack stack-tight">
           <small className="muted">{outcomesCopy.hint}{submission.teamSubmission === true ? ` ${outcomesCopy.team}` : ""}</small>
           <div className="row wrap">
-            <button className="button secondary" type="button" disabled={!outcomesDirty || savingOutcomes || running || testOutcomeSaveBlocked}
+            <button className="button secondary" type="button" disabled={!canSaveOutcomes || savingOutcomes || running || testOutcomeSaveBlocked}
               onClick={() => void saveOutcomes().catch(() => {})}><ActionIcon name="save" />{savingOutcomes ? t("common.saving") : outcomesCopy.save}</button>
             {outcomesDirty && <button className="button secondary" type="button" disabled={savingOutcomes}
               onClick={() => editOutcomes(undefined)}>{t("common.cancel")}</button>}
@@ -222,7 +223,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
           gradedRunAt={feedback.privateGradedTestRunAt} legacyScored={feedback.privateTestCases}
           unscoredRunAt={typeof unscored.finishedAt === "string" ? unscored.finishedAt : undefined}
           legacyUnscored={Array.isArray(unscored.privateTestCases) ? unscored.privateTestCases as HomeworkTestResult[] : undefined} locale={locale}
-          overrides={{ values: feedback.privateTestOverrides, change: readOnly ? undefined : (index, result) =>
+          overrides={{ values: feedback.privateTestOverrides, change: readOnly || submission.teamSubmission === true ? undefined : (index, result) =>
             change({ ...feedback, privateTestOverrides: setTestOutcome(feedback.privateTestOverrides, index, result) }) }}
           unscoredOverrides={{ values: unscoredTestOverrides, change: readOnly || !unscoredRunKey ? undefined : (index, result) =>
             change({ ...feedback, privateUnscoredTestOverrides: { runKey: unscoredRunKey, values: setTestOutcome(unscoredTestOverrides, index, result) } }) }} />

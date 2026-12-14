@@ -7,7 +7,7 @@ import { HomeworkIsolationReview } from "./function-isolation";
 import { runSavedHomeworkTests } from "./function-test-service";
 import { homeworkTestPlan, type HomeworkPlannedTest, type HomeworkTestResult, type HomeworkTestRun } from "./function-tests";
 import { readHomeworkTestContext } from "./test-context";
-import { homeworkGradingPolicy, isHomeworkFeedback } from "./rubric";
+import { homeworkGradingPolicy } from "./rubric";
 import { createHomeworkFeedbackDraft, homeworkReviewSubmission, isolationReview, scoredHomeworkTests, suitesToRun } from "./rubric-grading";
 import { homeworkTestReviewOwner, manualHomeworkTestReview, readStoredTestReview, scoreManualTestReview, testReviewDecisionSchema, type StoredTestReview } from "./manual-test-review";
 import { isProvided } from "./provided-targets";
@@ -90,7 +90,7 @@ export const stagedHomeworkTests: StagedTestGrading = {
     if (!picked) throw changed();
     const assignmentVersion = assignment.updatedAt.toISOString();
     const displayed = manualHomeworkTestReview(picked.submission.metadata, owner.metadata, homeworkTestPlan(suites), assignmentVersion,
-      isHomeworkFeedback(picked.previous) && Boolean(picked.previous.privateTestCases?.length));
+      { shared: Boolean(picked.submission.sharedSourceId), feedback: picked.previous });
     const { version, outcomes } = testReviewDecisionSchema.parse(scope.decision);
     if (!displayed || displayed.review.version !== version) throw changed();
     const score = scoreManualTestReview(displayed.review, outcomes);
@@ -99,14 +99,14 @@ export const stagedHomeworkTests: StagedTestGrading = {
       assignmentVersion, referenceVersion: reference.updatedAt.toISOString(), sourceId,
       report: { cases: [], finishedAt: new Date().toISOString(), testContextRevision: testContext.revision },
       previousReviewRevision: displayed.stored?.revision ?? null,
-      manualReview: { planKey: displayed.planKey, revision: randomUUID(), outcomes },
+      manualReview: { planKey: displayed.planKey, revision: randomUUID(), outcomes, completed: displayed.completed },
       members: members.map(member => {
         const review = member.gradingReviews.find(item => item.reasonCode === "coding-homework-grader.isolation" && item.testItemAttemptId === null);
         const affected = review?.message.match(/isolating (\S+) loses required context/)?.[1];
         const revision = score && review && affected && reviewedFunctions.has(affected) ? gradingReviewRevision([review]) : null;
         return { attemptId: member.attempt.id, submissionId: member.submission.id, updatedAt: member.submission.updatedAt.toISOString(),
           reviewRecovery: revision && review ? { reasonCode: review.reasonCode, revision } : undefined,
-          result: score ? scoredHomeworkTests(member.draft, member.previous, score, undefined, member.expected)
+          result: score ? scoredHomeworkTests(member.draft, member.previous, score, undefined, member.expected, Boolean(displayed.completed))
             : { deferred: true, reason: "Test outcomes saved. The test score is pending." } };
       })
     };

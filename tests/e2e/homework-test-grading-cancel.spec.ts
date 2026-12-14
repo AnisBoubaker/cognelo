@@ -215,6 +215,7 @@ test("review test context repairs a shared hand-in and lists cases that were not
       attempts.find(attempt => attempt.participantId === id)!);
     const review = async (id: string) => (await responseJson<{ review: {
       gradingReviews: Array<{ reasonCode: string }>;
+      feedback: { testScore: number };
       submission: { testContext: { code: string; revision: string | null }; latestTestRun: { finishedAt: string; cases: Array<{ passed: boolean }> } | null;
         manualTestReview: { outcomes: Record<string, string>; version: string } | null };
     } }>(await api.get(`${course}/gradebook/attempts/${id}/ai-feedback`))).review;
@@ -346,6 +347,29 @@ test("review test context repairs a shared hand-in and lists cases that were not
     expect(grades.find(grade => grade.participantId === own.id)?.normalizedScore).toBe(100);
     expect(grades.find(grade => grade.participantId === teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
     expect(grades.find(grade => grade.participantId === individual.participantId)).toBeUndefined();
+    const beforeOverride = await review(peerAttempt.id);
+    await glyph.click();
+    await outcomeFor("Print the square").selectOption("failed");
+    await saveOutcomes.click();
+    await expect(saveOutcomes).toBeDisabled();
+    expect((await recordedGrade(own.id))?.normalizedScore).toBe(50);
+    expect(await recordedGrade(teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
+    for (const id of [ownAttempt.id, peerAttempt.id]) {
+      const updated = await review(id);
+      expect(updated.feedback.testScore).toBe(50);
+      expect(updated.submission.manualTestReview?.outcomes).toEqual({ 0: "failed" });
+      expect(updated.submission.latestTestRun).toEqual(beforeOverride.submission.latestTestRun);
+    }
+    expect((await api.put(endpoint + "/test-outcomes", { data: {
+      attemptId: ownAttempt.id, version: beforeOverride.submission.manualTestReview!.version, outcomes: {}
+    } })).status()).toBe(409);
+    await outcomeFor("Print the square").selectOption("");
+    await saveOutcomes.click();
+    await expect(saveOutcomes).toBeDisabled();
+    expect((await recordedGrade(own.id))?.normalizedScore).toBe(100);
+    expect((await review(peerAttempt.id)).feedback.testScore).toBe(100);
+    expect(await recordedGrade(teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
+    expect((await review(soloAttempt.id)).submission.latestTestRun).toBeNull();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");

@@ -12,7 +12,7 @@ import { homeworkTestReviewOwner, manualHomeworkTestReview } from "./manual-test
 import { homeworkSourceLanguage } from "./source-language";
 import { z } from "zod";
 import { prisma as coreDb } from "@cognelo/db";
-import { AppError, assertCanGradeGroup, assessmentInstructionPrompt, generateAiAgentText, getCourseAssessmentFeedbackAiAgentConnection, getCourseAssessmentFeedbackPolicy, hashAiFeedbackValue } from "@cognelo/core";
+import { AppError, assertCanGradeGroup, assessmentInstructionPrompt, generateAiAgentText, getCourseAssessmentFeedbackAiAgentConnection, getCourseAssessmentFeedbackPolicy, getTeacherAttemptAiFeedbackReview, hashAiFeedbackValue } from "@cognelo/core";
 import type { PluginAiFeedbackHandler, PluginAiFeedbackTeacherReviewContext, PluginGradingResult, PluginGradeCompletionHandler } from "@cognelo/activity-sdk/server";
 import { prisma } from "./db-client";
 import { readFile } from "node:fs/promises";
@@ -150,11 +150,15 @@ export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeac
   const suites = suitesToRun(policy).filter(suite => !isProvided(provided, suite.filePath, suite.name));
   const configuredTests = homeworkTestPlan(suites);
   const owner = await homeworkTestReviewOwner(submission);
+  const shared = Boolean(submission.sharedSourceId);
+  const previous = shared && assignment && policy.enabled && configuredTests.length
+    ? (await getTeacherAttemptAiFeedbackReview(context.user, context.courseId, attempt.id)).feedback
+    : undefined;
   return { kind: "coding-homework-grader", provided, courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
     canRunTests: policy.enabled && suites.length > 0, coreAttemptId: attempt.id, testContext: await readHomeworkTestContext(submission),
     testContextLanguage: assignment?.languageKey,
     configuredTests, manualTestReview: assignment && policy.enabled
-      ? manualHomeworkTestReview(submission.metadata, owner.metadata, configuredTests, assignment.updatedAt.toISOString(), false)?.review : undefined,
+      ? manualHomeworkTestReview(submission.metadata, owner.metadata, configuredTests, assignment.updatedAt.toISOString(), { shared, feedback: previous })?.review : undefined,
     files: submission.files.map(file => ({ path: file.path, sizeBytes: Number(file.sizeBytes) })),
     questions: submission.questions.map(question => ({ id: question.id, questionText: question.questionText, studentAnswer: question.studentAnswer ?? "", context: retainedQuestionContext(question) })),
     submittedAt: submission.createdAt.toISOString(), submissionTiming: record(submission.metadata).submissionTiming ?? null,
@@ -177,6 +181,9 @@ export async function reviseHomeworkTeacherFeedback(context: PluginAiFeedbackTea
   let feedback: HomeworkRubricFeedback;
   try { feedback = reviseHomeworkFeedback(current, context.feedback, homeworkUnscoredTestSnapshot(record(submission.metadata).unscoredTestRun)); }
   catch { throw new AppError(400, "HOMEWORK_RUBRIC_INVALID", "Enter valid rubric scores and retain the original questions and criteria."); }
+  if (submission.sharedSourceId && JSON.stringify(feedback.privateTestOverrides ?? {}) !== JSON.stringify(current.privateTestOverrides ?? {})) {
+    throw new AppError(409, "HOMEWORK_TEAM_TEST_OUTCOMES_REQUIRED", "Reopen the review and use Save test outcomes to update the whole team.");
+  }
   const scores = (value: HomeworkRubricFeedback) => JSON.stringify([value.code.criteria.map(item => [item.id, item.scorePercent]),
     value.questions.map(question => [question.id, question.criteria.map(item => [item.id, item.scorePercent])]),
     value.privateComponentOverrides ?? {}, value.privateTestOverrides ?? {}]);
@@ -445,8 +452,12 @@ function retainHomeworkFeedback(draft: HomeworkRubricFeedback, previous: unknown
 }
 
 export function scoredHomeworkTests(draft: HomeworkRubricFeedback, previous: unknown, result: HomeworkScoredTests,
-  report: HomeworkTestRun | undefined, expectedVersions: NonNullable<PluginGradingResult["expectedVersions"]>): PluginGradingResult {
-  const feedback = calculateHomeworkFeedback(applyTestRun(retainHomeworkFeedback(draft, previous), result, report));
+  report: HomeworkTestRun | undefined, expectedVersions: NonNullable<PluginGradingResult["expectedVersions"]>,
+  preserveManualTestScore = false): PluginGradingResult {
+  const previousFeedback = retainHomeworkFeedback(draft, previous);
+  const updated = applyTestRun(previousFeedback, result, report);
+  if (preserveManualTestScore) updated.privateComponentOverrides = previousFeedback.privateComponentOverrides;
+  const feedback = calculateHomeworkFeedback(updated);
   const identity = { feedbackRef: "homework-tests:" + randomUUID(), feedbackVersion: 1, feedbackHash: hashAiFeedbackValue(feedback) };
   const studentFeedback = { ...feedback, ...identity };
   const grading = homeworkRubricGradingResult(feedback)!;

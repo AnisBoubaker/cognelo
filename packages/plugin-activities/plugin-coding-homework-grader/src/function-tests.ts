@@ -76,6 +76,7 @@ export type HomeworkManualTestReview = {
   version: string;
   outcomes: HomeworkTestOverrides;
   hasSavedDecisions: boolean;
+  canShareExistingOutcomes?: boolean;
   cases: Array<{ test: HomeworkTestResult; assessed: boolean }>;
 };
 export type HomeworkScoredTests = { testScore: number | null; testResults: HomeworkFunctionResult[]; privateTestCases: HomeworkTestResult[] };
