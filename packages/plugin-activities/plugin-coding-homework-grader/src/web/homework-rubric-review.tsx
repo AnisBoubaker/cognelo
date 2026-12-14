@@ -2,7 +2,7 @@
 import { providedTargetsSchema } from "../provided-targets";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ActionIcon, HelpLabel, MarkdownRenderer, ProgressDialog, TestGradingDetails, testGradingPercent, useNotifications, useUnsavedChangesGuard, type ReportTestRun, type TestRunUpdate } from "@cognelo/activity-ui";
+import { ActionIcon, CodeEditor, HelpLabel, MarkdownRenderer, ProgressDialog, TestGradingDetails, testGradingPercent, useNotifications, useUnsavedChangesGuard, type ReportTestRun, type TestRunUpdate } from "@cognelo/activity-ui";
 import { HOMEWORK_CRITERION_FEEDBACK_MAX_LENGTH, calculateHomeworkFeedback, isHomeworkFeedback, objectRecord, type HomeworkComponent, type HomeworkRubricFeedback, type HomeworkRubricScore } from "../rubric";
 import { HomeworkFileViewer, type HomeworkFileReader } from "./homework-file-viewer";
 import { homeworkRubricCopy } from "./rubric-copy";
@@ -185,13 +185,13 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
           onToggle={event => {
             if (event.currentTarget.open !== showTestContext) setContextExpanded(event.currentTarget.open);
           }}>
-          <summary><HelpLabel inline help={contextCopy.help}><span id={id + "-global-context-label"}>{contextCopy.title}</span></HelpLabel></summary>
+          <summary><HelpLabel inline help={contextCopy.help}>{contextCopy.title}</HelpLabel></summary>
           <div className="stack stack-tight">
-            <div className="field">
-              <textarea aria-labelledby={id + "-global-context-label"} className="homework-test-context-input" rows={5} dir="ltr" translate="no"
-                spellCheck={false} autoCorrect="off" autoCapitalize="off" maxLength={maxHomeworkTestContextLength}
-                value={contextDraft ?? testContext.code} readOnly={readOnly} disabled={savingContext || running}
-                onChange={event => editContext(event.currentTarget.value)} />
+            <div className="field" dir="ltr">
+              <CodeEditor ariaLabel={contextCopy.title} value={contextDraft ?? testContext.code}
+                language={typeof submission.testContextLanguage === "string" ? submission.testContextLanguage : "text"}
+                height={176} minHeight={176} maxLength={maxHomeworkTestContextLength}
+                readOnly={readOnly || !saveTestContext} disabled={savingContext || running} onChange={editContext} />
             </div>
             {submission.teamSubmission === true && <small className="muted">{contextCopy.team}</small>}
             {!readOnly && saveTestContext && <div className="row wrap">

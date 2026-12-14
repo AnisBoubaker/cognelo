@@ -18,6 +18,8 @@ type CodeEditorProps = {
   rightRailWidth?: number;
   getLineClassName?: (lineIndex: number) => string | undefined;
   disabled?: boolean;
+  readOnly?: boolean;
+  maxLength?: number;
 };
 
 export function CodeEditor({
@@ -33,7 +35,9 @@ export function CodeEditor({
   leftRailWidth = 0,
   rightRailWidth = 0,
   getLineClassName,
-  disabled = false
+  disabled = false,
+  readOnly = false,
+  maxLength
 }: CodeEditorProps) {
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -87,7 +91,7 @@ export function CodeEditor({
   }, [height, minHeight, value]);
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Tab") {
+    if (event.key !== "Tab" || readOnly) {
       return;
     }
 
@@ -152,6 +156,7 @@ export function CodeEditor({
         .map((line) => `${indent}${line}`)
         .join("\n");
       const nextValue = value.slice(0, lineStart) + nextBlock + value.slice(end);
+      if (maxLength !== undefined && nextValue.length > maxLength) return;
       onChange(nextValue);
       requestAnimationFrame(() => {
         textarea.selectionStart = start + indent.length;
@@ -161,6 +166,7 @@ export function CodeEditor({
     }
 
     const nextValue = value.slice(0, start) + indent + value.slice(end);
+    if (maxLength !== undefined && nextValue.length > maxLength) return;
     onChange(nextValue);
     requestAnimationFrame(() => {
       textarea.selectionStart = start + indent.length;
@@ -193,6 +199,8 @@ export function CodeEditor({
         className="code-editor-input"
         {...codeInputProtectionAttributes}
         disabled={disabled}
+        readOnly={readOnly}
+        maxLength={maxLength}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={handleKeyDown}

@@ -308,9 +308,14 @@ test("review test context repairs a shared hand-in and lists cases that were not
     expect(await recordedGrade(teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
     await contextSection.click();
     await editor.fill(code);
+    const highlightedContext = dialog.locator(".homework-test-context .code-editor-overlay");
+    await expect(highlightedContext.locator("pre")).toHaveClass(/language-c\b/);
+    await expect(highlightedContext.locator(".code-renderer-line-number")).toHaveText(["1", "2", "3"]);
+    await expect(highlightedContext.locator(".token.keyword").first()).toHaveText("static");
     await expect(run).toBeDisabled();
     await dialog.getByRole("button", { name: "Save test context" }).click();
     await expect(run).toBeEnabled();
+    await expect(editor).toHaveValue(code);
     const ownContext = (await review(ownAttempt.id)).submission.testContext;
     expect(ownContext).toMatchObject({ code, revision: expect.any(String) });
     expect((await review(peerAttempt.id)).submission.testContext).toEqual(ownContext);

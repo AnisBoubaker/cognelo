@@ -144,7 +144,7 @@ async function gradingSources(files: Array<{ path: string; sizeBytes: bigint; st
 
 export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeacherReviewContext) {
   const { submission, attempt } = await homeworkReviewSubmission(context);
-  const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { settings: true, updatedAt: true } });
+  const assignment = await prisma.pluginCodingHomeworkAssignment.findUnique({ where: { activityId: context.activityId }, select: { settings: true, updatedAt: true, languageKey: true } });
   const policy = homeworkGradingPolicy(assignment?.settings);
   const provided = await savedProvidedTargets(context.activityId);
   const suites = suitesToRun(policy).filter(suite => !isProvided(provided, suite.filePath, suite.name));
@@ -152,6 +152,7 @@ export async function getHomeworkTeacherSubmission(context: PluginAiFeedbackTeac
   const owner = await homeworkTestReviewOwner(submission);
   return { kind: "coding-homework-grader", provided, courseId: context.courseId, groupId: context.groupId, activityId: context.activityId, participantId: attempt.participantId, submissionId: submission.id, teamSubmission: Boolean(submission.sharedSourceId),
     canRunTests: policy.enabled && suites.length > 0, coreAttemptId: attempt.id, testContext: await readHomeworkTestContext(submission),
+    testContextLanguage: assignment?.languageKey,
     configuredTests, manualTestReview: assignment && policy.enabled
       ? manualHomeworkTestReview(submission.metadata, owner.metadata, configuredTests, assignment.updatedAt.toISOString(), false)?.review : undefined,
     files: submission.files.map(file => ({ path: file.path, sizeBytes: Number(file.sizeBytes) })),
