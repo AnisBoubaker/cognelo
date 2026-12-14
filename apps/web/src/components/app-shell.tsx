@@ -1,6 +1,7 @@
 "use client";
 
 import { ContextMenu } from "@cognelo/activity-ui";
+import { isCourseManager } from "@cognelo/contracts";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -100,7 +101,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const canCreateCourses =
     user.roles.includes("course_manager") || user.roles.includes("teacher") || user.roles.includes("admin");
   const navItems = [
-    ...(canCreateCourses ? [{ href: "/subjects", label: t("nav.subjects") }] : []),
+    ...(isCourseManager(user) ? [{ href: "/subjects", label: t("nav.subjects") }] : []),
     ...(canCreateCourses ? [{ href: "/activity-banks", label: t("nav.activityBanks") }] : []),
     { href: "/courses", label: t("nav.courses") },
     ...(canCreateCourses ? [{ href: "/courses/new", label: t("nav.newCourse") }] : [])

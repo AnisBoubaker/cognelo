@@ -161,7 +161,7 @@ Plugin-specific behavior, persistence, routes, UX decisions, and implementation 
 
 
 - Subjects and activity banks are top-level navigation items alongside courses.
-- The subjects section follows the same list-first management pattern as other sections: `/subjects` shows the subject list with an Add action, `/subjects/:subjectId` shows linked activity banks/courses, and `/subjects/:subjectId/edit` edits subject metadata.
+- The [Subjects workspace](PLATFORM_DETAILS.md#authorization-model) is for course designers and administrators. Course and bank forms use the separate ID/title projection. Subject deletion locks the parent before checking for banks and courses so a concurrent assignment cannot be lost to a cascade.
 - `/subjects/:subjectId/edit` owns the visual knowledge-graph editor directly after the description. `/subjects/:subjectId` shows only the graph preview after Activity banks and Courses. Keep knowledge concepts subject-scoped until an explicit future migration introduces reusable cross-subject knowledge identities.
 - Activity bank authoring pages should open the full plugin authoring UI, not only generic metadata.
 - Activity rows inside a bank remain directly clickable and open the activity editor; the row Actions menu is layered above the row link so Edit, Publish (when not currently published), Duplicate, Move, and Remove remain independently operable. Publish uses the same lifecycle-only update as the editor, so core snapshots the saved authored state without a second publication path.
@@ -189,7 +189,7 @@ Plugin-specific behavior, persistence, routes, UX decisions, and implementation 
 - Branding uses the project logo from `docs/brand`.
 - The app favicon uses the square Cognelo icon asset.
 - The top header separates primary app navigation from personal controls.
-- Dashboard is temporarily hidden. Login, first-time activation, the brand logo, `/`, and legacy `/dashboard` visits resolve through one role-aware landing rule: administrators, course managers, and teachers go to Subjects; students and other roles go to Courses.
+- Dashboard is temporarily hidden. Login, first-time activation, the brand logo, `/`, and legacy `/dashboard` visits resolve through one role-aware landing rule: administrators and course designers go to Subjects. All other users go to Courses.
 - General account configuration lives under `/settings`, currently reached from the account menu. `/settings/profile` contains separate profile and password forms; password changes require the current password, use the shared notification/unsaved-change systems, and keep the authenticated session active.
 - The sign-in form starts empty and never embeds seeded or production credentials. Login and activation verify the newly accepted user through the retained browser cookie before opening the authenticated workspace; an absent or mismatched session is reported through shared notifications/history rather than a silent redirect loop. Its standard `username`, `current-password`, and `new-password` autocomplete semantics allow the browser or password manager to fill credentials only according to the user's saved-login preferences.
 - The login submit button uses the shared outlined action style, with explicit non-native appearance, a solid background, and dark text across normal, hover, focus, active, and disabled states. Preserve explicit paint when restyling: Safari autofill can otherwise repaint native buttons and make the action illegible.

@@ -1833,11 +1833,11 @@ a.card:hover,
   gap: 8px;
 }
 
-.activity-report-menu-trigger {
+.actions-menu-trigger {
   position: relative;
 }
 
-.activity-report-context-menu {
+.actions-menu-popup {
   max-height: calc(100dvh - 16px);
   max-width: min(420px, calc(100vw - 16px));
   overflow-y: auto;
@@ -1845,18 +1845,18 @@ a.card:hover,
   width: max-content;
 }
 
-.activity-report-context-menu .content-context-menu-item {
+.actions-menu-popup .content-context-menu-item {
   min-height: 38px;
   white-space: normal;
 }
 
-.activity-report-context-menu .content-context-menu-item > span {
+.actions-menu-popup .content-context-menu-item > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 @media (pointer: coarse) {
-  .activity-report-context-menu .content-context-menu-item { min-height: 44px; }
+  .actions-menu-popup .content-context-menu-item { min-height: 44px; }
 }
 
 @media (max-width: 780px) {
@@ -3138,12 +3138,14 @@ a.card:hover,
   text-decoration: none;
 }
 
-.activity-bank-list-row {
+.activity-bank-list-row,
+.table-row-subject {
   grid-template-columns: minmax(0, 1fr) max-content;
   padding: 0 12px 0 0;
 }
 
-.activity-bank-row-link {
+.activity-bank-row-link,
+.subject-row-link {
   align-items: center;
   color: inherit;
   display: grid;
@@ -3158,8 +3160,9 @@ a.card:hover,
   background: color-mix(in srgb, var(--accent), white 88%);
 }
 
-.table-row-subject {
-  grid-template-columns: minmax(220px, 1fr) max-content;
+.subject-row-link {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  overflow-wrap: anywhere;
 }
 
 .table-row-button:hover,
@@ -3778,10 +3781,10 @@ button:hover > .disclosure-indicator {
 }
 
 .gradebook-team-header h3 svg { flex: none; color: var(--accent); }
-.gradebook-team-header .activity-report-menu-trigger {
+.gradebook-team-header .actions-menu-trigger {
   --button-border: color-mix(in srgb, var(--brand-blue) 55%, white);
 }
-.gradebook-team-header .activity-report-menu-trigger svg { stroke-width: 2.6; }
+.gradebook-team-header .actions-menu-trigger svg { stroke-width: 2.6; }
 
 .gradebook-team-section-name {
   color: var(--muted);
@@ -7059,12 +7062,14 @@ button:hover > .disclosure-indicator {
     grid-template-columns: 1fr;
   }
 
-  .activity-bank-list-row {
+  .activity-bank-list-row,
+  .table-row-subject {
     align-items: center;
     grid-template-columns: minmax(0, 1fr) max-content;
   }
 
-  .activity-bank-row-link {
+  .activity-bank-row-link,
+  .subject-row-link {
     grid-template-columns: 1fr;
   }
 

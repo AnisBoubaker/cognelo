@@ -858,6 +858,14 @@ export const zhMessages = {
       loadError: "无法加载课程。"
     },
     subjects: {
+      accessDenied: "只有课程设计者和管理员可以访问学科管理。",
+      actions: "{title} 的操作",
+      view: "查看",
+      delete: "删除",
+      deleteTitle: "删除“{title}”？",
+      deleteMessage: "此操作将永久删除该学科及其资料和知识图谱。",
+      inUse: "该学科有关联的活动库或课程，无法删除。",
+      deleteError: "无法删除该学科。",
       eyebrow: "课程体系",
       subtitle: "学科包含共享课程资料，并组织活动库。",
       createTitle: "创建学科",

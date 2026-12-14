@@ -593,6 +593,14 @@ export const arMessages = {
       loadError: "تعذر تحميل المقررات."
     },
     subjects: {
+      accessDenied: "إدارة المواد متاحة لمصممي المقررات والمسؤولين فقط.",
+      actions: "إجراءات {title}",
+      view: "عرض",
+      delete: "حذف",
+      deleteTitle: "حذف «{title}»؟",
+      deleteMessage: "سيؤدي هذا إلى حذف المادة ومواردها ومخططها المعرفي نهائيًا.",
+      inUse: "يتعذر حذف هذه المادة لارتباطها ببنوك أنشطة أو مقررات.",
+      deleteError: "تعذر حذف المادة.",
       eyebrow: "المنهج",
       subtitle: "تحتوي المواد على موارد مشتركة وتنظم بنوك الأنشطة.",
       createTitle: "إنشاء مادة",

@@ -1,5 +1,5 @@
 import { prisma } from "@cognelo/db";
-import type { CurrentUser } from "@cognelo/contracts";
+import { isCourseManager, type CurrentUser } from "@cognelo/contracts";
 import { forbidden } from "./errors";
 
 export type SectionStaffRole = "teacher" | "ta";
@@ -26,9 +26,7 @@ export function isTeacher(user: CurrentUser) {
   return user.roles.includes("teacher") || isAdmin(user);
 }
 
-export function isCourseManager(user: CurrentUser) {
-  return user.roles.includes("course_manager") || isAdmin(user);
-}
+export { isCourseManager };
 
 export async function getCourseMembership(userId: string, courseId: string) {
   return prisma.courseMembership.findMany({

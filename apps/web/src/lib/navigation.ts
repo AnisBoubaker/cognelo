@@ -1,12 +1,9 @@
-import type { CurrentUser } from "@cognelo/contracts";
+import { isCourseManager, type CurrentUser } from "@cognelo/contracts";
 
 export type CourseWorkspaceTab = "content" | "groupings" | "participants" | "gradebook" | "challenges" | "settings";
 
 export function getPrimaryLandingPath(user: Pick<CurrentUser, "roles">) {
-  const canManageLearningContent = user.roles.some((role) =>
-    role === "admin" || role === "course_manager" || role === "teacher"
-  );
-  return canManageLearningContent ? "/subjects" : "/courses";
+  return isCourseManager(user) ? "/subjects" : "/courses";
 }
 
 export function getAuthenticatedLandingPath(

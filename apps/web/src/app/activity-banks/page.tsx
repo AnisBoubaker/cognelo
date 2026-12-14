@@ -8,7 +8,7 @@ import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { AppIcon } from "@/components/app-icon";
-import { api, type ActivityBank, type Subject } from "@/lib/api";
+import { api, type ActivityBank, type SubjectOption } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 type BankDraft = { subjectId: string; title: string; description: string };
@@ -16,7 +16,7 @@ type DeleteState = { bank: ActivityBank; step: "options" | "confirm-delete"; mod
 
 export default function ActivityBanksPage() {
   const { t } = useI18n();
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
   const [editorBank, setEditorBank] = useState<ActivityBank | null | undefined>(undefined);
   const [draft, setDraft] = useState<BankDraft>({ subjectId: "", title: "", description: "" });
@@ -27,7 +27,7 @@ export default function ActivityBanksPage() {
   const [saving, setSaving] = useState(false);
 
   async function loadPage() {
-    const [subjectsResult, banksResult] = await Promise.all([api.subjects(), api.activityBanks()]);
+    const [subjectsResult, banksResult] = await Promise.all([api.subjectOptions(), api.activityBanks()]);
     setSubjects(subjectsResult.subjects);
     setActivityBanks(banksResult.activityBanks);
   }

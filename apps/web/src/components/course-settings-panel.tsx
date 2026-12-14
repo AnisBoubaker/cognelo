@@ -8,7 +8,7 @@ import { CourseMaterialEmbeddingSettings } from "./course-material-embedding-set
 import { CourseForm } from "@/components/course-form";
 import { CourseTimeSettings } from "@/components/course-time-settings";
 import { SettingsSectionNav } from "@/components/settings-nav";
-import { api, type AiAgentConnection, type Course, type Subject } from "@/lib/api";
+import { api, type AiAgentConnection, type Course, type SubjectOption } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 export type CourseSettingsSection = "ai" | "general";
@@ -24,7 +24,7 @@ export function CourseSettingsPanel({
   aiAgentConnections: AiAgentConnection[];
   course: Course;
   onCourseUpdated: (course: Course) => void;
-  subjects: Subject[];
+  subjects: SubjectOption[];
 }) {
   const { t } = useI18n();
   const notifications = useNotifications();

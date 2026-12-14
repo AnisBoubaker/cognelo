@@ -414,6 +414,8 @@ export type Subject = {
   knowledgePrerequisites?: SubjectKnowledgePrerequisite[];
 };
 
+export type SubjectOption = Pick<Subject, "id" | "title">;
+
 export type SubjectKnowledgeConcept = {
   id: string;
   subjectId: string;
@@ -1829,6 +1831,8 @@ export const api = {
       body: JSON.stringify(input)
     }),
   subjects: () => request<{ subjects: Subject[] }>("/subjects"),
+  subjectOptions: () => request<{ subjects: SubjectOption[] }>("/subjects?view=options"),
+  deleteSubject: (subjectId: string) => request<{ ok: true }>(`/subjects/${subjectId}`, { method: "DELETE" }),
   subject: (subjectId: string) => request<{ subject: Subject }>(`/subjects/${subjectId}`),
   createSubject: (input: SubjectInput) =>
     request<{ subject: Subject }>("/subjects", {

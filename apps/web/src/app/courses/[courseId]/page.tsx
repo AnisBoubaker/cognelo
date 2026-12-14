@@ -48,7 +48,7 @@ import {
   CourseGradebookSummary,
   CourseMaterial,
   GradebookStatus,
-  Subject
+  SubjectOption
 } from "@/lib/api";
 import { ContentTypeIcon as MaterialTypeIcon, contentResourceEditorHref, resolveContentResourcePresentation, resolveContentTypeSettingsRenderer } from "@/lib/content-type-renderers";
 import { defaultDuplicateActivityTitle } from "@/lib/activity-bank-titles";
@@ -88,7 +88,7 @@ export default function CourseDetailPage() {
   const [activeContentTypeDefinitions, setActiveContentTypeDefinitions] = useState<ContentTypeDefinition[]>([]);
   const [contentResources, setContentResources] = useState<CourseContentResource[]>([]);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [aiAgentConnections, setAiAgentConnections] = useState<AiAgentConnection[]>([]);
   const [gradebook, setGradebook] = useState<CourseGradebookSummary | null>(null);
   const [contentItems, setContentItems] = useState<CourseContentItem[]>([]);
@@ -223,7 +223,7 @@ export default function CourseDetailPage() {
           })
         : Promise.resolve();
       const subjectsRequest = (canViewSubjectCatalog
-        ? api.subjects()
+        ? api.subjectOptions()
         : Promise.resolve({ subjects: courseResult.course.subject ? [courseResult.course.subject] : [] })
       ).then((subjectsResult) => {
         if (isCurrentRequest()) setSubjects(subjectsResult.subjects);

@@ -1097,6 +1097,10 @@ export type CurrentUser = {
   emailVerified?: boolean;
 };
 
+export function isCourseManager(user: Pick<CurrentUser, "roles">) {
+  return user.roles.includes("course_manager") || user.roles.includes("admin");
+}
+
 export * from "./application-time";
 
 export * from "./answer-export";

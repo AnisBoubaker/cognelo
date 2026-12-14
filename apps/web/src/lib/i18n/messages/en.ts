@@ -852,6 +852,14 @@ export const enMessages = {
       loadError: "Unable to load courses."
     },
     subjects: {
+      accessDenied: "Only course designers and administrators can access Subjects.",
+      actions: "Actions for {title}",
+      view: "View",
+      delete: "Delete",
+      deleteTitle: "Delete “{title}”?",
+      deleteMessage: "This permanently deletes the subject, its materials, and its knowledge graph.",
+      inUse: "This subject has activity banks or courses and cannot be deleted.",
+      deleteError: "Unable to delete the subject.",
       eyebrow: "Curriculum",
       subtitle: "Subjects contain shared course material and organize activity banks.",
       createTitle: "Create subject",

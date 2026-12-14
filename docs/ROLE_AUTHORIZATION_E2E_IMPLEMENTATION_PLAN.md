@@ -38,7 +38,7 @@ Course and section capabilities are computed centrally and returned with the cou
 ### Global roles and scoped roles are independent
 
 - **Administrator** is global and can manage all platform and course resources.
-- **Course designer** is the global `course_manager` role. It creates subjects and courses and performs curriculum/course design within resources it is authorized to manage. It is not an administrator.
+- **Course designer** is the global `course_manager` role. Designers manage the shared subject catalogue and can delete a subject with zero banks and zero courses. They can create courses and design course content within their authorized scope. Teachers without the designer role can select subject names and IDs in authoring pickers.
 - **Teacher** is the global authoring role. Global teacher status alone does not grant access to every course.
 - **Course owner** and **course teacher** are explicit course-wide memberships.
 - **Section teacher** and **section TA** are section-scoped participant assignments.
@@ -150,7 +150,7 @@ Do not reuse one browser context for distinct people. Multi-user scenarios need 
 - **ADM-02 — Global settings:** update email, plugin, runner, and other global configuration and verify that the new configuration is used.
 - **ADM-03 — Runner verification:** test each configured endpoint and verify accurate connection and capability results.
 - **ADM-04 — Any-course access:** inspect and manage a course without an explicit course membership.
-- **ADM-05 — Curriculum administration:** create and edit subjects, graphs, skills, misconceptions, and courses.
+- **ADM-05 — Curriculum administration:** create and edit subjects, graphs, skills, misconceptions, and courses, and delete eligible subjects.
 - **ADM-06 — Bank ownership:** create or reassign a bank owner and verify the former and new owners' permissions.
 - **ADM-07 — Grade intervention:** correct a grade and verify actor attribution and preserved history.
 - **ADM-08 — Administrator safety:** prevent removal of the final usable administrator or equivalent self-lockout.
@@ -163,7 +163,7 @@ Do not reuse one browser context for distinct people. Multi-user scenarios need 
 - **DES-04 — Usable designed activity:** add or create an activity and verify that the assigned learner can open it.
 - **DES-05 — Reuse without source mutation:** reuse curriculum or bank content and verify that the source remains unchanged.
 - **DES-06 — No global administration:** deny user, runner, email, plugin, and maintenance administration.
-- **DES-07 — Unrelated-resource isolation:** deny changes to another designer's subject, course, or bank without explicit authorization.
+- **DES-07 — Unrelated-resource isolation:** deny changes to another designer's course or bank without explicit authorization.
 - **DES-08 — Gradebook policy:** verify that a pure course designer/owner can design the course but cannot grade without the global teacher role.
 
 ### Explicit course teacher

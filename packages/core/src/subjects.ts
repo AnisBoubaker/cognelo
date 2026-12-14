@@ -62,15 +62,23 @@ const subjectInclude = {
 };
 
 export async function listSubjects(user: CurrentUser) {
-  await assertCanViewSubjects(user);
+  await assertCanManageSubjects(user);
   return prisma.subject.findMany({
     include: subjectInclude,
-    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }]
+    orderBy: [{ title: "asc" }, { id: "asc" }]
+  });
+}
+
+export async function listSubjectOptions(user: CurrentUser) {
+  await assertCanBrowseActivityBanks(user);
+  return prisma.subject.findMany({
+    select: { id: true, title: true },
+    orderBy: [{ title: "asc" }, { id: "asc" }]
   });
 }
 
 export async function getSubject(user: CurrentUser, subjectId: string) {
-  await assertCanViewSubjects(user);
+  await assertCanManageSubjects(user);
   const subject = await prisma.subject.findUnique({
     where: { id: subjectId },
     include: subjectInclude
@@ -98,6 +106,26 @@ export async function createSubject(user: CurrentUser, input: unknown) {
     });
     await reconcileMediaAssetReferences(transaction, { subjectId: subject.id }, { description: subject.description }, { actorId: user.id });
     return subject;
+  });
+}
+
+export async function deleteSubject(user: CurrentUser, subjectId: string) {
+  await assertCanManageSubjects(user);
+  return prisma.$transaction(async (tx) => {
+    // A bank or course linking to this subject must acquire a conflicting foreign-key lock.
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Subject" WHERE id = ${subjectId} FOR UPDATE`;
+    if (!locked.length) throw notFound("Subject");
+
+    const { _count } = await tx.subject.findUniqueOrThrow({
+      where: { id: subjectId },
+      select: { _count: { select: { activityBanks: true, courses: true } } }
+    });
+    if (_count.activityBanks || _count.courses) {
+      throw new AppError(409, "SUBJECT_IN_USE", "Only subjects with no activity banks or courses can be deleted.");
+    }
+    await reconcileMediaAssetReferences(tx, { subjectId }, {});
+    await tx.subject.delete({ where: { id: subjectId } });
+    return { ok: true };
   });
 }
 
@@ -786,7 +814,7 @@ function layoutGeneratedKnowledgeGraph(graph: GeneratedKnowledgeGraph) {
 }
 
 export async function listActivityBanks(user: CurrentUser, subjectId?: string) {
-  await assertCanViewSubjects(user);
+  await assertCanBrowseActivityBanks(user);
   const banks = await prisma.activityBank.findMany({
     where: subjectId ? { subjectId } : undefined,
     include: {
@@ -1547,7 +1575,7 @@ async function collectActivityBankFolderDescendantIds(db: ActivityBankOrganizati
   return descendantIds;
 }
 
-async function assertCanViewSubjects(user: CurrentUser) {
+async function assertCanBrowseActivityBanks(user: CurrentUser) {
   if (isAdmin(user) || isTeacher(user) || isCourseManager(user)) {
     return;
   }
@@ -1575,7 +1603,7 @@ async function assertCanCreateActivityBank(user: CurrentUser) {
 }
 
 export async function assertCanViewActivityBank(user: CurrentUser, activityBankId: string) {
-  await assertCanViewSubjects(user);
+  await assertCanBrowseActivityBanks(user);
   const bank = await prisma.activityBank.findUnique({ where: { id: activityBankId } });
   if (!bank) {
     throw notFound("Activity bank");

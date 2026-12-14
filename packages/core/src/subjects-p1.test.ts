@@ -73,11 +73,13 @@ const {
   createActivityBankFolder,
   createBankActivity,
   createSubject,
+  deleteSubject,
   getActivityBank,
   getSubject,
   listActivityBanks,
   listBankActivities,
   listSubjects,
+  listSubjectOptions,
   deleteActivityBankFolder,
   updateActivityBank,
   updateActivityBankFolder,
@@ -134,6 +136,25 @@ describe("subject and activity bank services", () => {
       where: { id: "subject-1" },
       data: expect.objectContaining({ teachingLanguage: "zh", programmingLanguage: "c" })
     }));
+  });
+
+  it.each(["student", "teacher"] as const)("denies subject management to a standalone %s", async (role) => {
+    const user = { ...teacherUser, roles: [role] };
+    for (const request of [
+      () => listSubjects(user), () => getSubject(user, "subject-1"), () => createSubject(user, {}),
+      () => updateSubject(user, "subject-1", {}), () => deleteSubject(user, "subject-1")
+    ]) {
+      await expect(request()).rejects.toMatchObject({ status: 403 });
+    }
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("supplies only subject IDs and titles to teacher pickers", async () => {
+    await listSubjectOptions(teacherUser);
+    expect(mockPrisma.subject.findMany).toHaveBeenCalledWith({
+      select: { id: true, title: true }, orderBy: [{ title: "asc" }, { id: "asc" }]
+    });
+    await expect(listSubjectOptions({ ...teacherUser, roles: ["student"] })).rejects.toMatchObject({ status: 403 });
   });
 
   it("filters activity banks by subject and lets admins assign bank owners", async () => {

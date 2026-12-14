@@ -4,12 +4,12 @@ import Link from "next/link";
 import { ContextMenu, type ActionIconName } from "@cognelo/activity-ui";
 import { AppIcon } from "./app-icon";
 
-export type ActivityReportMenuAction = {
+export type MenuAction = {
   id: string; label: string; icon: ActionIconName; disabled?: boolean; danger?: boolean;
   href?: string; onSelect?: () => void;
 };
-export function ActivityReportActionsMenu({ label, actions }: {
-  label: string; actions: ActivityReportMenuAction[];
+export function ActionsMenu({ label, actions }: {
+  label: string; actions: MenuAction[];
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null), content = useRef<HTMLDivElement | null>(null), focusLast = useRef(false);
@@ -35,13 +35,13 @@ export function ActivityReportActionsMenu({ label, actions }: {
     if (event.key === " " && document.activeElement?.tagName === "A") { event.preventDefault(); (document.activeElement as HTMLElement).click(); }
   }
   return <>
-    <button ref={trigger} className="button secondary icon-button activity-report-menu-trigger" type="button"
+    <button ref={trigger} className="button secondary icon-button actions-menu-trigger" type="button"
       aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
       onClick={event => { focusLast.current = false; setAnchor(anchor ? null : event.currentTarget); }}
       onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); focusLast.current = event.key === "ArrowUp"; setAnchor(event.currentTarget); } }}>
       <AppIcon name="more" />
     </button>
-    <ContextMenu anchor={anchor} ariaLabel={label} className="content-context-menu activity-report-context-menu" open={Boolean(anchor)} onClose={close}>
+    <ContextMenu anchor={anchor} ariaLabel={label} className="content-context-menu actions-menu-popup" open={Boolean(anchor)} onClose={close}>
       <div ref={content} role="none" onKeyDown={navigate}>
         {actions.map(action => {
           const className = `content-context-menu-item${action.danger ? " is-danger" : ""}`;

@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { getAuthenticatedLandingPath, getPrimaryLandingPath, resolveCourseWorkspaceTab } from "./navigation";
 
 describe("primary landing navigation", () => {
-  it.each(["admin", "course_manager", "teacher"] as const)("sends %s users to Subjects", (role) => {
+  it.each(["admin", "course_manager"] as const)("sends %s users to Subjects", (role) => {
     expect(getPrimaryLandingPath({ roles: [role] })).toBe("/subjects");
   });
 
-  it("sends students to Courses", () => {
-    expect(getPrimaryLandingPath({ roles: ["student"] })).toBe("/courses");
+  it.each(["teacher", "student"] as const)("sends %s users to Courses", (role) => {
+    expect(getPrimaryLandingPath({ roles: [role] })).toBe("/courses");
   });
 
   it("prioritizes password replacement and then email verification", () => {

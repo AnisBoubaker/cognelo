@@ -1,5 +1,7 @@
 # Browser user flows
 
+`subjects-list.spec.ts` covers French alphabetical and numeric ordering, row-menu navigation, mobile and keyboard access, cancellation, deletion, and separate bank and course blockers. It also checks a stale confirmation and a teacher’s picker-only access.
+
 `parsons-authoring-preview.spec.ts` checks course/bank Preview placement after Concepts, local moves/check/reset, hidden-panel keyboard isolation, unsaved/saved prompt retention, French mobile navigation and absence of preview writes.
 
 `activity-authoring-sections.spec.ts` checks shared sections across MCQ, Parsons, Web Design, Programming Homework, Test and generic activity shells, including Save/Cancel/reload and desktop/mobile navigation.
@@ -100,7 +102,7 @@ The Playwright suite covers the platform's critical browser journeys with real A
 - personal settings, profile and password changes, email verification, forced password replacement, and fresh-session sign-in, plus administrator user creation, confirmation, filtering, and password reset;
 - administrator AI-model CRUD and preference selection, retained email-secret handling and test-email progress, activity/content plugin lifecycle controls, and media-cleanup progress and results;
 - installed plugin composition across real API route bundles and the course browser, including activity metadata/icons and coding-renderer mounting;
-- teacher creation of subjects, activity banks, courses, groups, linked users, and pending participants, plus existing-account matching, CSV validation/import progress and totals, participant removal, and moving a learner between groups without breaking access;
+- subject, activity bank, course and group creation by a teacher with the course designer role, plus linked users, pending participants, existing-account matching, CSV validation/import progress and totals, participant removal, and moving a learner between groups without breaking access;
 - complete knowledge-graph concept, prerequisite, skill, and misconception editing and persistence, including stable activity targeting and mocked AI generation/iteration progress;
 - course settings lifecycle for metadata, publication/archive restoration, and content-layout persistence;
 - teacher Student view in a separate window, including the group-scoped learner projection, absence of Grades, temporary answer reset, real formative evaluation, and proof that no attempt/draft/grade record is created;

@@ -2,7 +2,7 @@
 import type { ReportTestRun } from "@cognelo/activity-ui";
 import { HelpLabel, HelpTooltip } from "@cognelo/activity-ui";
 
-import { ActivityReportActionsMenu, type ActivityReportMenuAction } from "@/components/activity-report-actions-menu";
+import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { EvaluationFlags } from "@/components/evaluation-flags";
 import { EvaluationFlagReviewDialog } from "@/components/evaluation-flag-review-dialog";
 import { evaluationFlagCopy } from "@/lib/evaluation-flag-copy";
@@ -1064,8 +1064,8 @@ export default function GradebookActivityResultsPage() {
     ? teamReviewRows.find(row => row.participantId === reviewAndGradeRow.participantId)
     : groupedRows.find(row => row.gradebookItemId === reviewAndGradeRow.gradebookItemId && row.participantId === reviewAndGradeRow.participantId) ?? reviewAndGradeRow);
 
-  function teamMenu(team: ReportTeam, teamRows: CourseGradebookRow[]): ActivityReportMenuAction[] {
-    const actions: ActivityReportMenuAction[] = [];
+  function teamMenu(team: ReportTeam, teamRows: CourseGradebookRow[]): MenuAction[] {
+    const actions: MenuAction[] = [];
     const submitted = teamRows.filter(hasSubmittedAttempt);
     const pending = submitted.filter(row => row.gradingReviews?.length);
     function review(selected: CourseGradebookRow[]) {
@@ -1140,7 +1140,7 @@ export default function GradebookActivityResultsPage() {
     );
   }
 
-  const reportMenuActions: ActivityReportMenuAction[] = [];
+  const reportMenuActions: MenuAction[] = [];
   if (canManageCourse) reportMenuActions.push(
     { id: "edit", icon: "edit", label: t("courseDetail.editActivityTitle"), href: activityEditorHref(courseId, activityId, { origin, report: reportTab, groupId }) },
     { id: "settings", icon: "settings", label: t("courseDetail.contentSettingsAction"), disabled: !reportActivity, onSelect: () => setShowActivitySettings(true) }
@@ -1181,7 +1181,7 @@ export default function GradebookActivityResultsPage() {
                 {t("activityMessenger.messageStudents")}
                 {unreadMessageCount > 0 && <span className="activity-message-count" aria-hidden="true">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
               </button>}
-              <ActivityReportActionsMenu label={t("courseDetail.activityReportActions")} actions={reportMenuActions} />
+              <ActionsMenu label={t("courseDetail.activityReportActions")} actions={reportMenuActions} />
               <Link className="button secondary activity-report-back" href={backHref}>
                 <AppIcon name="back" />
                 {backLabel}
@@ -1301,7 +1301,7 @@ export default function GradebookActivityResultsPage() {
                       <h3 id={headingId}>{team && <AppIcon name="participants" size={20} />}<span>{first.team?.title ?? t("courseDetail.reportNoTeam")}</span></h3>
                       <span className="gradebook-team-section-name">{first.groupTitle}</span>
                     </div>
-                    {team && actions.length > 0 && <ActivityReportActionsMenu label={t("courseDetail.teamActions", { team: team.label })} actions={actions} />}
+                    {team && actions.length > 0 && <ActionsMenu label={t("courseDetail.teamActions", { team: team.label })} actions={actions} />}
                   </header>
                   {teamRows.map(renderStudentRow)}
                 </div>;

@@ -72,7 +72,7 @@ test.describe.serial("account lifecycle", () => {
       const replacementPage = await replacementContext.newPage();
       try {
         await loginWithCredentialsThroughUi(replacementPage, { email: profileEmail, password: changedPassword });
-        await expect(replacementPage).toHaveURL(/\/subjects$/);
+        await expect(replacementPage).toHaveURL(/\/courses$/);
       } finally {
         await replacementContext.close();
       }
@@ -96,7 +96,7 @@ test.describe.serial("account lifecycle", () => {
       expect(code).toBeTruthy();
       await page.getByLabel("Verification code").fill(code!);
       await page.getByRole("button", { name: "Verify email" }).click();
-      await expect(page).toHaveURL(/\/subjects$/);
+      await expect(page).toHaveURL(/\/courses$/);
     } finally {
       await context.close();
     }

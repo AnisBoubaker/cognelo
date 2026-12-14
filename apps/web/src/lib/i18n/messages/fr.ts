@@ -858,6 +858,14 @@ export const frMessages = {
       loadError: "Impossible de charger les cours."
     },
     subjects: {
+      accessDenied: "La gestion des matières est réservée aux concepteurs de cours et aux administrateurs.",
+      actions: "Actions pour {title}",
+      view: "Voir",
+      delete: "Supprimer",
+      deleteTitle: "Supprimer « {title} » ?",
+      deleteMessage: "La matière, son matériel et son graphe de connaissances seront définitivement supprimés.",
+      inUse: "Cette matière est liée à des banques d’activités ou à des cours et ne peut pas être supprimée.",
+      deleteError: "Impossible de supprimer la matière.",
       eyebrow: "Programme",
       subtitle: "Les matières contiennent le matériel partagé des cours et organisent les banques d'activités.",
       createTitle: "Créer une matière",

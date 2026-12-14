@@ -6,7 +6,7 @@ import { AppIcon } from "@/components/app-icon";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { EditActionBar, ToggleSwitch, useNotifications, useUnsavedChangesGuard } from "@cognelo/activity-ui";
 import type { CourseInput, StudentContentLayout, StudentCourseExportPolicy } from "@cognelo/contracts";
-import { api, ApiError, type Course, type Subject } from "@/lib/api";
+import { api, ApiError, type Course, type SubjectOption } from "@/lib/api";
 import { resolveStudentContentLayout } from "@/lib/course-settings";
 import { useI18n } from "@/lib/i18n";
 
@@ -15,7 +15,7 @@ type CourseFormInput = CourseInput & { studentContentLayout?: StudentContentLayo
 type Props = {
   initial?: Pick<Course, "subjectId" | "title" | "description" | "status" | "metadata" | "studentCourseExportEnabled" | "studentCourseExportUsageRights" | "studentCourseExportConfidential">;
   showStudentContentLayout?: boolean;
-  subjects: Subject[];
+  subjects: SubjectOption[];
   submitLabel: string;
   onSubmit: (input: CourseFormInput) => Promise<void>;
 };

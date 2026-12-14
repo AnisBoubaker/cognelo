@@ -1,19 +1,19 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
-
-import { AppIcon } from "@/components/app-icon";
-
+import { HelpLabel, RichTextEditor, useDialogs } from "@cognelo/activity-ui";
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
-import { RichTextEditor } from "@cognelo/activity-ui";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
+import { AppIcon } from "@/components/app-icon";
 import { AppShell } from "@/components/app-shell";
-import { api, type ProgrammingLanguageOption, type Subject, type SubjectProgrammingLanguage } from "@/lib/api";
+import { api, ApiError, type ProgrammingLanguageOption, type Subject, type SubjectProgrammingLanguage } from "@/lib/api";
 import { locales, useI18n, type Locale } from "@/lib/i18n";
 import { subjectMultipleProgrammingLanguages } from "@/lib/subject-programming-language";
 
 export default function SubjectsPage() {
   const { locale, t } = useI18n();
+  const dialogs = useDialogs();
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [teachingLanguage, setTeachingLanguage] = useState<Locale>(locale);
@@ -23,19 +23,24 @@ export default function SubjectsPage() {
   const [saving, setSaving] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
 
-  function loadSubjects() {
-    api
+  const sortedSubjects = useMemo(() => {
+    const order = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+    return [...subjects].sort((left, right) => order.compare(left.title, right.title));
+  }, [locale, subjects]);
+
+  const loadSubjects = useCallback(() => {
+    return api
       .subjects()
       .then((result) => setSubjects(result.subjects))
       .catch((err) => setError(err instanceof Error ? err.message : t("subjects.loadError")));
-  }
+  }, [t]);
 
   useEffect(() => {
     loadSubjects();
     api.programmingLanguages()
       .then((result) => setProgrammingLanguages(result.languages))
       .catch((err) => setError(err instanceof Error ? err.message : t("subjects.programmingLanguagesLoadError")));
-  }, [t]);
+  }, [loadSubjects, t]);
 
   async function createSubject(event: FormEvent) {
     event.preventDefault();
@@ -56,10 +61,32 @@ export default function SubjectsPage() {
     }
   }
 
+  async function deleteSubject(subject: Subject) {
+    const confirmed = await dialogs.confirm({
+      title: t("subjects.deleteTitle", { title: subject.title }),
+      message: t("subjects.deleteMessage"),
+      confirmLabel: t("subjects.delete"),
+      confirmVariant: "danger"
+    });
+    if (!confirmed) return;
+    setDeletingId(subject.id);
+    setError("");
+    try {
+      await api.deleteSubject(subject.id);
+      setSubjects((current) => current.filter((item) => item.id !== subject.id));
+    } catch (err) {
+      const inUse = err instanceof ApiError && err.code === "SUBJECT_IN_USE";
+      setError(inUse ? t("subjects.inUse") : err instanceof Error ? err.message : t("subjects.deleteError"));
+      await loadSubjects();
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return (
     <AppShell>
       <main className="page stack">
-        {error ? <p className="error">{error}</p> : null}
+        {error ? <p className="error" role="alert">{error}</p> : null}
 
         <section className="section stack">
           <div className="section-heading">
@@ -142,19 +169,34 @@ export default function SubjectsPage() {
           ) : null}
           {subjects.length ? (
             <div className="table-list">
-              {subjects.map((subject) => (
-                <Link className="table-row table-row-link table-row-subject" href={`/subjects/${subject.id}`} key={subject.id}>
-                  <span className="table-main table-main-stack">
-                    <strong>{subject.title}</strong>
-                  </span>
-                  <span className="table-meta muted">
-                    {t("subjects.summary", {
-                      banks: subject.activityBanks?.length ?? 0,
-                      courses: subject.courses?.length ?? 0
-                    })}
-                  </span>
-                </Link>
-              ))}
+              {sortedSubjects.map((subject) => {
+                const href = `/subjects/${subject.id}`;
+                const banks = subject.activityBanks?.length;
+                const courses = subject.courses?.length;
+                const actions: MenuAction[] = [
+                  { id: "view", label: t("subjects.view"), icon: "visible", href },
+                  { id: "edit", label: t("common.edit"), icon: "edit", href: `${href}/edit` }
+                ];
+                if (banks === 0 && courses === 0) {
+                  actions.push({
+                    id: "delete",
+                    label: t("subjects.delete"),
+                    icon: "remove",
+                    danger: true,
+                    disabled: deletingId !== null,
+                    onSelect: () => void deleteSubject(subject)
+                  });
+                }
+                return (
+                  <div className="table-row table-row-link table-row-subject" key={subject.id}>
+                    <Link className="subject-row-link" href={href}>
+                      <strong>{subject.title}</strong>
+                      <span className="table-meta muted">{t("subjects.summary", { banks: banks ?? 0, courses: courses ?? 0 })}</span>
+                    </Link>
+                    <ActionsMenu label={t("subjects.actions", { title: subject.title })} actions={actions} />
+                  </div>
+                );
+              })}
             </div>
           ) : (
             <p className="muted">{t("subjects.empty")}</p>

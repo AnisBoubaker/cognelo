@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSubject, updateSubject } from "@cognelo/core";
+import { deleteSubject, getSubject, updateSubject } from "@cognelo/core";
 import { handleRoute, json, options, readJson, requireUser } from "@/lib/http";
 
 type Params = { params: Promise<{ subjectId: string }> };
@@ -21,5 +21,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const user = await requireUser();
     const { subjectId } = await params;
     return json({ subject: await updateSubject(user, subjectId, await readJson(request)) });
+  });
+}
+
+export async function DELETE(_request: NextRequest, { params }: Params) {
+  return handleRoute(async () => {
+    const user = await requireUser();
+    const { subjectId } = await params;
+    return json(await deleteSubject(user, subjectId));
   });
 }
