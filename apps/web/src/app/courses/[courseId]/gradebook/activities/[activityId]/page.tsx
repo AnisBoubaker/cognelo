@@ -1578,6 +1578,7 @@ function AiFeedbackReviewPanel({ courseId, state, onClose, onFeedbackChange, onG
   t: (key: string, params?: Record<string, string | number>) => string;
 }) {
   const [showMessages, setShowMessages] = useState(false);
+  useBodyScrollLock(true);
   const row = state.rows[state.selectedIndex];
   const renderer = state.review ? getAiFeedbackReviewRenderer(state.review.activityTypeKey) : null;
   const calculatedOnly = state.review && getActivityDefinition(state.review.activityTypeKey)?.aiFeedback?.calculatedGradeOnly;

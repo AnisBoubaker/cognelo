@@ -10,6 +10,8 @@ Activity settings keeps load/save failures at the end of its scrolling content. 
 
 The review workspace has one accessible dialog containing both its action bar and scrolling panel. Previous student, student position, Next student, Activity messages, and the close cross share one compact row above the content. The bar can use the available width instead of stacking Activity messages below navigation. At narrow widths, the action labels yield to icons; localized accessible names and tooltips remain.
 
+The review host acquires the shared body scroll lock while the dialog is mounted. Wheel and touch scrolling stay in the review panel, including at its scroll limits. The page resumes scrolling after the last overlapping dialog closes.
+
 Plugin manual-review panels accept optional `embedded` presentation. Inside the host workspace, they omit a second dialog role and duplicate close control. Standalone panels keep their own sticky header and close cross. The host continues to own unsaved-feedback confirmation and student navigation. Test review has one Save all action; drafts persist between questions, while changing students/submissions or closing still requires the existing unsaved-change confirmation. Navigation and dismissal are disabled during the save. Embedded Class overview content remains ordinary page content, without a sticky dialog heading.
 
 Coding Homework review uses the same wide workspace as programming/Test review (up to 1840 px). Its panel explicitly fills the workspace, avoiding the generic 560 px dialog rule that can leave the toolbar detached. The aligned toolbar owns messages/dismissal; the panel presents Questions and answers / Submitted files tabs with grade/feedback beside the content on wide screens.

@@ -15,7 +15,7 @@ import { ReviewGradeField } from "@/components/review-grade-field";
 import { regradeReviewAttempt } from "@/lib/gradebook-review-run";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ProgressDialog, useDialogs, useNotifications } from "@cognelo/activity-ui";
+import { ProgressDialog, useBodyScrollLock, useDialogs, useNotifications } from "@cognelo/activity-ui";
 import type { TestRegradeProgress } from "@cognelo/contracts";
 import { createCodingHomeworkGraderClient, type CodingHomeworkGradebookAttemptRecord } from "@cognelo/plugin-coding-homework-grader";
 import { createMcqClient, type McqSubmission } from "@cognelo/plugin-mcq";
@@ -80,6 +80,7 @@ export function ReviewAndGradeDialog({ courseId, row, onClose, onSaved, classRow
   const { locale, t } = useI18n();
   const dialogs = useDialogs();
   const notifications = useNotifications();
+  useBodyScrollLock(true);
   const codingHomeworkClient = useMemo(() => createCodingHomeworkGraderClient(apiRequest), []);
   const mcqClient = useMemo(() => createMcqClient(apiRequest), []);
   const parsonsClient = useMemo(() => createParsonsClient(apiRequest), []);

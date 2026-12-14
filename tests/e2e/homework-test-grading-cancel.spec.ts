@@ -224,12 +224,25 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await responseJson(await api.patch(`${course}/gradebook/items/${peerAttempt.gradebookItemId}/participants/${peerAttempt.participantId}/override`,
       { data: { score: 77, maxScore: 100, expectedGradeUpdatedAt: null } }));
 
+    await page.setViewportSize({ width: 1280, height: 520 });
     await page.goto(`/courses/${data.courseId}/gradebook/activities/${activityId}?report=students`);
     const row = page.locator(".table-row-gradebook-detail").filter({ hasText: teammate.email });
     await row.getByRole("button", { name: /actions/i }).click();
     await page.getByRole("menuitem", { name: "Review and grade" }).click();
     const dialog = page.getByRole("dialog", { name: "Review and grade" });
     await dialog.getByRole("tab", { name: "Test results", exact: true }).click();
+    await expect(page.locator("body")).toHaveCSS("overflow", "hidden");
+    const reviewPane = dialog.locator(".answer-overlay");
+    const pane = (await reviewPane.boundingBox())!;
+    const backgroundScroll = await page.evaluate(() => window.scrollY);
+    const reviewScroll = await reviewPane.evaluate(element => element.scrollTop);
+    await page.mouse.move(pane.x + pane.width / 2, pane.y + pane.height / 2);
+    await page.mouse.wheel(0, 260);
+    await expect.poll(() => reviewPane.evaluate(element => element.scrollTop)).toBeGreaterThan(reviewScroll);
+    await page.mouse.move(4, 320);
+    await page.mouse.wheel(0, 260);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    expect(await page.evaluate(() => window.scrollY)).toBe(backgroundScroll);
     const run = dialog.getByRole("button", { name: "Run tests", exact: true });
     const results = dialog.getByRole("region", { name: "Test results" });
     const glyph = results.getByRole("tab", { name: /glyph/ });
@@ -328,6 +341,13 @@ test("review test context repairs a shared hand-in and lists cases that were not
     expect(grades.find(grade => grade.participantId === own.id)?.normalizedScore).toBe(100);
     expect(grades.find(grade => grade.participantId === teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
     expect(grades.find(grade => grade.participantId === individual.participantId)).toBeUndefined();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("body")).not.toHaveCSS("overflow", "hidden");
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.mouse.move(500, 320);
+    await page.mouse.wheel(0, 260);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   } finally {
     await student.dispose();
     for (const entry of others) await entry.client.dispose();

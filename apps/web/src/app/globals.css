@@ -3863,6 +3863,7 @@ button:hover > .disclosure-indicator {
 
 .answer-overlay.test-review-overlay {
   max-width: 1840px;
+  overscroll-behavior-y: contain;
   width: min(100%, 1840px);
 }
 
@@ -7275,7 +7276,7 @@ button:hover > .disclosure-indicator {
 .activity-chat-notice, .activity-chat-delivery { border-top: 1px solid var(--line); font-size: .85rem; margin: 0; padding: 10px 20px; }
 .review-chat-workspace { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); max-width: 920px; width: 100%; }
 .review-chat-workspace:has(.test-review-overlay) { max-width: 1840px; }
-.review-chat-workspace > .dialog-panel { min-height: 0; }
+.review-chat-workspace > .dialog-panel { min-height: 0; overscroll-behavior-y: contain; }
 .dialog-actions.review-grade-actions { justify-content: flex-start; }
 .review-chat-toolbar { align-items: center; align-self: flex-end; background: var(--surface); border: 1px solid var(--line); border-radius: 8px 8px 0 0; display: flex; flex: 0 0 auto; gap: 8px; max-width: 100%; padding: 6px; }
 .review-student-navigation { align-items: center; display: flex; gap: 8px; min-width: 0; }
