@@ -19,7 +19,7 @@ Automatic grading identifies the team by its section and team IDs. The component
 
 ## Implementation constraints and choices
 
-Homework function tests and AI code rubrics use the whole frozen team source as one unit. Selecting an individual teammate still runs each selected shared component once for that hand-in. Batch Keep publishes only complete units, and a single run publishes the shared results to eligible submitted teammates in one transaction. **Save test outcomes** applies teacher case overrides for a completed or interrupted run to that same unit. Cognelo assesses challenge answers only for the individual students selected and preserves final teacher overrides.
+Homework function tests and code rubrics use the whole frozen team source as one unit. Selecting an individual teammate still runs each selected shared component once for that hand-in. Batch Keep publishes only complete units, and a single run publishes the shared results to eligible submitted teammates in one transaction. **Save test outcomes** applies teacher case overrides for a completed or interrupted run to that same unit. **Save review** shares edits to code-rubric scores and comments from any teammate’s review. Cognelo assesses challenge answers only for the individual students selected and preserves final teacher overrides.
 
 Core remains plugin-neutral. Capability-scoped lifecycle handlers expose private hand-in locks and react to membership changes through the host transaction, using the SDK's neutral query/execute pattern. Core resolves membership and owns assignment/grade effects; the Homework plugin owns its workspace, file audit, frozen artifact and question data. Plugins never import sibling implementations.
 

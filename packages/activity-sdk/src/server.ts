@@ -326,10 +326,12 @@ export type PluginAiFeedbackTeacherReviewHandler = {
     feedback: Record<string, unknown>;
     gradingResult?: PluginGradingResult;
     resolveRequiredReview?: boolean;
+    synchronizeSharedGrading?: boolean;
   }> | {
     feedback: Record<string, unknown>;
     gradingResult?: PluginGradingResult;
     resolveRequiredReview?: boolean;
+    synchronizeSharedGrading?: boolean;
   };
 };
 
@@ -577,12 +579,12 @@ export type ServerActivityPlugin = {
    * Core validates each target and records ordinary audited grades in the same transaction. */
   sharedGrading?: {
     synchronize: (input: {
-      activityId: string; groupId: string; pluginAttemptRef: string; feedback: Record<string, unknown>;
+      activityId: string; groupId: string; pluginAttemptRef: string; feedback: Record<string, unknown>; teacherReview?: boolean;
       transaction: {
         query: <T = unknown>(query: TemplateStringsArray, ...values: unknown[]) => Promise<T>;
         execute: (query: TemplateStringsArray, ...values: unknown[]) => Promise<number>;
       };
-    }) => Promise<Array<{ attemptId: string; component: Record<string, unknown>; revision: string; policyHash?: string }>>;
+    }) => Promise<Array<{ attemptId: string; component: Record<string, unknown>; revision: string; policyHash?: string; draftFeedback?: Record<string, unknown> }>>;
     mergeFeedback: (feedback: Record<string, unknown>, component: Record<string, unknown>, revision: string, policyHash?: string) => {
       feedback: Record<string, unknown>; gradingResult?: PluginGradingResult;
     };

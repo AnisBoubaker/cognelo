@@ -137,6 +137,10 @@ test("team AI grading shares code, grades answers individually and preserves ind
     const partial = (await responseJson<{ review: { feedback: { code: { criteria: Array<{ scorePercent: number }> }; feedbackHash?: string } } }>(await api.get(partialPath))).review;
     partial.feedback.code.criteria[0].scorePercent = 50;
     await responseJson(await api.patch(partialPath, { data: { feedback: partial.feedback, expectedFeedbackHash: null } }));
+    const pendingPeer = attempts.find(attempt => attempt.userId === peerId)!;
+    const pendingFeedback = (await responseJson<{ review: { feedback: { codeScore: number; questionsScore: number | null }; gradeScore: number | null } }>(
+      await api.get(`${course}/gradebook/attempts/${pendingPeer.id}/ai-feedback`))).review;
+    expect(pendingFeedback).toMatchObject({ feedback: { codeScore: 50, questionsScore: null }, gradeScore: null });
     expect((await api.patch(`${course}/gradebook/items/${partialAttempt.gradebookItemId}/release`, { data: { released: true } })).status()).toBe(409);
     const sourceBefore = await prisma.$queryRaw<Array<{ shared: unknown }>>`SELECT metadata->'sharedCodeRubric' AS shared FROM "PluginCodingHomeworkSubmission" WHERE "activityId"=${id} AND kind='team_source'`;
     const runs = `${course}/gradebook/activities/${id}/ai-grading-runs`;
@@ -196,12 +200,30 @@ test("team AI grading shares code, grades answers individually and preserves ind
     }
     const peerGrade = await grade(peerAttempt.id);
     await responseJson(await api.patch(`${course}/gradebook/items/${peerGrade.gradebookItemId}/participants/${peerGrade.participantId}/override`, { data: { score: 95, maxScore: 100, reason: "Individual teacher adjustment", expectedGradeUpdatedAt: peerGrade.updatedAt.toISOString() } }));
-    const reviewPath = `${course}/gradebook/attempts/${ownAttempt.id}/ai-feedback`;
-    const review = (await responseJson<{ review: { feedback: { code: { criteria: Array<{ scorePercent: number }> }; feedbackHash: string } } }>(await api.get(reviewPath))).review;
+    const reviewPath = `${course}/gradebook/attempts/${peerAttempt.id}/ai-feedback`;
+    const reviewFor = async (attemptId: string) => (await responseJson<{ review: { feedback: {
+      code: { criteria: Array<{ scorePercent: number; feedback: string }> }; codeScore: number; questionsScore: number; feedbackHash: string
+    } } }>(await api.get(`${course}/gradebook/attempts/${attemptId}/ai-feedback`))).review;
+    const editedComment = "Shared teacher feedback on the submitted code.";
+    await teacherPage.reload();
+    await teacherPage.locator(".table-row-gradebook-detail").filter({ hasText: email }).getByRole("button", { name: /actions/i }).click();
+    await teacherPage.getByRole("menuitem", { name: "Review and grade" }).click();
+    await teamReview.getByRole("tab", { name: "Code rubric", exact: true }).click();
+    await teamReview.getByRole("textbox", { name: "Feedback", exact: true }).fill(editedComment);
+    await teamReview.getByRole("button", { name: "Save review", exact: true }).click();
+    await expect.poll(async () => (await reviewFor(ownAttempt.id)).feedback.code.criteria[0].feedback).toBe(editedComment);
+    await teamReview.getByRole("button", { name: "Close", exact: true }).click();
+    for (const attempt of attempts) {
+      expect((await reviewFor(attempt.id)).feedback.code.criteria[0].feedback).toBe(editedComment);
+    }
+    expect((await grade(ownAttempt.id)).normalizedScore).toBe(80);
+    expect((await grade(peerAttempt.id)).normalizedScore).toBe(95);
+    const review = await reviewFor(peerAttempt.id);
     review.feedback.code.criteria[0].scorePercent = 60;
     await responseJson(await api.patch(reviewPath, { data: { feedback: review.feedback, expectedFeedbackHash: review.feedback.feedbackHash } }));
     expect((await grade(ownAttempt.id)).normalizedScore).toBe(66);
     expect((await grade(peerAttempt.id)).normalizedScore).toBe(95);
+    expect((await grade(attempts.find(attempt => attempt.userId === thirdId)!.id)).normalizedScore).toBe(54);
     const peerFeedback = (await responseJson<{ review: { feedback: { codeScore: number; questionsScore: number } } }>(await api.get(`${course}/gradebook/attempts/${peerAttempt.id}/ai-feedback`))).review.feedback;
     expect(peerFeedback).toMatchObject({ codeScore: 60, questionsScore: 40 });
     expect((await api.patch(reviewPath, { data: { feedback: review.feedback, expectedFeedbackHash: review.feedback.feedbackHash } })).status()).toBe(409);

@@ -191,7 +191,10 @@ export async function reviseHomeworkTeacherFeedback(context: PluginAiFeedbackTea
   if (!gradingResult && homeworkRubricGradingResult(current) && scores(current) !== scores(feedback)) {
     throw new AppError(400, "HOMEWORK_GRADE_COMPONENT_REQUIRED", "Enter a score for at least one contributing component.");
   }
-  return { feedback, gradingResult, resolveRequiredReview: feedback.combinedScore !== null && feedback.privateComponentOverrides?.tests !== undefined
+  const synchronizeSharedGrading = submission.sharedSourceId
+    ? hashAiFeedbackValue([current.code, current.privateComponentOverrides?.code]) !== hashAiFeedbackValue([feedback.code, feedback.privateComponentOverrides?.code])
+    : undefined;
+  return { feedback, gradingResult, synchronizeSharedGrading, resolveRequiredReview: feedback.combinedScore !== null && feedback.privateComponentOverrides?.tests !== undefined
     && feedback.privateComponentOverrides.tests !== current.privateComponentOverrides?.tests };
 }
 

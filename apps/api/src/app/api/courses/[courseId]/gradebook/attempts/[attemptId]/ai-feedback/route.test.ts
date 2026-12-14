@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   recordResearch: vi.fn(),
   reviseCoreFeedback: vi.fn(),
   revisePluginFeedback: vi.fn(),
+  synchronizeSharedGrading: vi.fn(),
   resolveTeacherReview: vi.fn(),
   readJson: vi.fn(),
   requireUser: vi.fn()
@@ -29,7 +30,8 @@ vi.mock("@cognelo/core", () => ({
   recordAiFeedbackResearchEvent: mocks.recordResearch,
   recordTestItemAiFeedback: vi.fn(),
   recalculateTestAttemptGrade: vi.fn(),
-  reviseTeacherAttemptAiFeedback: mocks.reviseCoreFeedback
+  reviseTeacherAttemptAiFeedback: mocks.reviseCoreFeedback,
+  synchronizeActivitySharedGrading: mocks.synchronizeSharedGrading
 }));
 const transaction = { grade: { findUnique: vi.fn(async () => ({ id: "grade-1", normalizedScore: 82 })) } };
 vi.mock("@cognelo/db", () => ({ prisma: { $transaction: async (callback: (tx: unknown) => Promise<unknown>) => callback(transaction) } }));
@@ -106,7 +108,7 @@ describe("teacher feedback revision route", () => {
         rawMaxScore: 100,
         source: "regrade",
         reason: "Teacher rubric review"
-      }), transaction
+      }), transaction, true
     );
     expect(mocks.recordResearch).toHaveBeenCalledWith(expect.objectContaining({
       eventType: "feedback_teacher_grade_adjusted",
@@ -126,6 +128,19 @@ describe("teacher feedback revision route", () => {
     expect(mocks.recordGrading).not.toHaveBeenCalled();
     expect(mocks.recordResearch).not.toHaveBeenCalled();
     await expect(response.json()).resolves.toMatchObject({ grade: null, feedback: { summary: "Reviewed" } });
+  });
+
+  it("publishes a shared feedback-only revision within the review transaction", async () => {
+    const feedback = { code: { summary: "Team feedback" } };
+    const stamped = { ...feedback, privateSharedCodeRevision: "team-revision" };
+    mocks.revisePluginFeedback.mockResolvedValue({ feedback, synchronizeSharedGrading: true });
+    mocks.synchronizeSharedGrading.mockResolvedValue(stamped);
+    const response = await PATCH(new Request("http://test.local", { method: "PATCH" }) as never, params);
+
+    expect(response.status).toBe(200);
+    expect(mocks.synchronizeSharedGrading).toHaveBeenCalledWith({ id: "teacher-1", roles: ["teacher"] }, "course-1", "attempt-1", transaction, feedback);
+    expect(mocks.reviseCoreFeedback).toHaveBeenCalledWith(expect.anything(), "course-1", "attempt-1", stamped, expect.anything(), transaction);
+    expect(mocks.recordGrading).not.toHaveBeenCalled();
   });
 
 });

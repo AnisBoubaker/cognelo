@@ -7,7 +7,7 @@ import {
   type PluginAiFeedbackTeacherReviewContext,
   type PluginAiGradingBatchGuidance
 } from "@cognelo/activity-sdk/server";
-import { AppError, getActivityAttemptRegradeContext, getTeacherAttemptAiFeedbackReview, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, recordAiFeedbackResearchEvent, prepareAiGradingAttempt, commitPreparedAiGrading, reviseTeacherAttemptAiFeedback, getActivityGradingReviews, resolveGradebookGradingReviews } from "@cognelo/core";
+import { AppError, getActivityAttemptRegradeContext, getTeacherAttemptAiFeedbackReview, recordActivityAttemptAiFeedback, recordActivityAttemptGradingResult, recordAiFeedbackResearchEvent, prepareAiGradingAttempt, commitPreparedAiGrading, reviseTeacherAttemptAiFeedback, getActivityGradingReviews, resolveGradebookGradingReviews, synchronizeActivitySharedGrading } from "@cognelo/core";
 import { prisma, type Prisma } from "@cognelo/db";
 import { activityTeamworkEnabled, getCourseAssessmentFeedbackPolicy, regradeRubricUnit, regradeTestUnit } from "@cognelo/core";
 import { z } from "zod";
@@ -86,11 +86,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       feedback: body.feedback
     });
     const saved = await prisma.$transaction(async tx => {
+      const sharedFeedback = revision.synchronizeSharedGrading
+        ? await synchronizeActivitySharedGrading(user, courseId, attemptId, tx, revision.feedback)
+        : undefined;
       const revised = await reviseTeacherAttemptAiFeedback(
         user,
         courseId,
         attemptId,
-        revision.feedback,
+        sharedFeedback ?? revision.feedback,
         body.expectedFeedbackHash,
         tx
       );
@@ -105,7 +108,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         reviewPending = false;
       }
       const revisedAiWeightPercent = (revised.feedback as Record<string, unknown>).aiWeightPercent;
-      const grading = revision.gradingResult && !reviewPending
+      const preserveFinalOverride = revision.synchronizeSharedGrading !== undefined && revised.hasFinalOverride;
+      const grading = revision.gradingResult && !reviewPending && !preserveFinalOverride
         ? await recordActivityAttemptGradingResult(user, {
             attemptId: context.attemptId,
             rawScore: revision.gradingResult.rawScore,
@@ -125,9 +129,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
               teacherRubricAdjusted: true
             } as Prisma.InputJsonValue,
             reason: "Teacher rubric review"
-          }, tx)
+          }, tx, revision.synchronizeSharedGrading === undefined)
         : null;
-      if (revision.gradingResult && !reviewPending) {
+      if (grading && revision.gradingResult) {
         await recordAiFeedbackResearchEvent({
           eventType: "feedback_teacher_grade_adjusted",
           courseId,
@@ -157,6 +161,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       const finalGrade = grading ? await tx.grade.findUnique({ where: { id: grading.grade.id } }) : null;
       return { ...revised, feedback: finalReview.feedback ?? revised.feedback, feedbackHash: finalReview.feedback?.feedbackHash ?? revised.feedbackHash, gradeUpdatedAt: finalReview.gradeUpdatedAt, grade: finalGrade,
         gradingReviews: finalReview.gradingReviews, gradebookGradingReviews: finalReview.gradebookGradingReviews, gradingReviewRevision: finalReview.gradingReviewRevision };
+    }, revision.synchronizeSharedGrading ? { isolationLevel: "Serializable" } : undefined).catch(error => {
+      if (revision.synchronizeSharedGrading && ((error as { code?: string }).code === "P2034" || (error as { meta?: { code?: string } }).meta?.code === "40001")) {
+        throw new AppError(409, "SHARED_REVIEW_CHANGED", "A teammate's review changed. Reload the latest shared rubric before saving.");
+      }
+      throw error;
     });
     return json(saved);
   });

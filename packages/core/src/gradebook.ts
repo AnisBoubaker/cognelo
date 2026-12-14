@@ -23,7 +23,7 @@ import { getActivityContentAccess } from "./activity-content-access";
 import { activityTeamAssignment, activityTeamworkEnabled } from "./activity-teamwork";
 import { applyAssignmentExceptions, applyGradebookExceptions, exceptionsForParticipant, loadAssignmentExceptions } from "./activity-assignment-exceptions";
 import { recoverExpiredTestAttempts } from "./test-timeout-recovery";
-import { hashAiFeedbackValue, reviseTeacherAttemptAiFeedback } from "./ai-feedback";
+import { getTeacherAttemptAiFeedbackReview, hashAiFeedbackValue, reviseTeacherAttemptAiFeedback } from "./ai-feedback";
 import { assertNoRequiredGradingReview, getActivityGradingReviews, getGradebookGradingReviews, gradingReviewRevision, resolveGradebookGradingReviews, requestActivityGradingReview, withdrawActivityGradingReviews } from "./grading-review";
 
 type JsonInput = Prisma.InputJsonValue;
@@ -604,37 +604,67 @@ function sharedFeedbackHash(feedback: Record<string, unknown>) {
 }
 
 /** Related grade updates stay capability-scoped and atomic with their originating grade. */
-export async function synchronizeActivitySharedGrading(user: CurrentUser, courseId: string, attemptId: string, tx: Prisma.TransactionClient) {
+export async function synchronizeActivitySharedGrading(user: CurrentUser, courseId: string, attemptId: string, tx: Prisma.TransactionClient,
+  teacherFeedback?: Record<string, unknown>) {
   const attempt = await tx.activityAttempt.findFirst({ where: { id: attemptId, courseId } });
   if (!attempt?.pluginAttemptRef) return;
   const service = resolvePluginSharedGrading(attempt.pluginKey);
   if (!service) return;
   await assertCanGradeGroup(user, courseId, attempt.groupId);
   const ownGrade = await tx.grade.findUnique({ where: { gradebookItemId_participantId: { gradebookItemId: attempt.gradebookItemId, participantId: attempt.participantId } } });
-  if (ownGrade?.selectedAttemptId !== attemptId || ["manual", "override"].includes(ownGrade.source)) return;
-  const feedback = asJsonObject(asJsonObject(ownGrade.normalizedResult)?.studentFeedback);
+  if (!teacherFeedback && (ownGrade?.selectedAttemptId !== attemptId || ["manual", "override"].includes(ownGrade.source))) return;
+  if (teacherFeedback) {
+    const latest = await tx.activityAttempt.findFirst({ where: { groupActivityId: attempt.groupActivityId, participantId: attempt.participantId,
+      assessmentMode: "summative", lifecycle: { not: "deleted" } }, orderBy: { attemptNumber: "desc" }, select: { id: true } });
+    if (latest?.id !== attemptId || !["submitted", "graded"].includes(attempt.lifecycle)) {
+      throw new AppError(409, "SHARED_REVIEW_CHANGED", "Open the latest submitted attempt before editing the shared rubric.");
+    }
+  }
+  const feedback = teacherFeedback ?? asJsonObject(asJsonObject(ownGrade?.normalizedResult)?.studentFeedback);
   if (!feedback) return;
   const peers = await service.synchronize({ activityId: attempt.activityId, groupId: attempt.groupId, pluginAttemptRef: attempt.pluginAttemptRef, feedback,
+    ...(teacherFeedback && { teacherReview: true }),
     transaction: { query: (query, ...values) => tx.$queryRaw(query, ...values), execute: (query, ...values) => tx.$executeRaw(query, ...values) } });
+  if (teacherFeedback && !peers.some(target => target.attemptId === attemptId)) {
+    throw new AppError(409, "SHARED_REVIEW_CHANGED", "The shared hand-in changed. Reopen the review before saving.");
+  }
+  let originatingFeedback = teacherFeedback;
   for (const target of peers) {
     if (target.attemptId === attemptId) {
       const own = service.mergeFeedback(feedback, target.component, target.revision, target.policyHash);
-      own.feedback.feedbackHash = sharedFeedbackHash(own.feedback);
-      await tx.grade.update({ where: { id: ownGrade.id }, data: { normalizedResult: { ...asJsonObject(ownGrade.normalizedResult), studentFeedback: own.feedback } as JsonInput } });
+      if (teacherFeedback) originatingFeedback = own.feedback;
+      else if (ownGrade) {
+        own.feedback.feedbackHash = sharedFeedbackHash(own.feedback);
+        await tx.grade.update({ where: { id: ownGrade.id }, data: { normalizedResult: { ...asJsonObject(ownGrade.normalizedResult), studentFeedback: own.feedback } as JsonInput } });
+      }
       continue;
     }
     const peer = await tx.activityAttempt.findFirst({ where: { id: target.attemptId, courseId, groupId: attempt.groupId, activityId: attempt.activityId,
       assessmentMode: "summative", lifecycle: { in: ["submitted", "graded"] }, pluginKey: attempt.pluginKey } });
     if (!peer) continue;
-    const latest = await tx.activityAttempt.findFirst({ where: { groupActivityId: peer.groupActivityId, participantId: peer.participantId, lifecycle: { not: "deleted" } }, orderBy: { attemptNumber: "desc" }, select: { id: true } });
+    const latest = await tx.activityAttempt.findFirst({ where: { groupActivityId: peer.groupActivityId, participantId: peer.participantId,
+      assessmentMode: "summative", lifecycle: { not: "deleted" } }, orderBy: { attemptNumber: "desc" }, select: { id: true } });
     if (latest?.id !== peer.id) continue;
     const grade = await tx.grade.findUnique({ where: { gradebookItemId_participantId: { gradebookItemId: peer.gradebookItemId, participantId: peer.participantId } } });
-    const preserve = grade && ["manual", "override"].includes(grade.source);
-    const previous = grade && (grade.selectedAttemptId === peer.id || preserve && grade.selectedAttemptId === null) ? asJsonObject(asJsonObject(grade.normalizedResult)?.studentFeedback) : null;
-    // Ungraded peers get the shared component when their own review is opened.
+    const preserve = grade?.isActive && ["manual", "override"].includes(grade.source);
+    const peerReview = teacherFeedback ? await getTeacherAttemptAiFeedbackReview(user, courseId, peer.id, tx) : undefined;
+    const previous = peerReview ? peerReview.feedback ?? target.draftFeedback
+      : grade && (grade.selectedAttemptId === peer.id || preserve && grade.selectedAttemptId === null) ? asJsonObject(asJsonObject(grade.normalizedResult)?.studentFeedback) : null;
     if (!previous) continue;
     const merged = service.mergeFeedback(previous, target.component, target.revision, target.policyHash);
-    merged.feedback.feedbackHash = sharedFeedbackHash(merged.feedback);
+    if (peerReview) {
+      const expectedHash = peerReview.feedback
+        ? typeof peerReview.feedback.feedbackHash === "string" ? peerReview.feedback.feedbackHash : hashAiFeedbackValue(peerReview.feedback)
+        : null;
+      const revised = await reviseTeacherAttemptAiFeedback(user, courseId, peer.id, merged.feedback, expectedHash, tx);
+      merged.feedback = revised.feedback;
+      if (revised.hasFinalOverride || peerReview.gradingReviews.length > 0) continue;
+      const result = merged.gradingResult;
+      if (result && !grade?.isActive && result.metadata?.gradingComplete === false) continue;
+      if (grade?.isActive && grade.selectedAttemptId === peer.id && result?.rawScore === grade.rawScore &&
+          result.rawMaxScore === grade.rawMaxScore && Object.entries(result.metadata ?? {}).every(([key, value]) =>
+            hashAiFeedbackValue(asJsonObject(grade.normalizedResult)?.[key]) === hashAiFeedbackValue(value))) continue;
+    } else merged.feedback.feedbackHash = sharedFeedbackHash(merged.feedback);
     if (!merged.gradingResult) continue;
     if (preserve) {
       const nextResult = { ...asJsonObject(grade.normalizedResult), studentFeedback: merged.feedback } as JsonInput;
@@ -651,6 +681,7 @@ export async function synchronizeActivitySharedGrading(user: CurrentUser, course
       rawResult: { feedback: merged.feedback } as JsonInput, metadata: { ...asJsonObject(grade?.metadata), sharedGradingOriginAttemptId: attemptId } as JsonInput
     }, tx, false);
   }
+  return originatingFeedback;
 }
 
 export async function reopenActivitySubmission(user: CurrentUser, courseId: string, attemptId: string) {

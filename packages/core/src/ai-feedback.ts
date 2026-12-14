@@ -300,7 +300,8 @@ export async function reviseTeacherAttemptAiFeedback(
   };
   const mutation = transaction ? await save(transaction) : await prisma.$transaction(save);
 
-  return { feedback: nextFeedback, teacherRevision, feedbackHash, gradeUpdatedAt: mutation.gradeUpdatedAt };
+  return { feedback: nextFeedback, teacherRevision, feedbackHash, gradeUpdatedAt: mutation.gradeUpdatedAt,
+    hasFinalOverride: Boolean(selectedGrade && latestForOverride?.id === attempt.id) };
 }
 
 function feedbackEditConflict() {
