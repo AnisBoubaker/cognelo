@@ -3,6 +3,8 @@ import { ActionIcon } from "./action-icon";
 import { Fragment, type ReactNode } from "react";
 
 export type SideNavigationItem = { id: string; label: string; text?: string; isActive: boolean; href?: string;
+  /** Non-interactive status content within the item. */
+  status?: ReactNode;
   selection?: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void };
   action?: { label: string; disabled?: boolean; onClick: () => void } };
 export const sideNavigationItemId = (prefix: string, itemId: string) => `${prefix}-${encodeURIComponent(itemId)}`;
@@ -24,7 +26,7 @@ export function SideNavigation({ ariaLabel, items, renderLink, tabs }: {
       event.preventDefault(); buttons[next]?.focus(); buttons[next]?.click();
     } : undefined}>
     {items.map(item => {
-      const content = <><span>{item.label}</span>{item.text && <small>{item.text}</small>}</>;
+      const content = <><span>{item.label}</span>{item.text && <small>{item.text}</small>}{item.status}</>;
       const tab = tabs ? <button type="button" role="tab" id={sideNavigationItemId(tabs.idPrefix, item.id)} aria-controls={tabs.panelId}
         aria-selected={item.isActive} tabIndex={item.isActive ? 0 : -1} className={item.isActive ? "is-active" : undefined} onClick={() => tabs.onSelect(item.id)}>{content}</button> : null;
       return <Fragment key={item.id}>{tabs ? item.action || item.selection ? <div className={`side-navigation-tab-with-action${item.selection ? " side-navigation-tab-with-selection" : ""}`}>

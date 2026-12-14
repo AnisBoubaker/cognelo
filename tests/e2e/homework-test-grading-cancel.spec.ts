@@ -187,7 +187,10 @@ test("review test context repairs a shared hand-in and lists cases that were not
     const grading = { ...defaultHomeworkGrading(false), enabled: true, testsEnabled: true, codeRubricEnabled: false, assessQuestions: false,
       testWeightPercent: 100, questionsWeightPercent: 0, codeWeightPercent: 0, functionTests: [
         { filePath: "work.c", name: "glyph", weight: 1, cases: [{ title: "Print the square", code: 'printf("%c", glyph());', expectedOutput: "X" }] },
-        { filePath: "work.c", name: "twice", weight: 1, cases: [{ title: "Double a number", code: 'printf("%d", twice(3));', expectedOutput: "6" }] }
+        { filePath: "work.c", name: "twice", weight: 1, cases: [
+          { title: "Double a number", code: 'printf("%d", twice(3));', expectedOutput: "6" },
+          { title: "Double zero", code: 'printf("%d", twice(0));', expectedOutput: "0" }
+        ] }
       ] };
     await responseJson(await api.put(base + "/authoring", { data: {
       assignment: { ...assignment, languageKey: "c", settings: { questionGenerationEnabled: false, grading } },
@@ -229,16 +232,20 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await dialog.getByRole("tab", { name: "Test results", exact: true }).click();
     const run = dialog.getByRole("button", { name: "Run tests", exact: true });
     const results = dialog.getByRole("region", { name: "Test results" });
+    const glyph = results.getByRole("tab", { name: /glyph/ });
+    const twice = results.getByRole("tab", { name: /twice/ });
+    const outcomeFor = (title: string) => results.locator(".homework-test-run-case")
+      .filter({ has: page.getByRole("heading", { name: title, exact: true }) }).getByRole("combobox", { name: "Override result" });
     const contextSection = dialog.locator("summary").filter({ hasText: "Global test context" });
     const editor = dialog.getByRole("textbox", { name: "Global test context" });
     await expect(editor).toBeVisible();
     await expect(editor).toHaveValue("");
-    for (const name of ["glyph", "twice"]) {
-      const fn = results.getByRole("tab", { name: new RegExp(name) });
-      await expect(fn).toContainText("Not run");
+    for (const fn of [glyph, twice]) {
+      await expect(fn.locator(".status-pill.is-neutral")).toContainText("Not run");
       await fn.click();
-      await expect(results.locator(".homework-test-run-case .status-pill")).toHaveText("Not run");
-      await expect(results.getByRole("combobox", { name: "Override result" }).locator("option:checked")).toHaveText("Not run");
+      const cases = fn === glyph ? 1 : 2;
+      await expect(results.locator(".homework-test-run-case .status-pill")).toHaveText(Array(cases).fill("Not run"));
+      await expect(results.getByRole("combobox", { name: "Override result" }).locator("option:checked")).toHaveText(Array(cases).fill("Not run"));
     }
     expect((await review(peerAttempt.id)).submission.latestTestRun).toBeNull();
     expect(await prisma.aiGradingRun.count({ where: { activityId } })).toBe(0);
@@ -252,12 +259,14 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await run.click();
     await expect(results.getByText(/loses required context \(SQUARE\)/)).toBeVisible({ timeout: 30_000 });
     expect((await review(ownAttempt.id)).gradingReviews).toEqual([expect.objectContaining({ reasonCode: "coding-homework-grader.isolation" })]);
-    await results.getByRole("tab", { name: /twice/ }).click();
-    await expect(results.getByRole("tab", { name: /twice/ })).toContainText("Not run");
+    await expect(glyph.locator(".status-pill.is-pending")).toHaveText("Needs decision");
+    await twice.click();
+    await expect(twice.locator(".status-pill.is-neutral")).toHaveText("Not run · 2");
     await expect(results.getByText("Double a number")).toBeVisible();
     const originalReview = (await review(peerAttempt.id)).submission.manualTestReview!;
     const saveOutcomes = dialog.getByRole("button", { name: "Save test outcomes" });
-    await results.getByRole("combobox", { name: "Override result" }).selectOption("passed");
+    await outcomeFor("Double a number").selectOption("passed");
+    await expect(twice.locator(".status-pill")).toHaveText(["Passed · 1", "Not run · 1"]);
     await saveOutcomes.click();
     await expect(saveOutcomes).toBeDisabled();
     expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 1: "passed" });
@@ -269,11 +278,15 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await expect.poll(async () => (await review(ownAttempt.id)).submission.latestTestRun?.finishedAt, { timeout: 30_000 }).not.toBe(interruptedAt);
     await expect(run).toBeEnabled();
     expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 1: "passed" });
-    await results.getByRole("tab", { name: /glyph/ }).click();
-    await results.getByRole("combobox", { name: "Override result" }).selectOption("failed");
+    await twice.click();
+    await outcomeFor("Double zero").selectOption("passed");
+    await glyph.click();
+    await outcomeFor("Print the square").selectOption("failed");
+    await expect(glyph.locator(".status-pill.is-disabled")).toHaveText("Failed");
+    await expect(twice.locator(".status-pill.is-enabled")).toHaveText("Passed · 2");
     await saveOutcomes.click();
     await expect(saveOutcomes).toBeDisabled();
-    expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 0: "failed", 1: "passed" });
+    expect((await review(ownAttempt.id)).submission.manualTestReview?.outcomes).toEqual({ 0: "failed", 1: "passed", 2: "passed" });
     expect((await review(ownAttempt.id)).gradingReviews).toEqual([]);
     expect((await review(peerAttempt.id)).gradingReviews).toEqual([]);
     expect((await review(ownAttempt.id)).submission.latestTestRun?.cases).toHaveLength(1);
@@ -303,12 +316,13 @@ test("review test context repairs a shared hand-in and lists cases that were not
     await responseJson(await api.patch(stagedPath, { data: { action: "discard" } }));
 
     await run.click();
-    await expect.poll(async () => (await review(ownAttempt.id)).submission.latestTestRun?.cases.length, { timeout: 30_000 }).toBe(2);
-    await expect(results.getByRole("tab", { name: /twice/ })).toContainText("1/1", { timeout: 30_000 });
+    await expect.poll(async () => (await review(ownAttempt.id)).submission.latestTestRun?.cases.length, { timeout: 30_000 }).toBe(3);
+    await expect(glyph.locator(".status-pill.is-enabled")).toHaveText("Passed");
+    await expect(twice.locator(".status-pill.is-enabled")).toHaveText("Passed · 2");
     for (const id of [ownAttempt.id, peerAttempt.id]) {
       const updated = await review(id);
       expect(updated.gradingReviews).toEqual([]);
-      expect(updated.submission.latestTestRun?.cases).toEqual([{ passed: true }, { passed: true }].map(test => expect.objectContaining(test)));
+      expect(updated.submission.latestTestRun?.cases).toEqual(Array(3).fill(expect.objectContaining({ passed: true })));
     }
     const grades = await prisma.grade.findMany({ where: { gradebookItem: { activityId } } });
     expect(grades.find(grade => grade.participantId === own.id)?.normalizedScore).toBe(100);

@@ -1,8 +1,8 @@
 "use client";
 
-import { formatZonedDateTime, SideNavigation, sideNavigationItemId, useApplicationTime } from "@cognelo/activity-ui";
+import { ActionIcon, formatZonedDateTime, SideNavigation, sideNavigationItemId, useApplicationTime } from "@cognelo/activity-ui";
 import { useId, useState } from "react";
-import { homeworkTestPassed, type HomeworkManualTestReview, type HomeworkPlannedTest, type HomeworkTestExecution, type HomeworkTestOverrides, type HomeworkTestResult, type HomeworkTestRun } from "../function-tests";
+import type { HomeworkManualTestReview, HomeworkPlannedTest, HomeworkTestExecution, HomeworkTestOverrides, HomeworkTestResult, HomeworkTestRun } from "../function-tests";
 import type { CodingHomeworkLocale } from "./messages";
 import { homeworkRubricCopy } from "./rubric-copy";
 
@@ -22,6 +22,25 @@ export const reviewTestLabels = {
 };
 type Overrides = { values?: HomeworkTestOverrides; change?: (index: number, result: HomeworkTestOverrides[string] | undefined) => void };
 const pendingLabels = { en: "Needs decision", fr: "À décider", zh: "待判定", ar: "بحاجة إلى قرار" };
+const testOutcomeStyles = {
+  passed: { style: "is-enabled", icon: "check" },
+  failed: { style: "is-disabled", icon: "close" },
+  notRun: { style: "is-neutral", icon: "minus" },
+  pending: { style: "is-pending", icon: "alert" }
+} as const;
+type TestOutcome = keyof typeof testOutcomeStyles;
+
+function testOutcome(test: HomeworkTestResult, override?: HomeworkTestOverrides[string], assessed?: boolean): TestOutcome {
+  if (override) return override;
+  if (test.execution === null) return "notRun";
+  if (assessed === false) return "pending";
+  return test.passed ? "passed" : "failed";
+}
+
+function testOutcomeLabels(locale: CodingHomeworkLocale) {
+  const { passed, failed } = homeworkRubricCopy(locale);
+  return { passed, failed, notRun: testRunLabels[locale].notRun, pending: pendingLabels[locale] };
+}
 
 export function savedHomeworkTestRun(value: unknown): HomeworkTestRun | undefined {
   if (value && typeof value === "object" && "finishedAt" in value && typeof value.finishedAt === "string" && "cases" in value && Array.isArray(value.cases)) {
@@ -80,6 +99,7 @@ function FunctionResults({ cases, plan, locale, overrides, manualCases }: {
   const id = useId();
   const [selection, setSelection] = useState("");
   const labels = testRunLabels[locale];
+  const outcomes = testOutcomeLabels(locale);
   const functions = new Map<string, DisplayCase[]>();
   const items = manualCases?.map((entry, index) => ({ ...entry, index })) ?? displayCases(cases, plan);
   for (const entry of items) {
@@ -96,12 +116,20 @@ function FunctionResults({ cases, plan, locale, overrides, manualCases }: {
   const change = overrides?.change;
   return <div className="settings-layout homework-test-run-layout">
     <SideNavigation ariaLabel={labels.functions} items={[...functions].map(([key, tests]) => {
-      const recorded = tests.filter(({ index, assessed }) => index !== null && (assessed !== false || overrides?.values?.[index]));
-      const passed = recorded.filter(({ test, index }) => homeworkTestPassed(test, overrides?.values?.[index!])).length;
-      const pending = tests.length - recorded.length;
-      const pendingLabel = manualCases && tests.some(({ test }) => test.execution) ? pendingLabels[locale] : labels.notRun;
-      const status = recorded.length ? [`${passed}/${recorded.length}`, pending ? `${pending} · ${pendingLabel}` : ""].filter(Boolean).join(" · ") : pendingLabel;
-      return { id: key, label: tests[0].test.name, text: `${tests[0].test.filePath} · ${status}`, isActive: key === active };
+      const counts = { passed: 0, failed: 0, notRun: 0, pending: 0 };
+      for (const { test, index, assessed } of tests) {
+        counts[testOutcome(test, index === null ? undefined : overrides?.values?.[index], assessed)]++;
+      }
+      return { id: key, label: tests[0].test.name, text: tests[0].test.filePath, isActive: key === active,
+        status: <span className="homework-test-nav-outcomes">
+          {(Object.keys(counts) as TestOutcome[]).filter(outcome => counts[outcome] > 0).map(outcome => {
+            const { icon, style } = testOutcomeStyles[outcome];
+            return <span className={`status-pill ${style}`} key={outcome}>
+              <ActionIcon name={icon} size={14} />
+              {outcomes[outcome]}{tests.length > 1 && ` · ${counts[outcome]}`}
+            </span>;
+          })}
+        </span> };
     })}
       tabs={{ idPrefix: id, panelId, onSelect: setSelection }} />
     <section id={panelId} role="tabpanel" aria-labelledby={sideNavigationItemId(id, active)} tabIndex={0} className="stack homework-test-run-cases">
@@ -117,15 +145,14 @@ function TestRunCase({ test, locale, override, onOverride, assessed }: {
   assessed?: boolean;
 }) {
   const labels = testRunLabels[locale], copy = homeworkRubricCopy(locale);
-  const review = reviewTestLabels[locale], passed = homeworkTestPassed(test, override);
-  const recorded = test.execution === null ? labels.notRun : test.passed ? copy.passed : copy.failed;
-  const pending = assessed === false && !override;
-  const status = override ? passed ? copy.passed : copy.failed : pending && test.execution ? pendingLabels[locale] : recorded;
+  const review = reviewTestLabels[locale], outcomes = testOutcomeLabels(locale);
+  const outcome = testOutcome(test, override, assessed);
+  const recorded = outcomes[testOutcome(test)];
   const defaultOutcome = assessed === false ? (test.execution === null ? labels.notRun : pendingLabels[locale]) : review.automatic;
   return <section className="inline-panel stack homework-test-run-case">
     <header className="row wrap homework-test-run-heading">
       <h4>{test.title}</h4>
-      <span className={`status-pill ${pending || !override && test.execution === null ? "is-neutral" : passed ? "is-enabled" : "is-disabled"}`}>{status}</span>
+      <span className={`status-pill ${testOutcomeStyles[outcome].style}`}>{outcomes[outcome]}</span>
       {test.weight === 0 && <span className="status-pill is-neutral">{labels.unscored}</span>}
       {override && <small className="muted">{review.recorded} · {recorded}</small>}
       {onOverride && <label className="row homework-test-override"><span>{review.override}</span>

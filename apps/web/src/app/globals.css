@@ -2373,6 +2373,12 @@ a.card:hover,
   color: var(--muted);
 }
 
+.status-pill.is-pending {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+
 .plugin-settings-list {
   display: grid;
   gap: 12px;
@@ -7461,6 +7467,17 @@ button.help-tooltip-trigger:hover, button.help-tooltip-trigger:focus-visible { c
 .homework-test-run-heading { align-items: baseline; }
 .homework-test-run-heading :is(h3, h4), .homework-test-run-output p { margin: 0; }
 .homework-test-run-heading h4, .homework-test-run-layout .settings-nav button { overflow-wrap: anywhere; }
+.homework-test-nav-outcomes { display: flex; flex-wrap: wrap; gap: 4px; margin-block-start: 3px; }
+.homework-test-nav-outcomes .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  line-height: 1.35;
+  text-transform: none;
+}
+.homework-test-nav-outcomes .is-enabled { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.homework-test-nav-outcomes svg { flex-shrink: 0; }
 .homework-test-override { margin-inline-start: auto; }
 .homework-test-override select { width: auto; }
 .homework-grade-components > section { min-width: 0; align-content: start; }
