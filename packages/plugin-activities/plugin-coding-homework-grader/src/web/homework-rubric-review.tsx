@@ -181,11 +181,11 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       {tab === "rubric" && (feedback.code.criteria.length || feedback.code.summary ? <HomeworkRubricFields rubric={feedback.code} title={copy.code}
         locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} /> : <p className="muted">{labels.noRubric}</p>)}
       {tab === "tests" && <>
-        {testContext && ((!readOnly && saveTestContext) || testContext.code) && <details className="inline-panel" open={showTestContext}
+        {testContext && ((!readOnly && saveTestContext) || testContext.code) && <details className="inline-panel homework-test-context" open={showTestContext}
           onToggle={event => {
             if (event.currentTarget.open !== showTestContext) setContextExpanded(event.currentTarget.open);
           }}>
-          <summary><HelpLabel help={contextCopy.help}><span id={id + "-global-context-label"}>{contextCopy.title}</span></HelpLabel></summary>
+          <summary><HelpLabel inline help={contextCopy.help}><span id={id + "-global-context-label"}>{contextCopy.title}</span></HelpLabel></summary>
           <div className="stack stack-tight">
             <div className="field">
               <textarea aria-labelledby={id + "-global-context-label"} className="homework-test-context-input" rows={5} dir="ltr" translate="no"

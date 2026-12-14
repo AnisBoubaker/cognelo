@@ -7453,6 +7453,9 @@ button.help-tooltip-trigger:hover, button.help-tooltip-trigger:focus-visible { c
 }
 
 .homework-test-run-layout { grid-template-columns: minmax(180px, 250px) minmax(0, 1fr); align-items: start; }
+.homework-test-context > summary { cursor: pointer; font-weight: 650; }
+.homework-test-context > summary > .help-label { display: inline-flex; }
+.homework-test-context[open] > summary + .stack { margin-block-start: 12px; }
 .homework-test-context-input { font-family: var(--font-mono); resize: vertical; }
 .homework-test-run-layout .settings-nav, .homework-test-run-cases, .homework-test-run-case, .homework-test-run-output { min-width: 0; }
 .homework-test-run-heading { align-items: baseline; }

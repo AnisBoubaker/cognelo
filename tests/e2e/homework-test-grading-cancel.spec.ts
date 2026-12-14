@@ -244,6 +244,11 @@ test("review test context repairs a shared hand-in and lists cases that were not
     expect(await prisma.aiGradingRun.count({ where: { activityId } })).toBe(0);
     await contextSection.click();
     await expect(editor).toBeHidden();
+    const contextLabel = contextSection.locator(".help-label");
+    await expect(contextLabel).toHaveCSS("display", "inline-flex");
+    await expect.poll(async () => contextSection.evaluate(summary =>
+      summary.getBoundingClientRect().height - summary.querySelector(".help-label")!.getBoundingClientRect().height
+    )).toBeLessThan(4);
     await run.click();
     await expect(results.getByText(/loses required context \(SQUARE\)/)).toBeVisible({ timeout: 30_000 });
     expect((await review(ownAttempt.id)).gradingReviews).toEqual([expect.objectContaining({ reasonCode: "coding-homework-grader.isolation" })]);
