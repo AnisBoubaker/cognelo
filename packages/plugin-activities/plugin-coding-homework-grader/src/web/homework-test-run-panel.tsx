@@ -121,6 +121,7 @@ function TestRunCase({ test, locale, override, onOverride, assessed }: {
   const recorded = test.execution === null ? labels.notRun : test.passed ? copy.passed : copy.failed;
   const pending = assessed === false && !override;
   const status = override ? passed ? copy.passed : copy.failed : pending && test.execution ? pendingLabels[locale] : recorded;
+  const defaultOutcome = assessed === false ? (test.execution === null ? labels.notRun : pendingLabels[locale]) : review.automatic;
   return <section className="inline-panel stack homework-test-run-case">
     <header className="row wrap homework-test-run-heading">
       <h4>{test.title}</h4>
@@ -131,7 +132,7 @@ function TestRunCase({ test, locale, override, onOverride, assessed }: {
         <select value={override ?? ""} onChange={event => {
           const value = event.currentTarget.value;
           onOverride(value === "passed" || value === "failed" ? value : undefined);
-        }}><option value="">{assessed === false ? pendingLabels[locale] : review.automatic}</option><option value="passed">{copy.passed}</option><option value="failed">{copy.failed}</option></select>
+        }}><option value="">{defaultOutcome}</option><option value="passed">{copy.passed}</option><option value="failed">{copy.failed}</option></select>
       </label>}
     </header>
     <div className="homework-test-run-outputs">

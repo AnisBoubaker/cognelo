@@ -56,6 +56,7 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const [running, setRunning] = useState(false);
   const [update, setUpdate] = useState<TestRunUpdate | null>(null);
   const [savedContext, setSavedContext] = useState<{ base: string | null; value: HomeworkTestContext }>();
+  const [contextExpanded, setContextExpanded] = useState<boolean>();
   const [contextDraft, setContextDraft] = useState<string>();
   const [savingContext, setSavingContext] = useState(false);
   const [testOutcomes, setTestOutcomes] = useState<HomeworkTestOverrides>();
@@ -125,6 +126,8 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
   const providedLabel = { en: "Provided code excluded from grading", fr: "Code fourni exclu de la notation", zh: "不参与评分的已提供代码", ar: "كود مقدّم مستبعد من التقييم" }[locale];
   const change = (next: HomeworkRubricFeedback) => onFeedbackChange(calculateHomeworkFeedback(next));
   const unscored = objectRecord(submission.unscoredTestRun);
+  const hasTestHistory = Boolean(lastRun || hasEarlierTestResults || Array.isArray(unscored.privateTestCases) && unscored.privateTestCases.length);
+  const showTestContext = contextExpanded ?? !hasTestHistory;
   const unscoredRunKey = typeof submission.unscoredTestRunKey === "string" ? submission.unscoredTestRunKey : undefined;
   const unscoredTestOverrides = feedback.privateUnscoredTestOverrides?.runKey === unscoredRunKey ? feedback.privateUnscoredTestOverrides?.values : undefined;
   const tabs = [
@@ -178,7 +181,10 @@ export function HomeworkRubricReview({ feedback: value, submission, onFeedbackCh
       {tab === "rubric" && (feedback.code.criteria.length || feedback.code.summary ? <HomeworkRubricFields rubric={feedback.code} title={copy.code}
         locale={locale} readOnly={readOnly} onChange={code => change({ ...feedback, code })} /> : <p className="muted">{labels.noRubric}</p>)}
       {tab === "tests" && <>
-        {testContext && ((!readOnly && saveTestContext) || testContext.code) && <details className="inline-panel">
+        {testContext && ((!readOnly && saveTestContext) || testContext.code) && <details className="inline-panel" open={showTestContext}
+          onToggle={event => {
+            if (event.currentTarget.open !== showTestContext) setContextExpanded(event.currentTarget.open);
+          }}>
           <summary><HelpLabel help={contextCopy.help}><span id={id + "-global-context-label"}>{contextCopy.title}</span></HelpLabel></summary>
           <div className="stack stack-tight">
             <div className="field">

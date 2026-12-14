@@ -228,8 +228,23 @@ test("review test context repairs a shared hand-in and lists cases that were not
     const dialog = page.getByRole("dialog", { name: "Review and grade" });
     await dialog.getByRole("tab", { name: "Test results", exact: true }).click();
     const run = dialog.getByRole("button", { name: "Run tests", exact: true });
-    await run.click();
     const results = dialog.getByRole("region", { name: "Test results" });
+    const contextSection = dialog.locator("summary").filter({ hasText: "Global test context" });
+    const editor = dialog.getByRole("textbox", { name: "Global test context" });
+    await expect(editor).toBeVisible();
+    await expect(editor).toHaveValue("");
+    for (const name of ["glyph", "twice"]) {
+      const fn = results.getByRole("tab", { name: new RegExp(name) });
+      await expect(fn).toContainText("Not run");
+      await fn.click();
+      await expect(results.locator(".homework-test-run-case .status-pill")).toHaveText("Not run");
+      await expect(results.getByRole("combobox", { name: "Override result" }).locator("option:checked")).toHaveText("Not run");
+    }
+    expect((await review(peerAttempt.id)).submission.latestTestRun).toBeNull();
+    expect(await prisma.aiGradingRun.count({ where: { activityId } })).toBe(0);
+    await contextSection.click();
+    await expect(editor).toBeHidden();
+    await run.click();
     await expect(results.getByText(/loses required context \(SQUARE\)/)).toBeVisible({ timeout: 30_000 });
     expect((await review(ownAttempt.id)).gradingReviews).toEqual([expect.objectContaining({ reasonCode: "coding-homework-grader.isolation" })]);
     await results.getByRole("tab", { name: /twice/ }).click();
@@ -260,8 +275,7 @@ test("review test context repairs a shared hand-in and lists cases that were not
     const recordedGrade = (participantId: string) => prisma.grade.findFirst({ where: { participantId, gradebookItem: { activityId } } });
     expect((await recordedGrade(own.id))?.normalizedScore).toBe(50);
     expect(await recordedGrade(teammate.participantId)).toMatchObject({ normalizedScore: 77, source: "override" });
-    await dialog.locator("summary").filter({ hasText: "Global test context" }).click();
-    const editor = dialog.getByRole("textbox", { name: "Global test context" });
+    await contextSection.click();
     await editor.fill(code);
     await expect(run).toBeDisabled();
     await dialog.getByRole("button", { name: "Save test context" }).click();
