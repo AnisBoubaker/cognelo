@@ -1130,7 +1130,6 @@ export default function GradebookActivityResultsPage() {
   }
 
   const reportMenuActions: ActivityReportMenuAction[] = [];
-  if (canMessageStudents) reportMenuActions.push({ id: "messages", icon: "messages", label: t("activityMessenger.messageStudents"), badge: unreadMessageCount, onSelect: openActivityMessenger });
   if (canManageCourse) reportMenuActions.push(
     { id: "edit", icon: "edit", label: t("courseDetail.editActivityTitle"), href: activityEditorHref(courseId, activityId, { origin, report: reportTab, groupId }) },
     { id: "settings", icon: "settings", label: t("courseDetail.contentSettingsAction"), disabled: !reportActivity, onSelect: () => setShowActivitySettings(true) }
@@ -1164,8 +1163,14 @@ export default function GradebookActivityResultsPage() {
               </p>
             </div>
             <div className="section-actions activity-report-actions">
-              <ActivityReportActionsMenu label={t("courseDetail.activityReportActions")} actions={reportMenuActions}
-                unreadCount={unreadMessageCount} describedBy={unreadMessageCount ? "activity-message-alert-summary" : undefined} />
+              {canMessageStudents && <button className={`button secondary activity-report-message-trigger${unreadMessageCount ? " has-unread" : ""}`}
+                type="button" aria-label={t("activityMessenger.messageStudents")}
+                aria-describedby={unreadMessageCount ? "activity-message-alert-summary" : undefined} onClick={openActivityMessenger}>
+                <AppIcon name="messages" />
+                {t("activityMessenger.messageStudents")}
+                {unreadMessageCount > 0 && <span className="activity-message-count" aria-hidden="true">{unreadMessageCount > 99 ? "99+" : unreadMessageCount}</span>}
+              </button>}
+              <ActivityReportActionsMenu label={t("courseDetail.activityReportActions")} actions={reportMenuActions} />
               <Link className="button secondary activity-report-back" href={backHref}>
                 <AppIcon name="back" />
                 {backLabel}

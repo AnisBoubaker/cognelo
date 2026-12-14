@@ -42,8 +42,7 @@ test("course and section reports share settings, preserve context, and fit narro
   await expect(settings).toBeHidden();
   await expect(page).toHaveURL(reportPath);
   await expect(page.getByRole("tab", { name: "Student results", exact: true })).toHaveAttribute("aria-selected", "true");
-  await openActivityReportActions(page);
-  await expect(page.getByRole("menuitem", { name: "Message students", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Message students", exact: true })).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
   const after = await responseJson<{ settings: CourseActivityAssignmentSettings }>(await teacherApi.get(settingsPath));
   expect(after.settings.general).toMatchObject({ messagingEnabled: true, timeLimitMinutes: 35 });
@@ -61,15 +60,13 @@ test("course and section reports share settings, preserve context, and fit narro
   await expect(page).toHaveURL(`${reportPath}&groupId=${data.groupId}`);
   await expect(page.getByRole("tab", { name: "Class overview", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("link", { name: "Back to course content", exact: true })).toHaveAttribute("href", groupPath);
-  await openActivityReportActions(page);
-  await expect(page.getByRole("menuitem", { name: "Message students", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Message students", exact: true })).toBeVisible();
   await expect(page.getByText("Loading student answers...", { exact: true })).toBeHidden();
   await page.screenshot({ path: testInfo.outputPath("report-desktop.png") });
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu", { name: "Activity actions", exact: true })).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await openActivityReportActions(page);
   await expect(settingsButton).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Message students", exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const contextBox = await page.locator(".activity-report-heading .workspace-context").boundingBox();
   const actionsBox = await page.locator(".activity-report-actions").boundingBox();

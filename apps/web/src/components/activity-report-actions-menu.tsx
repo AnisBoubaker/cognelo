@@ -6,10 +6,10 @@ import { AppIcon } from "./app-icon";
 
 export type ActivityReportMenuAction = {
   id: string; label: string; icon: ActionIconName; disabled?: boolean; danger?: boolean;
-  href?: string; onSelect?: () => void; badge?: number;
+  href?: string; onSelect?: () => void;
 };
-export function ActivityReportActionsMenu({ label, actions, unreadCount = 0, describedBy }: {
-  label: string; actions: ActivityReportMenuAction[]; unreadCount?: number; describedBy?: string;
+export function ActivityReportActionsMenu({ label, actions }: {
+  label: string; actions: ActivityReportMenuAction[];
 }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const trigger = useRef<HTMLButtonElement | null>(null), content = useRef<HTMLDivElement | null>(null), focusLast = useRef(false);
@@ -35,18 +35,17 @@ export function ActivityReportActionsMenu({ label, actions, unreadCount = 0, des
     if (event.key === " " && document.activeElement?.tagName === "A") { event.preventDefault(); (document.activeElement as HTMLElement).click(); }
   }
   return <>
-    <button ref={trigger} className={`button secondary icon-button activity-report-menu-trigger${unreadCount ? " has-unread" : ""}`} type="button"
-      aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(anchor)} aria-describedby={describedBy}
+    <button ref={trigger} className="button secondary icon-button activity-report-menu-trigger" type="button"
+      aria-label={label} title={label} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
       onClick={event => { focusLast.current = false; setAnchor(anchor ? null : event.currentTarget); }}
       onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); focusLast.current = event.key === "ArrowUp"; setAnchor(event.currentTarget); } }}>
       <AppIcon name="more" />
-      {unreadCount > 0 && <span className="activity-message-count" aria-hidden="true">{unreadCount > 99 ? "99+" : unreadCount}</span>}
     </button>
     <ContextMenu anchor={anchor} ariaLabel={label} className="content-context-menu activity-report-context-menu" open={Boolean(anchor)} onClose={close}>
       <div ref={content} role="none" onKeyDown={navigate}>
         {actions.map(action => {
           const className = `content-context-menu-item${action.danger ? " is-danger" : ""}`;
-          const children = <><AppIcon name={action.icon} /><span>{action.label}{Boolean(action.badge) && <span className="activity-message-count" aria-hidden="true">{action.badge! > 99 ? "99+" : action.badge}</span>}</span></>;
+          const children = <><AppIcon name={action.icon} /><span>{action.label}</span></>;
           return action.href && !action.disabled
             ? <Link role="menuitem" className={className} href={action.href} key={action.id} onClick={() => setAnchor(null)}>{children}</Link>
             : <button role="menuitem" type="button" className={className} key={action.id} disabled={action.disabled}

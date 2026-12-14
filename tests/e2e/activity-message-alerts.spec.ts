@@ -1,4 +1,3 @@
-import { openActivityReportActions } from "./fixtures/gradebook-ui";
 import { test, expect } from "./fixtures/bank-course";
 import { createAuthenticatedApi } from "./fixtures/auth";
 import { responseJson } from "./fixtures/activity-suite";
@@ -44,7 +43,7 @@ test("teachers receive visible and audible message alerts, can mute, and stop po
     await responseJson(await teacherApi.post(settingsPath, { data: { ...settings.general, assessmentMode: "summative", messagingEnabled: true, twoWayMessagingEnabled: true, groupAssignments: settings.groups } }));
     await responseJson(await student.post(`${assigned}/messages`, { data: { body: "An existing unread question." } }));
     await page.goto(reportPath);
-    const trigger = page.getByRole("button", { name: "Activity actions", exact: true });
+    const trigger = page.getByRole("button", { name: "Message students", exact: true });
     const banner = page.locator(".activity-message-alert");
     await expect(trigger).toBeVisible();
     await expect(banner).toContainText("Unread student messages: 1");
@@ -55,6 +54,7 @@ test("teachers receive visible and audible message alerts, can mute, and stop po
     await refreshStatus();
     await expect(banner).toContainText("Unread student messages: 2");
     await expect(trigger).toHaveClass(/has-unread/);
+    await expect(trigger.locator(".activity-message-count")).toHaveText("2");
     await expect(page.getByText("New student message", { exact: true })).toBeVisible();
     await expect.poll(tones).toBe(2); // One two-tone chime.
     expect(historyRequests).toBe(0); // Notices do not fetch message bodies while the dialog is closed.
@@ -95,8 +95,7 @@ test("teachers receive visible and audible message alerts, can mute, and stop po
     await page.screenshot({ path: testInfo.outputPath("teacher-muted-messenger.png") });
 
     await page.reload();
-    await openActivityReportActions(page);
-    await page.getByRole("menuitem", { name: "Message students", exact: true }).click();
+    await trigger.click();
     await expect(composer).toBeFocused();
     await page.keyboard.press("Space");
     await expect(composer).toHaveValue(" ");
