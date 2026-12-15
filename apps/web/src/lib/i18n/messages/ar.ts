@@ -453,7 +453,6 @@ export const arMessages = {
       subjects: "المواد",
       activityBanks: "بنوك الأنشطة",
       courses: "المقررات",
-      newCourse: "مقرر جديد",
       settings: "الإعدادات",
       account: "الحساب",
       accountMenu: "فتح قائمة الحساب"

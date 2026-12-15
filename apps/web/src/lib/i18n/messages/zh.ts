@@ -453,7 +453,6 @@ export const zhMessages = {
       subjects: "学科",
       activityBanks: "活动库",
       courses: "课程",
-      newCourse: "新建课程",
       settings: "设置",
       account: "账户",
       accountMenu: "打开账户菜单"

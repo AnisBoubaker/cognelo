@@ -453,7 +453,6 @@ export const frMessages = {
       subjects: "Matières",
       activityBanks: "Banques d'activités",
       courses: "Cours",
-      newCourse: "Nouveau cours",
       settings: "Configuration",
       account: "Compte",
       accountMenu: "Ouvrir le menu du compte"

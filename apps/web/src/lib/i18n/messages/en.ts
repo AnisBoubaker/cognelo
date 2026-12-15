@@ -447,7 +447,6 @@ export const enMessages = {
       subjects: "Subjects",
       activityBanks: "Activity banks",
       courses: "Courses",
-      newCourse: "New course",
       settings: "Settings",
       account: "Account",
       accountMenu: "Open account menu"

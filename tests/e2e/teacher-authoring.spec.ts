@@ -1,5 +1,5 @@
 import { prisma } from "@cognelo/db";
-import { expect, test } from "./fixtures/auth";
+import { credentialsFor, expect, test } from "./fixtures/auth";
 
 test.describe("teacher authoring and course setup", () => {
   const token = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -30,7 +30,8 @@ test.describe("teacher authoring and course setup", () => {
     await bankDialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("link", { name: new RegExp(bankTitle) })).toBeVisible();
 
-    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "New course", exact: true }).click();
+    await primary.getByRole("link", { name: "Courses", exact: true }).click();
+    await page.getByRole("link", { name: "Create course", exact: true }).click();
     await page.getByLabel("Subject").selectOption({ label: subjectTitle });
     await page.getByLabel("Title").fill(courseTitle);
     await page.getByLabel("Description").fill("Disposable E2E course.");
@@ -48,11 +49,12 @@ test.describe("teacher authoring and course setup", () => {
 
     await page.getByRole("button", { name: "Add participant" }).click();
     const participantDialog = page.getByRole("dialog", { name: "Add a participant" });
-    await participantDialog.getByLabel("Email").fill("student@cognelo.local");
+    const studentEmail = credentialsFor("student").email;
+    await participantDialog.getByLabel("Email").fill(studentEmail);
     await participantDialog.getByLabel("Email").blur();
     await expect(participantDialog.getByLabel("First name")).toHaveValue(/.+/);
     await expect(participantDialog.getByLabel("Last name")).toHaveValue(/.+/);
     await participantDialog.getByRole("button", { name: "Add participant" }).click();
-    await expect(page.getByText("student@cognelo.local", { exact: true })).toBeVisible();
+    await expect(page.getByText(studentEmail, { exact: true })).toBeVisible();
   });
 });
