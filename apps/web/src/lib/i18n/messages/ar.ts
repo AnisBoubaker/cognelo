@@ -531,7 +531,6 @@ export const arMessages = {
     gradingReport: { download: "تنزيل تقرير التقييم (PDF)", preparing: "جارٍ إعداد تقرير التقييم…", failed: "تعذر تنزيل تقرير التقييم." },
     login: {
       title: "تسجيل الدخول",
-      subtitle: "استخدم حساب المعلم التجريبي لإنشاء المقررات والأنشطة.",
       activateTitle: "تفعيل حسابك",
       activateSubtitle: "إذا أضافك معلم إلى مجموعة، اختر كلمة مرورك هنا قبل أول تسجيل دخول.",
       email: "البريد الإلكتروني",

@@ -549,7 +549,6 @@ export const frMessages = {
     gradingReport: { download: "Télécharger le rapport d’évaluation (PDF)", preparing: "Préparation du rapport d’évaluation…", failed: "Impossible de télécharger le rapport d’évaluation." },
     login: {
       title: "Connexion",
-      subtitle: "Utilisez le compte enseignant initial pour créer des cours et des activités.",
       activateTitle: "Activer votre compte",
       activateSubtitle: "Si un enseignant vous a déjà ajouté à un groupe, choisissez ici votre mot de passe avant la première connexion.",
       email: "Courriel",

@@ -64,7 +64,7 @@ export default function LoginPage() {
           <div className="login-brand-block">
             <BrandLogo priority size="hero" />
             <h1>{mode === "login" ? t("login.title") : t("login.activateTitle")}</h1>
-            <p className="muted">{mode === "login" ? t("login.subtitle") : t("login.activateSubtitle")}</p>
+            {mode === "activate" ? <p className="muted">{t("login.activateSubtitle")}</p> : null}
           </div>
           <div className="login-mode-toggle" role="tablist" aria-label={t("login.modeLabel")}>
             <button

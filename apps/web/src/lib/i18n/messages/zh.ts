@@ -549,7 +549,6 @@ export const zhMessages = {
     gradingReport: { download: "下载评分报告（PDF）", preparing: "正在准备评分报告…", failed: "无法下载评分报告。" },
     login: {
       title: "登录",
-      subtitle: "使用预置教师账号来创建课程和活动。",
       activateTitle: "激活账户",
       activateSubtitle: "如果老师已经把你加入某个分组，请先在这里设置密码，再进行第一次登录。",
       email: "邮箱",

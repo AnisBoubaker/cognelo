@@ -543,7 +543,6 @@ export const enMessages = {
     gradingReport: { download: "Download grading report (PDF)", preparing: "Preparing grading report…", failed: "The grading report could not be downloaded." },
     login: {
       title: "Sign in",
-      subtitle: "Use the seeded teacher account to create courses and activities.",
       activateTitle: "Activate your account",
       activateSubtitle: "If a teacher already added you to a group, choose your password here before your first sign-in.",
       email: "Email",
