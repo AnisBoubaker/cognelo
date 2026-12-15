@@ -896,15 +896,12 @@ export const zhMessages = {
       createError: "无法创建学科。"
     },
     subjectDetail: {
+      linkedResources: "关联资源",
       eyebrow: "学科",
-      fallbackTitle: "正在加载学科...",
-      activityBanksEyebrow: "可复用活动",
       activityBanksTitle: "活动库",
       emptyActivityBanks: "此学科还没有关联活动库。",
-      coursesEyebrow: "课程",
       coursesTitle: "课程",
       emptyCourses: "此学科还没有关联课程。",
-      descriptionEyebrow: "关于此学科",
       descriptionTitle: "描述",
       loadError: "无法加载学科。"
     },

@@ -890,15 +890,12 @@ export const enMessages = {
       createError: "Unable to create subject."
     },
     subjectDetail: {
+      linkedResources: "Linked resources",
       eyebrow: "Subject",
-      fallbackTitle: "Loading subject...",
-      activityBanksEyebrow: "Reusable activities",
       activityBanksTitle: "Activity banks",
       emptyActivityBanks: "No activity banks are linked to this subject yet.",
-      coursesEyebrow: "Courses",
       coursesTitle: "Courses",
       emptyCourses: "No courses are linked to this subject yet.",
-      descriptionEyebrow: "About this subject",
       descriptionTitle: "Description",
       loadError: "Unable to load subject."
     },

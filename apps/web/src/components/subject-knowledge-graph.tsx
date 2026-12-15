@@ -713,11 +713,12 @@ export function SubjectKnowledgeGraph({
   return (
     <section className={`section stack knowledge-graph-section${readOnly ? " knowledge-graph-preview" : ""}`}>
       <div className="section-heading knowledge-graph-heading">
-        <div>
-          <p className="eyebrow">{t("knowledgeGraph.eyebrow")}</p>
-          <HelpLabel help={!readOnly ? <>{t("knowledgeGraph.help")}</> : null}><h2>{t("knowledgeGraph.title")}</h2></HelpLabel>
-
-        </div>
+        {readOnly ? <h2>{t("knowledgeGraph.title")}</h2> : (
+          <div>
+            <p className="eyebrow">{t("knowledgeGraph.eyebrow")}</p>
+            <HelpLabel help={<>{t("knowledgeGraph.help")}</>}><h2>{t("knowledgeGraph.title")}</h2></HelpLabel>
+          </div>
+        )}
         {!readOnly ? <form className="knowledge-graph-add" onSubmit={addConcept}>
           <label className="sr-only" htmlFor="new-concept-title">{t("knowledgeGraph.conceptTitle")}</label>
           <input id="new-concept-title" value={newTitle} onChange={(event) => setNewTitle(event.target.value)} placeholder={t("knowledgeGraph.addPlaceholder")} />
@@ -847,7 +848,8 @@ export function SubjectKnowledgeGraph({
             elementsSelectable
             deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
             panOnDrag
-            zoomOnScroll
+            zoomOnScroll={!readOnly}
+            preventScrolling={!readOnly}
             zoomOnPinch
             zoomOnDoubleClick={!readOnly}
             fitView

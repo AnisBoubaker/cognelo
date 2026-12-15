@@ -16,7 +16,7 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 900 }, { name: "
     const pages = [
       { path: "/subjects", title: "Available subjects", button: "Add", screenshot: "subjects-catalog" },
       { path: "/activity-banks", title: "Activity banks", button: "Add activity bank", screenshot: "bank-catalog" },
-      { path: `/subjects/${data.subjectId}`, title: data.subjectTitle, link: "Edit" },
+      { path: `/subjects/${data.subjectId}`, title: data.subjectTitle, link: "Edit", screenshot: "subject-overview" },
       { path: `/subjects/${data.subjectId}/edit`, title: data.subjectTitle },
       { path: `/activity-banks/${data.activityBankId}`, title: data.activityBankTitle, button: "Add activity" },
       { path: `/courses/${data.courseId}?tab=content`, title: `${data.subjectTitle} - ${data.courseTitle}`, button: "Content tree actions", screenshot: "course" },
@@ -39,6 +39,20 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 900 }, { name: "
           await page.keyboard.press("Escape");
         }
         if (target.link) await expect(page.getByRole("link", { name: target.link, exact: true })).toBeVisible();
+        if (target.path === `/subjects/${data.subjectId}`) {
+          const graph = page.getByRole("heading", { name: "Knowledge graph", exact: true });
+          const resources = page.getByRole("region", { name: "Linked resources", exact: true });
+          await expect(graph).toBeVisible();
+          expect((await graph.boundingBox())!.y).toBeLessThan((await resources.boundingBox())!.y);
+          const bank = resources.getByRole("link", { name: new RegExp(data.activityBankTitle) });
+          await expect(bank).toHaveCount(0);
+          const banks = resources.locator("summary").filter({ hasText: "Activity banks" });
+          await banks.focus();
+          await banks.press("Enter");
+          await expect(bank).toHaveAttribute("href", `/activity-banks/${data.activityBankId}`);
+          await banks.press("Enter");
+          await expect(bank).toHaveCount(0);
+        }
         if (target.path.includes("/student-view")) await expect(page.getByText("Published", { exact: true })).toHaveCount(0);
         if (target.path.endsWith("/student-view")) await expectStudentSectionHeading(page, data);
         if (target.path.startsWith(`/courses/${data.courseId}?tab=`)) {

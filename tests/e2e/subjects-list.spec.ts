@@ -38,6 +38,9 @@ test("designers browse an alphabetical list and can delete only subjects without
     expect((await api.delete(`/api/subjects/${ids[1]}`)).status()).toBe(409);
     await item("Voir").click();
     await expect(page).toHaveURL(`/subjects/${ids[1]}`);
+    const courses = page.getByRole("region", { name: "Ressources associées" }).locator("summary").filter({ hasText: "Cours" });
+    await expect(page.getByRole("link", { name: new RegExp(`Cours ${token}`) })).toHaveCount(0);
+    await courses.click();
     await expect(page.getByRole("link", { name: new RegExp(`Cours ${token}`) })).toHaveAttribute("href", `/courses/${courseId}`);
     await page.goto("/subjects");
     await menu(0).click();

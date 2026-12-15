@@ -896,15 +896,12 @@ export const frMessages = {
       createError: "Impossible de créer la matière."
     },
     subjectDetail: {
+      linkedResources: "Ressources associées",
       eyebrow: "Matière",
-      fallbackTitle: "Chargement de la matière...",
-      activityBanksEyebrow: "Activités réutilisables",
       activityBanksTitle: "Banques d'activités",
       emptyActivityBanks: "Aucune banque d'activités n'est liée à cette matière pour le moment.",
-      coursesEyebrow: "Cours",
       coursesTitle: "Cours",
       emptyCourses: "Aucun cours n'est lié à cette matière pour le moment.",
-      descriptionEyebrow: "À propos de cette matière",
       descriptionTitle: "Description",
       loadError: "Impossible de charger la matière."
     },

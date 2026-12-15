@@ -631,15 +631,12 @@ export const arMessages = {
       createError: "تعذر إنشاء المادة."
     },
     subjectDetail: {
+      linkedResources: "الموارد المرتبطة",
       eyebrow: "مادة",
-      fallbackTitle: "جار تحميل المادة...",
-      activityBanksEyebrow: "أنشطة قابلة لإعادة الاستخدام",
       activityBanksTitle: "بنوك الأنشطة",
       emptyActivityBanks: "لا توجد بنوك أنشطة مرتبطة بهذه المادة بعد.",
-      coursesEyebrow: "المقررات",
       coursesTitle: "المقررات",
       emptyCourses: "لا توجد مقررات مرتبطة بهذه المادة بعد.",
-      descriptionEyebrow: "حول هذه المادة",
       descriptionTitle: "الوصف",
       loadError: "تعذر تحميل المادة."
     },
