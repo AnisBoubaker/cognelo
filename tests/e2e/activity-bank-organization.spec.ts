@@ -61,13 +61,19 @@ test.describe("activity bank organization", () => {
       await page.goto("/activity-banks");
       const filter = page.getByRole("combobox", { name: "Filter by subject" });
       await expect(filter).toHaveValue("");
+      await expect(filter).toBeEnabled();
+      const search = page.getByRole("searchbox");
+      await filter.focus();
+      await expect(filter).toBeFocused();
+      await expect(filter).toHaveCSS("appearance", "none");
+      expect((await filter.boundingBox())?.height).toBe((await search.boundingBox())?.height);
       await expect(primaryBank).toBeVisible();
       await expect(secondaryBank).toBeVisible();
       await filter.selectOption(data.subjectId);
       await expect(primaryBank).toBeVisible();
       await expect(secondaryBank).toHaveCount(0);
 
-      await page.getByRole("searchbox").fill(data.secondaryActivityBankTitle);
+      await search.fill(data.secondaryActivityBankTitle);
       await expect(page.getByText("No matches. Try another search.")).toBeVisible();
       await filter.selectOption(subject.id);
       await expect(secondaryBank).toBeVisible();

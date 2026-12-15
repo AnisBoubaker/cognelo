@@ -136,6 +136,7 @@ export default function ActivityBanksPage() {
                 <option value="">{t("activityBanks.allSubjects")}</option>
                 {subjectOptions.map((subject) => <option key={subject.id} value={subject.id}>{subject.title}</option>)}
               </select>
+              <AppIcon name="chevronDown" size={16} />
             </label>
           }
         >

@@ -1140,6 +1140,7 @@ select:focus {
 }
 
 .catalog-toolbar {
+  --catalog-control-height: max(44px, calc(var(--button-height) + 6px));
   flex-wrap: nowrap;
   gap: 10px;
 }
@@ -1216,9 +1217,10 @@ select:focus {
 
 .catalog-search input[type="search"] {
   appearance: none;
+  display: block;
   padding-inline: 40px calc(var(--button-height) + 4px);
   font-size: 0.875rem;
-  min-height: max(44px, calc(var(--button-height) + 6px));
+  min-height: var(--catalog-control-height);
 }
 
 .catalog-search input::-webkit-search-cancel-button {
@@ -1233,15 +1235,26 @@ select:focus {
 
 .catalog-subject-filter > svg {
   position: absolute;
-  inset-inline-start: 13px;
   inset-block-start: 50%;
   transform: translateY(-50%);
   pointer-events: none;
 }
 
+.catalog-subject-filter > svg:first-child {
+  inset-inline-start: 13px;
+}
+
+.catalog-subject-filter > svg:last-child {
+  inset-inline-end: 12px;
+  color: var(--muted);
+}
+
 .catalog-subject-filter select {
-  min-height: max(44px, calc(var(--button-height) + 6px));
-  padding-inline-start: 40px;
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-height: var(--catalog-control-height);
+  padding-inline: 40px 36px;
   font-size: 0.875rem;
   text-overflow: ellipsis;
 }
