@@ -44,6 +44,52 @@ test.describe("activity bank organization", () => {
     await removeActivitySuite(data);
   });
 
+  test("shows all subjects by default and combines the subject filter with search", async ({ teacherPage: page }) => {
+    if (!data) throw new Error("The activity suite was not provisioned.");
+    const api = await createAuthenticatedApi("teacher");
+    const { subject } = await responseJson<{ subject: { id: string } }>(await api.post("/api/subjects", {
+      data: { title: `Additional subject ${data.token}` }
+    }));
+    try {
+      const primaryBank = page.getByRole("link").filter({ hasText: data.activityBankTitle });
+      const secondaryBank = page.getByRole("link").filter({ hasText: data.secondaryActivityBankTitle });
+      await responseJson(await api.patch(`/api/activity-banks/${data.secondaryActivityBankId}`, {
+        data: { subjectId: subject.id }
+      }));
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto("/activity-banks");
+      const filter = page.getByRole("combobox", { name: "Filter by subject" });
+      await expect(filter).toHaveValue("");
+      await expect(primaryBank).toBeVisible();
+      await expect(secondaryBank).toBeVisible();
+      await filter.selectOption(data.subjectId);
+      await expect(primaryBank).toBeVisible();
+      await expect(secondaryBank).toHaveCount(0);
+
+      await page.getByRole("searchbox").fill(data.secondaryActivityBankTitle);
+      await expect(page.getByText("No matches. Try another search.")).toBeVisible();
+      await filter.selectOption(subject.id);
+      await expect(secondaryBank).toBeVisible();
+      await expect(primaryBank).toHaveCount(0);
+      await filter.selectOption("");
+      await expect(primaryBank).toHaveCount(0);
+      await page.getByRole("button", { name: "Clear search" }).click();
+      await expect(primaryBank).toBeVisible();
+      await expect(secondaryBank).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+    } finally {
+      try {
+        await responseJson(await api.patch(`/api/activity-banks/${data.secondaryActivityBankId}`, {
+          data: { subjectId: data.subjectId }
+        }));
+        await responseJson(await api.delete(`/api/subjects/${subject.id}`));
+      } finally {
+        await api.dispose();
+      }
+    }
+  });
+
   test("creates folders, drags activities into them, and filters by subject concepts", async ({ teacherPage: page }) => {
     if (!data) throw new Error("The activity suite was not provisioned.");
     const folderTitle = `Fundamentals ${data.token}`;

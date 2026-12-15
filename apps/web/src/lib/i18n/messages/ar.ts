@@ -759,6 +759,9 @@ export const arMessages = {
       saveError: "تعذر حفظ المادة."
     },
     activityBanks: {
+      filterSubject: "التصفية حسب المادة",
+      allSubjects: "جميع المواد",
+      emptySubject: "لا توجد بنوك أنشطة لهذه المادة.",
       eyebrow: "أنشطة قابلة لإعادة الاستخدام",
       subtitle: "اختر بنك أنشطة لإدارة أنشطته، أو أضف بنكا جديدا.",
       listEyebrow: "البنوك",

@@ -17,6 +17,7 @@ export default function ActivityBanksPage() {
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
   const [query, setQuery] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [editorBank, setEditorBank] = useState<ActivityBank | null | undefined>(undefined);
   const [draft, setDraft] = useState<BankDraft>({ subjectId: "", title: "", description: "" });
@@ -37,8 +38,13 @@ export default function ActivityBanksPage() {
   }, [loadPage, t]);
 
   const visibleBanks = activityBanks.filter((bank) =>
-    matchesCatalogQuery(query, locale, bank.title, bank.subject?.title, bank.owner?.name ?? bank.owner?.email)
+    (!subjectFilter || bank.subjectId === subjectFilter) &&
+    matchesCatalogQuery(query, locale, bank.title, bank.subject?.title, bank.owner?.name || bank.owner?.email)
   );
+  const subjectOptions = useMemo(() => {
+    const order = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+    return [...subjects].sort((left, right) => order.compare(left.title, right.title));
+  }, [locale, subjects]);
 
   const moveTargets = useMemo(() => {
     if (!deleteState) return [];
@@ -47,7 +53,7 @@ export default function ActivityBanksPage() {
 
   function openCreate() {
     setError("");
-    setDraft({ subjectId: subjects[0]?.id ?? "", title: "", description: "" });
+    setDraft({ subjectId: subjectFilter || subjects[0]?.id || "", title: "", description: "" });
     setEditorBank(null);
   }
 
@@ -114,8 +120,25 @@ export default function ActivityBanksPage() {
         } />
         {error ? <p className="error" role="alert">{error}</p> : null}
 
-        <CatalogResults query={query} onQueryChange={setQuery} count={visibleBanks.length} loading={loading}
-          error={error} empty={t("activityBanks.empty")} icon="folder">
+        <CatalogResults
+          query={query}
+          onQueryChange={setQuery}
+          count={visibleBanks.length}
+          loading={loading}
+          error={error}
+          empty={t(subjectFilter ? "activityBanks.emptySubject" : "activityBanks.empty")}
+          icon="folder"
+          filters={
+            <label className="catalog-subject-filter">
+              <AppIcon name="filter" size={18} />
+              <span className="sr-only">{t("activityBanks.filterSubject")}</span>
+              <select value={subjectFilter} disabled={loading} onChange={(event) => setSubjectFilter(event.target.value)}>
+                <option value="">{t("activityBanks.allSubjects")}</option>
+                {subjectOptions.map((subject) => <option key={subject.id} value={subject.id}>{subject.title}</option>)}
+              </select>
+            </label>
+          }
+        >
           <ul className="catalog-list" role="list">
             {visibleBanks.map((bank) => (
               <li className="catalog-row" key={bank.id}>

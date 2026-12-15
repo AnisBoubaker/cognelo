@@ -1018,6 +1018,9 @@ export const enMessages = {
       saveError: "Unable to save subject."
     },
     activityBanks: {
+      filterSubject: "Filter by subject",
+      allSubjects: "All subjects",
+      emptySubject: "No activity banks for this subject.",
       eyebrow: "Reusable activities",
       subtitle: "Select a bank to manage its activities, or add a new bank.",
       listEyebrow: "Banks",

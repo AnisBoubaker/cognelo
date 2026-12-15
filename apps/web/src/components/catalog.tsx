@@ -2,12 +2,20 @@ import { type ReactNode, useRef } from "react";
 import { AppIcon, type AppIconName } from "@/components/app-icon";
 import { useI18n } from "@/lib/i18n";
 
-export function CatalogHeader({ title, icon, action }: { title: string; icon: AppIconName; action?: ReactNode }) {
+export function CatalogHeader({ title, icon, action, details }: {
+  title: string;
+  icon: AppIconName;
+  action?: ReactNode;
+  details?: ReactNode;
+}) {
   return (
     <header className="catalog-header">
       <div className="catalog-identity">
         <span className="catalog-icon"><AppIcon name={icon} size={26} /></span>
-        <h1>{title}</h1>
+        <div className="catalog-heading">
+          <h1>{title}</h1>
+          {details}
+        </div>
       </div>
       {action}
     </header>
@@ -15,7 +23,7 @@ export function CatalogHeader({ title, icon, action }: { title: string; icon: Ap
 }
 
 export function CatalogResults({
-  query, onQueryChange, count, loading, error, empty, icon, children
+  query, onQueryChange, count, loading, error, empty, icon, filters, children
 }: {
   query: string;
   onQueryChange: (query: string) => void;
@@ -24,6 +32,7 @@ export function CatalogResults({
   error?: string;
   empty: string;
   icon: AppIconName;
+  filters?: ReactNode;
   children: ReactNode;
 }) {
   const { locale, t } = useI18n();
@@ -38,7 +47,7 @@ export function CatalogResults({
 
   return (
     <div className="catalog-results">
-      <div className="catalog-toolbar">
+      <div className={`catalog-toolbar${filters ? " has-filters" : ""}`}>
         <div className="catalog-search">
           <AppIcon name="search" size={18} />
           <input
@@ -56,6 +65,7 @@ export function CatalogResults({
             </button>
           ) : null}
         </div>
+        {filters ? <div className="catalog-filters">{filters}</div> : null}
         <p className="catalog-count" role="status">{error && count === 0 ? "" : status}</p>
       </div>
       {count > 0 ? children : !loading && !error ? (

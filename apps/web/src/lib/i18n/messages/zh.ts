@@ -1024,6 +1024,9 @@ export const zhMessages = {
       saveError: "无法保存学科。"
     },
     activityBanks: {
+      filterSubject: "按学科筛选",
+      allSubjects: "全部学科",
+      emptySubject: "该学科暂无活动库。",
       eyebrow: "可复用活动",
       subtitle: "选择一个活动库来管理活动，或添加新的活动库。",
       listEyebrow: "活动库",

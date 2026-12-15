@@ -1024,6 +1024,9 @@ export const frMessages = {
       saveError: "Impossible d'enregistrer la matière."
     },
     activityBanks: {
+      filterSubject: "Filtrer par matière",
+      allSubjects: "Toutes les matières",
+      emptySubject: "Aucune banque d’activités pour cette matière.",
       eyebrow: "Activités réutilisables",
       subtitle: "Sélectionnez une banque pour gérer ses activités, ou ajoutez une nouvelle banque.",
       listEyebrow: "Banques",

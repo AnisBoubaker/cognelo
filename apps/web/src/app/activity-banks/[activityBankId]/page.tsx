@@ -1,17 +1,14 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
-
-import { DialogHeader } from "@cognelo/activity-ui";
-
-import { useApplicationTime } from "@cognelo/activity-ui";
-
 import {
   activityDefinitionBelongsToCategory,
   activityDefinitionCreatesCategory,
   listActivityCategories,
   type ActivityCategoryId
 } from "@cognelo/activity-sdk/categories";
-import { ActivityVersionDiffView, ConfirmationDialog, ContextMenu, ProgressDialog, useBodyScrollLock, useNotifications } from "@cognelo/activity-ui";
+import {
+  ActivityVersionDiffView, ConfirmationDialog, ContextMenu, DialogHeader, HelpLabel,
+  ProgressDialog, useApplicationTime, useBodyScrollLock, useNotifications
+} from "@cognelo/activity-ui";
 import type { ActivityVersionDiff } from "@cognelo/contracts";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -31,6 +28,7 @@ import { useAuth } from "@/components/auth-provider";
 import { activityBankFolderStorageKey } from "@/lib/course-content-folders";
 import { useContentFolders } from "@/lib/use-content-folders";
 import { ActivityTypeIcon, AppIcon, FolderContentIcon } from "@/components/app-icon";
+import { CatalogHeader } from "@/components/catalog";
 import {
   api,
   ApiError,
@@ -697,6 +695,8 @@ export default function ActivityBankDetailPage() {
       ).map((activity) => activity.id))
     : null;
   const visibleBankTreeItems = flattenBankTree(bankTreeItems, collapsedFolderIds, matchingActivityIds);
+  const activityCount = matchingActivityIds?.size ?? bank?.activities?.length ?? 0;
+  const owner = bank?.owner?.name || bank?.owner?.email;
   const subjectConcepts = bank?.subject?.knowledgeConcepts ?? [];
 
   useEffect(() => {
@@ -708,47 +708,61 @@ export default function ActivityBankDetailPage() {
 
   return (
     <AppShell>
-      <main className="page stack">
-        {error ? <p className="error">{error}</p> : null}
+      <main className="page catalog catalog-banks bank-workspace">
+        <CatalogHeader
+          title={bank?.title ?? (error ? t("nav.activityBanks") : t("common.loading"))}
+          icon="folderOpen"
+          details={bank ? (
+            <>
+              <div className="bank-workspace-details">
+                {bank.subject ? <span><AppIcon name="arrange" size={16} /> {bank.subject.title}</span> : null}
+                {owner ? <span><AppIcon name="participants" size={16} /> {owner}</span> : null}
+              </div>
+              {bank.description ? <p className="bank-workspace-description">{bank.description}</p> : null}
+            </>
+          ) : null}
+          action={
+            <div className="section-actions">
+              <Link className="button secondary" href="/activity-banks"><AppIcon name="back" /> {t("activityBankDetail.backToBanks")}</Link>
+              {bank?.canManage ? (
+                <button type="button" onClick={() => openActivityPicker(null)}>
+                  <AppIcon name="add" /> {t("activityBankDetail.addActivityTitle")}
+                </button>
+              ) : null}
+            </div>
+          }
+        />
+        {error ? <p className="error" role="alert">{error}</p> : null}
 
-        <section className="section stack">
-          <div className="section-heading">
-            <div>
-              <h1 className="content-title">{bank?.title ?? t("common.loading")}</h1>
-              {bank?.subject ? <p className="muted">{bank.subject.title}</p> : null}
-              {bank?.description ? <p className="muted">{bank.description}</p> : null}
+        {bank ? <section className="bank-workspace-panel" aria-labelledby="bank-activities-title">
+          <div className="bank-workspace-toolbar">
+            <div className="bank-workspace-panel-title">
+              <h2 id="bank-activities-title">{t("activityBankDetail.activitiesTitle")}</h2>
+              <span className="bank-workspace-count" aria-live="polite">{new Intl.NumberFormat(locale).format(activityCount)}</span>
             </div>
             <div className="section-actions activity-bank-tree-actions">
-              <Link className="button secondary" href="/activity-banks"><AppIcon name="back" /> {t("activityBankDetail.backToBanks")}</Link>
+              {bank.canManage ? (
+                <button className="secondary" disabled={savingFolder} type="button" onClick={() => void createInlineFolder(null)}>
+                  <AppIcon name="folderAdd" /> {t("activityBankDetail.newFolder")}
+                </button>
+              ) : null}
               <button className="secondary" disabled={!bank?.folders?.length} type="button" onClick={expandAllFolders}>
                 <AppIcon name="down" /> {t("courseDetail.expandAllFolders")}
               </button>
               <button className="secondary" disabled={!bank?.folders?.length} type="button" onClick={collapseAllFolders}>
                 <AppIcon name="up" /> {t("courseDetail.collapseAllFolders")}
               </button>
-              <button className="secondary" type="button" onClick={openConceptFilter}>
+              <button className={selectedConceptIds.size ? "secondary bank-filter-active" : "secondary"} type="button" onClick={openConceptFilter}>
                 <AppIcon name="filter" />
                 {selectedConceptIds.size
                   ? t("activityBankDetail.filtersActive", { count: selectedConceptIds.size })
                   : t("activityBankDetail.filters")}
               </button>
-              {bank?.canManage ? (
-                <>
-                  <button className="secondary" disabled={savingFolder} type="button" onClick={() => void createInlineFolder(null)}>
-                    <AppIcon name="folderAdd" />
-                    {t("activityBankDetail.newFolder")}
-                  </button>
-                  <button type="button" onClick={() => openActivityPicker(null)}>
-                    <AppIcon name="add" />
-                    {t("activityBankDetail.addActivityTitle")}
-                  </button>
-                </>
-              ) : null}
             </div>
           </div>
 
           {visibleBankTreeItems.length ? (
-            <div className="table-list activity-bank-activities-table activity-bank-tree">
+            <div className="activity-bank-tree">
               {bank?.canManage ? (
                 <div
                   className={`root-drop-zone ${draggingItemId ? "is-active" : ""} ${dropTarget?.type === "root" ? "is-drop-target" : ""}`}
@@ -773,7 +787,7 @@ export default function ActivityBankDetailPage() {
                         ? (event) => openFolderContextMenu(item.folder, event)
                         : undefined
                     }
-                    style={{ "--content-tree-indent": `${14 + depth * 20}px`, paddingLeft: 14 + depth * 20 } as CSSProperties}
+                    style={{ "--bank-row-depth": depth } as CSSProperties}
                   >
                     <div className="table-main table-main-stack">
                       {bank?.canManage ? (
@@ -797,6 +811,7 @@ export default function ActivityBankDetailPage() {
                           onClick={() => toggleFolder(item.id)}
                         >
                           <FolderContentIcon collapsed={Boolean(isCollapsed)} />
+                          <span className="bank-folder-disclosure"><AppIcon name={isCollapsed ? "next" : "chevronDown"} size={12} /></span>
                         </button>
                       ) : (
                         <span className="content-item-icon">
@@ -824,8 +839,8 @@ export default function ActivityBankDetailPage() {
                       {activity ? (
                         <span className="metadata-badges">
                           <span className="metadata-badge is-activity-type">{activityTypeLabel(activity.activityType.key)}</span>
-                          <span className="metadata-badge">{t(`activityLifecycle.${activity.lifecycle}`)}</span>
-                          <span className="metadata-badge">{activity.currentVersion
+                          <span className="metadata-badge bank-activity-status" data-state={activity.lifecycle}>{t(`activityLifecycle.${activity.lifecycle}`)}</span>
+                          <span className="bank-activity-version">{activity.currentVersion
                             ? activity.lifecycle === "draft"
                               ? t("activityBankDetail.unpublishedChanges", { version: activity.currentVersion.versionNumber })
                               : `v${activity.currentVersion.versionNumber}`
@@ -910,8 +925,13 @@ export default function ActivityBankDetailPage() {
                 );
               })}
             </div>
-          ) : <p className="muted">{selectedConceptIds.size ? t("activityBankDetail.noFilterMatches") : t("activityBankDetail.noActivities")}</p>}
-        </section>
+          ) : (
+            <div className="bank-workspace-empty">
+              <span className="catalog-icon"><AppIcon name={selectedConceptIds.size ? "filter" : "folderOpen"} /></span>
+              <p>{selectedConceptIds.size ? t("activityBankDetail.noFilterMatches") : t("activityBankDetail.noActivities")}</p>
+            </div>
+          )}
+        </section> : null}
 
         <ConfirmationDialog
           open={Boolean(deleteActivityState)}
