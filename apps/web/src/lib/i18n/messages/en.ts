@@ -843,6 +843,14 @@ export const enMessages = {
       pluginDisabled: "Disabled",
       pluginsAdminOnly: "Plugin settings are available to administrators."
     },
+    catalog: {
+      search: "Search…",
+      clearSearch: "Clear search",
+      oneResult: "1 result",
+      results: "{count} results",
+      noMatches: "No matches. Try another search.",
+      noCourses: "No courses available."
+    },
     courses: {
       eyebrow: "Courses",
       title: "Course workspace",

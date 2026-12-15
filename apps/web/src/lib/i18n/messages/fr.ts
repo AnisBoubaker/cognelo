@@ -849,6 +849,14 @@ export const frMessages = {
       pluginDisabled: "Désactivé",
       pluginsAdminOnly: "La configuration des plugins est réservée aux administrateurs."
     },
+    catalog: {
+      search: "Rechercher…",
+      clearSearch: "Effacer la recherche",
+      oneResult: "1 résultat",
+      results: "{count} résultats",
+      noMatches: "Aucun résultat. Essayez une autre recherche.",
+      noCourses: "Aucun cours disponible."
+    },
     courses: {
       eyebrow: "Cours",
       title: "Espace des cours",

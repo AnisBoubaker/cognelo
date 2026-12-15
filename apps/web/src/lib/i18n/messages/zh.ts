@@ -849,6 +849,14 @@ export const zhMessages = {
       pluginDisabled: "停用",
       pluginsAdminOnly: "插件设置仅对管理员开放。"
     },
+    catalog: {
+      search: "搜索…",
+      clearSearch: "清除搜索",
+      oneResult: "1 条结果",
+      results: "{count} 条结果",
+      noMatches: "未找到匹配项。请更换搜索词。",
+      noCourses: "暂无可用课程。"
+    },
     courses: {
       eyebrow: "课程",
       title: "课程工作区",

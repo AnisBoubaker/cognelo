@@ -584,6 +584,14 @@ export const arMessages = {
       researchTitle: "البيانات الوصفية أولا",
       researchText: "تحمل الأنشطة بيانات وصفية قابلة للضبط منذ البداية."
     },
+    catalog: {
+      search: "بحث…",
+      clearSearch: "مسح البحث",
+      oneResult: "نتيجة واحدة",
+      results: "النتائج: {count}",
+      noMatches: "لا توجد نتائج مطابقة. جرّب بحثًا آخر.",
+      noCourses: "لا توجد مقررات متاحة."
+    },
     courses: {
       eyebrow: "المقررات",
       title: "مساحة المقرر",

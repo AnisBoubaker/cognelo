@@ -14,8 +14,8 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 900 }, { name: "
     }));
 
     const pages = [
-      { path: "/subjects", title: "Available subjects", button: "Add" },
-      { path: "/activity-banks", title: "Activity banks", button: "Add activity bank" },
+      { path: "/subjects", title: "Available subjects", button: "Add", screenshot: "subjects-catalog" },
+      { path: "/activity-banks", title: "Activity banks", button: "Add activity bank", screenshot: "bank-catalog" },
       { path: `/subjects/${data.subjectId}`, title: data.subjectTitle, link: "Edit" },
       { path: `/subjects/${data.subjectId}/edit`, title: data.subjectTitle },
       { path: `/activity-banks/${data.activityBankId}`, title: data.activityBankTitle, button: "Add activity" },
@@ -81,9 +81,14 @@ for (const viewport of [{ name: "desktop", width: 1440, height: 900 }, { name: "
     await expect(contentPerspective).toBeVisible();
 
     await page.goto("/courses");
+    await expect(page.getByRole("heading", { name: "Course workspace", level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Create course", exact: true })).toBeVisible();
+    const courseSearch = page.getByRole("searchbox");
+    await courseSearch.fill(data.subjectTitle);
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("1 result");
     await expect(page.getByRole("link").filter({ has: page.getByRole("heading", { name: data.courseTitle, exact: true }) }).getByText("Published", { exact: true })).toBeVisible();
     await expectFitsViewport(page);
+    await page.screenshot({ path: testInfo.outputPath("course-catalog.png") });
 
     await studentPage.goto("/courses");
     const studentCourse = studentPage.getByRole("link").filter({ has: studentPage.getByRole("heading", { name: data.courseTitle, exact: true }) });

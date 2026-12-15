@@ -1,13 +1,11 @@
 "use client";
-import { HelpLabel } from "@cognelo/activity-ui";
-
-import { DialogHeader } from "@cognelo/activity-ui";
-
-import { ConfirmationDialog, ContextMenu } from "@cognelo/activity-ui";
+import { ConfirmationDialog, DialogHeader, HelpLabel } from "@cognelo/activity-ui";
 import Link from "next/link";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ActionsMenu } from "@/components/actions-menu";
 import { AppShell } from "@/components/app-shell";
 import { AppIcon } from "@/components/app-icon";
+import { CatalogHeader, CatalogResults, matchesCatalogQuery } from "@/components/catalog";
 import { api, type ActivityBank, type SubjectOption } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
@@ -15,26 +13,32 @@ type BankDraft = { subjectId: string; title: string; description: string };
 type DeleteState = { bank: ActivityBank; step: "options" | "confirm-delete"; mode: "move" | "delete"; targetId: string };
 
 export default function ActivityBanksPage() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
   const [editorBank, setEditorBank] = useState<ActivityBank | null | undefined>(undefined);
   const [draft, setDraft] = useState<BankDraft>({ subjectId: "", title: "", description: "" });
-  const [actionMenuId, setActionMenuId] = useState<string | null>(null);
-  const [actionMenuAnchor, setActionMenuAnchor] = useState<HTMLButtonElement | null>(null);
   const [deleteState, setDeleteState] = useState<DeleteState | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  async function loadPage() {
+  const loadPage = useCallback(async () => {
     const [subjectsResult, banksResult] = await Promise.all([api.subjectOptions(), api.activityBanks()]);
     setSubjects(subjectsResult.subjects);
     setActivityBanks(banksResult.activityBanks);
-  }
+  }, []);
 
   useEffect(() => {
-    loadPage().catch((err) => setError(err instanceof Error ? err.message : t("activityBanks.loadError")));
-  }, []);
+    loadPage()
+      .catch((err) => setError(err instanceof Error ? err.message : t("activityBanks.loadError")))
+      .finally(() => setLoading(false));
+  }, [loadPage, t]);
+
+  const visibleBanks = activityBanks.filter((bank) =>
+    matchesCatalogQuery(query, locale, bank.title, bank.subject?.title, bank.owner?.name ?? bank.owner?.email)
+  );
 
   const moveTargets = useMemo(() => {
     if (!deleteState) return [];
@@ -48,8 +52,6 @@ export default function ActivityBanksPage() {
   }
 
   function openEdit(bank: ActivityBank) {
-    setActionMenuId(null);
-    setActionMenuAnchor(null);
     setError("");
     setDraft({ subjectId: bank.subjectId, title: bank.title, description: bank.description });
     setEditorBank(bank);
@@ -61,7 +63,10 @@ export default function ActivityBanksPage() {
     setError("");
     try {
       if (editorBank) await api.updateActivityBank(editorBank.id, draft);
-      else await api.createActivityBank({ ...draft, metadata: {} });
+      else {
+        await api.createActivityBank({ ...draft, metadata: {} });
+        setQuery("");
+      }
       setEditorBank(undefined);
       await loadPage();
     } catch (err) {
@@ -72,8 +77,6 @@ export default function ActivityBanksPage() {
   }
 
   function openDelete(bank: ActivityBank) {
-    setActionMenuId(null);
-    setActionMenuAnchor(null);
     const populated = (bank.activities?.length ?? 0) > 0;
     setDeleteState({ bank, step: populated ? "options" : "confirm-delete", mode: populated ? "move" : "delete", targetId: "" });
   }
@@ -105,31 +108,39 @@ export default function ActivityBanksPage() {
 
   return (
     <AppShell>
-      <main className="page stack">
-        {error ? <p className="error">{error}</p> : null}
+      <main className="page catalog catalog-banks">
+        <CatalogHeader title={t("activityBanks.listTitle")} icon="folder" action={
+          <button type="button" onClick={openCreate} disabled={loading}><AppIcon name="add" /> {t("activityBanks.addTitle")}</button>
+        } />
+        {error ? <p className="error" role="alert">{error}</p> : null}
 
-        <section className="section stack">
-          <div className="section-heading"><div><p className="eyebrow">{t("activityBanks.listEyebrow")}</p><h1 className="content-title">{t("activityBanks.listTitle")}</h1></div><button type="button" onClick={openCreate}><AppIcon name="add" /> {t("activityBanks.addTitle")}</button></div>
-          {activityBanks.length ? (
-            <div className="table-list activity-bank-list">
-              {activityBanks.map((bank) => (
-                <div className="table-row table-row-link activity-bank-list-row" key={bank.id}>
-                  <Link className="activity-bank-row-link" href={`/activity-banks/${bank.id}`}>
-                    <span className="table-main table-main-stack"><strong>{bank.title}</strong><span className="table-meta-note muted">{bank.subject?.title ?? t("activityBanks.noSubject")}</span></span>
-                    <span className="table-meta muted">{t("activityBanks.activityCount", { count: bank.activities?.length ?? 0 })}</span>
-                    <span className="table-meta muted">{bank.owner?.name ?? bank.owner?.email ?? ""}</span>
-                  </Link>
-                  {bank.canManage ? (
-                    <div className="content-header-actions">
-                      <button aria-expanded={actionMenuId === bank.id} aria-haspopup="menu" aria-label={t("activityBanks.actions", { title: bank.title })} className="secondary icon-button" type="button" onClick={(event) => { const opening = actionMenuId !== bank.id; setActionMenuId(opening ? bank.id : null); setActionMenuAnchor(opening ? event.currentTarget : null); }}><MoreIcon /></button>
-                      <ContextMenu anchor={actionMenuAnchor} className="content-context-menu" open={actionMenuId === bank.id} onClose={() => { setActionMenuId(null); setActionMenuAnchor(null); }}><button className="content-context-menu-item" role="menuitem" type="button" onClick={() => openEdit(bank)}><EditIcon /><span>{t("common.edit")}</span></button><button className="content-context-menu-item is-danger" role="menuitem" type="button" onClick={() => openDelete(bank)}><RemoveIcon /><span>{t("common.remove")}</span></button></ContextMenu>
-                    </div>
-                  ) : <span />}
-                </div>
-              ))}
-            </div>
-          ) : <p className="muted">{t("activityBanks.empty")}</p>}
-        </section>
+        <CatalogResults query={query} onQueryChange={setQuery} count={visibleBanks.length} loading={loading}
+          error={error} empty={t("activityBanks.empty")} icon="folder">
+          <ul className="catalog-list" role="list">
+            {visibleBanks.map((bank) => (
+              <li className="catalog-row" key={bank.id}>
+                <Link className="catalog-row-link" href={`/activity-banks/${bank.id}`}>
+                  <span className="catalog-icon"><AppIcon name="folder" /></span>
+                  <span className="catalog-row-identity">
+                    <strong className="catalog-row-title">{bank.title}</strong>
+                    <span className="catalog-row-subtitle">{bank.subject?.title ?? t("activityBanks.noSubject")}</span>
+                  </span>
+                  <span className="catalog-row-meta">
+                    <span>{t("activityBanks.activityCount", { count: bank.activities?.length ?? 0 })}</span>
+                    {bank.owner ? <span className="catalog-bank-owner">{bank.owner.name || bank.owner.email}</span> : null}
+                  </span>
+                  <span className="catalog-row-arrow"><AppIcon name="next" /></span>
+                </Link>
+                {bank.canManage ? (
+                  <ActionsMenu label={t("activityBanks.actions", { title: bank.title })} actions={[
+                    { id: "edit", label: t("common.edit"), icon: "edit", onSelect: () => openEdit(bank) },
+                    { id: "delete", label: t("common.remove"), icon: "remove", danger: true, onSelect: () => openDelete(bank) }
+                  ]} />
+                ) : <span className="catalog-row-menu-spacer" aria-hidden="true" />}
+              </li>
+            ))}
+          </ul>
+        </CatalogResults>
 
         {editorBank !== undefined ? (
           <div className="dialog-backdrop" role="presentation"><section aria-modal="true" className="dialog-panel" role="dialog" aria-labelledby="bank-editor-title">
@@ -161,7 +172,3 @@ export default function ActivityBanksPage() {
     </AppShell>
   );
 }
-
-function MoreIcon() { return <AppIcon name="more" size={20} />; }
-function EditIcon() { return <AppIcon name="edit" />; }
-function RemoveIcon() { return <AppIcon name="remove" />; }

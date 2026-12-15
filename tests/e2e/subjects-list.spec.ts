@@ -24,6 +24,12 @@ test("designers browse an alphabetical list and can delete only subjects without
     await page.goto("/subjects");
     const rows = page.locator(".table-row-subject").filter({ hasText: token });
     await expect(rows.locator("strong")).toHaveText(titles);
+    const search = page.getByRole("searchbox", { name: "Rechercher…" });
+    await search.fill("ECOLOGIE");
+    await expect(rows.locator("strong")).toHaveText(titles.slice(0, 2));
+    await page.getByRole("button", { name: "Effacer la recherche" }).click();
+    await expect(search).toBeFocused();
+    await expect(rows.locator("strong")).toHaveText(titles);
     const menu = (index: number) => page.getByRole("button", { name: `Actions pour ${titles[index]}`, exact: true });
     const item = (name: string) => page.getByRole("menuitem", { name, exact: true });
 

@@ -5,6 +5,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { ActionsMenu, type MenuAction } from "@/components/actions-menu";
 import { AppIcon } from "@/components/app-icon";
 import { AppShell } from "@/components/app-shell";
+import { CatalogHeader, CatalogResults, matchesCatalogQuery } from "@/components/catalog";
 import { api, ApiError, type ProgrammingLanguageOption, type Subject, type SubjectProgrammingLanguage } from "@/lib/api";
 import { locales, useI18n, type Locale } from "@/lib/i18n";
 import { subjectMultipleProgrammingLanguages } from "@/lib/subject-programming-language";
@@ -13,6 +14,8 @@ export default function SubjectsPage() {
   const { locale, t } = useI18n();
   const dialogs = useDialogs();
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -27,12 +30,14 @@ export default function SubjectsPage() {
     const order = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
     return [...subjects].sort((left, right) => order.compare(left.title, right.title));
   }, [locale, subjects]);
+  const visibleSubjects = sortedSubjects.filter((subject) => matchesCatalogQuery(query, locale, subject.title));
 
   const loadSubjects = useCallback(() => {
     return api
       .subjects()
       .then((result) => setSubjects(result.subjects))
-      .catch((err) => setError(err instanceof Error ? err.message : t("subjects.loadError")));
+      .catch((err) => setError(err instanceof Error ? err.message : t("subjects.loadError")))
+      .finally(() => setLoading(false));
   }, [t]);
 
   useEffect(() => {
@@ -53,7 +58,8 @@ export default function SubjectsPage() {
       setTeachingLanguage(locale);
       setProgrammingLanguage("");
       setShowCreateForm(false);
-      loadSubjects();
+      setQuery("");
+      await loadSubjects();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("subjects.createError"));
     } finally {
@@ -85,123 +91,116 @@ export default function SubjectsPage() {
 
   return (
     <AppShell>
-      <main className="page stack">
+      <main className="page catalog">
+        <CatalogHeader title={t("subjects.listTitle")} icon="arrange" action={
+          <button type="button" aria-expanded={showCreateForm} onClick={() => {
+            if (!showCreateForm) setTeachingLanguage(locale);
+            setShowCreateForm(!showCreateForm);
+          }}>
+            <AppIcon name={showCreateForm ? "close" : "add"} />
+            {showCreateForm ? t("common.cancel") : t("common.add")}
+          </button>
+        } />
         {error ? <p className="error" role="alert">{error}</p> : null}
 
-        <section className="section stack">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">{t("subjects.listEyebrow")}</p>
-              <h1 className="content-title">{t("subjects.listTitle")}</h1>
+        {showCreateForm ? (
+          <form className="section form" onSubmit={createSubject}>
+            <div className="field">
+              <label htmlFor="subject-title">{t("subjects.titleLabel")}</label>
+              <input id="subject-title" value={title} minLength={2} required onChange={(event) => setTitle(event.target.value)} />
             </div>
-            <button className="secondary" type="button" onClick={() => {
-              setShowCreateForm((current) => {
-                if (!current) setTeachingLanguage(locale);
-                return !current;
-              });
-            }}>
-              <AppIcon name={showCreateForm ? "close" : "add"} />
-              {showCreateForm ? t("common.cancel") : t("common.add")}
-            </button>
-          </div>
-          {showCreateForm ? (
-            <form className="form" onSubmit={createSubject}>
-              <div className="field">
-                <label htmlFor="subject-title">{t("subjects.titleLabel")}</label>
-                <input id="subject-title" value={title} minLength={2} required onChange={(event) => setTitle(event.target.value)} />
-              </div>
-              <div className="field">
-                <label htmlFor="subject-description">{t("subjects.descriptionLabel")}</label>
-                <RichTextEditor
-                  id="subject-description"
-                  value={description}
-                  locale={locale}
-                  minHeight={180}
-                  ariaLabel={t("subjects.descriptionLabel")}
-                  onChange={setDescription}
-                />
-              </div>
-              <div className="field">
-                <HelpLabel help={<>{t("subjects.teachingLanguageHelp")}</>}><label htmlFor="subject-teaching-language">{t("subjects.teachingLanguageLabel")}</label></HelpLabel>
-                <select
-                  id="subject-teaching-language"
-                  value={teachingLanguage}
-                  onChange={(event) => setTeachingLanguage(event.target.value as Locale)}
-                >
-                  {locales.map((language) => <option key={language} value={language}>{t(`locale.${language}`)}</option>)}
-                </select>
-
-              </div>
-              <div className="field">
-                <HelpLabel help={<>{t("subjects.programmingLanguageHelp")}</>}><label htmlFor="subject-programming-language">{t("subjects.programmingLanguageLabel")}</label></HelpLabel>
-                <select
-                  id="subject-programming-language"
-                  value={programmingLanguage}
-                  onChange={(event) => setProgrammingLanguage(event.target.value as SubjectProgrammingLanguage | "")}
-                >
-                  <option value="">{t("subjects.programmingLanguageNone")}</option>
-                  <option value={subjectMultipleProgrammingLanguages}>{t("subjects.programmingLanguageMultiple")}</option>
-                  {programmingLanguages.map((language) => <option key={language.key} value={language.key}>{language.label}</option>)}
-                </select>
-
-              </div>
-              <div className="row">
-                <button type="submit" disabled={saving}>
-                  <AppIcon name="add" />
-                  {saving ? t("common.saving") : t("common.create")}
-                </button>
-                <button
-                  className="secondary"
-                  type="button"
-                  onClick={() => {
-                    setShowCreateForm(false);
-                    setTitle("");
-                    setDescription("");
-                    setTeachingLanguage(locale);
-                    setProgrammingLanguage("");
-                  }}
-                >
-                  <AppIcon name="close" />
-                  {t("common.cancel")}
-                </button>
-              </div>
-            </form>
-          ) : null}
-          {subjects.length ? (
-            <div className="table-list">
-              {sortedSubjects.map((subject) => {
-                const href = `/subjects/${subject.id}`;
-                const banks = subject.activityBanks?.length;
-                const courses = subject.courses?.length;
-                const actions: MenuAction[] = [
-                  { id: "view", label: t("subjects.view"), icon: "visible", href },
-                  { id: "edit", label: t("common.edit"), icon: "edit", href: `${href}/edit` }
-                ];
-                if (banks === 0 && courses === 0) {
-                  actions.push({
-                    id: "delete",
-                    label: t("subjects.delete"),
-                    icon: "remove",
-                    danger: true,
-                    disabled: deletingId !== null,
-                    onSelect: () => void deleteSubject(subject)
-                  });
-                }
-                return (
-                  <div className="table-row table-row-link table-row-subject" key={subject.id}>
-                    <Link className="subject-row-link" href={href}>
-                      <strong>{subject.title}</strong>
-                      <span className="table-meta muted">{t("subjects.summary", { banks: banks ?? 0, courses: courses ?? 0 })}</span>
-                    </Link>
-                    <ActionsMenu label={t("subjects.actions", { title: subject.title })} actions={actions} />
-                  </div>
-                );
-              })}
+            <div className="field">
+              <label htmlFor="subject-description">{t("subjects.descriptionLabel")}</label>
+              <RichTextEditor
+                id="subject-description"
+                value={description}
+                locale={locale}
+                minHeight={180}
+                ariaLabel={t("subjects.descriptionLabel")}
+                onChange={setDescription}
+              />
             </div>
-          ) : (
-            <p className="muted">{t("subjects.empty")}</p>
-          )}
-        </section>
+            <div className="field">
+              <HelpLabel help={<>{t("subjects.teachingLanguageHelp")}</>}><label htmlFor="subject-teaching-language">{t("subjects.teachingLanguageLabel")}</label></HelpLabel>
+              <select
+                id="subject-teaching-language"
+                value={teachingLanguage}
+                onChange={(event) => setTeachingLanguage(event.target.value as Locale)}
+              >
+                {locales.map((language) => <option key={language} value={language}>{t(`locale.${language}`)}</option>)}
+              </select>
+
+            </div>
+            <div className="field">
+              <HelpLabel help={<>{t("subjects.programmingLanguageHelp")}</>}><label htmlFor="subject-programming-language">{t("subjects.programmingLanguageLabel")}</label></HelpLabel>
+              <select
+                id="subject-programming-language"
+                value={programmingLanguage}
+                onChange={(event) => setProgrammingLanguage(event.target.value as SubjectProgrammingLanguage | "")}
+              >
+                <option value="">{t("subjects.programmingLanguageNone")}</option>
+                <option value={subjectMultipleProgrammingLanguages}>{t("subjects.programmingLanguageMultiple")}</option>
+                {programmingLanguages.map((language) => <option key={language.key} value={language.key}>{language.label}</option>)}
+              </select>
+
+            </div>
+            <div className="row">
+              <button type="submit" disabled={saving}>
+                <AppIcon name="add" />
+                {saving ? t("common.saving") : t("common.create")}
+              </button>
+              <button
+                className="secondary"
+                type="button"
+                onClick={() => {
+                  setShowCreateForm(false);
+                  setTitle("");
+                  setDescription("");
+                  setTeachingLanguage(locale);
+                  setProgrammingLanguage("");
+                }}
+              >
+                <AppIcon name="close" />
+                {t("common.cancel")}
+              </button>
+            </div>
+          </form>
+        ) : null}
+        <CatalogResults query={query} onQueryChange={setQuery} count={visibleSubjects.length} loading={loading}
+          error={error} empty={t("subjects.empty")} icon="arrange">
+          <ul className="catalog-list" role="list">
+            {visibleSubjects.map((subject) => {
+              const href = `/subjects/${subject.id}`;
+              const banks = subject.activityBanks?.length;
+              const courses = subject.courses?.length;
+              const actions: MenuAction[] = [
+                { id: "view", label: t("subjects.view"), icon: "visible", href },
+                { id: "edit", label: t("common.edit"), icon: "edit", href: `${href}/edit` }
+              ];
+              if (banks === 0 && courses === 0) {
+                actions.push({
+                  id: "delete",
+                  label: t("subjects.delete"),
+                  icon: "remove",
+                  danger: true,
+                  disabled: deletingId !== null,
+                  onSelect: () => void deleteSubject(subject)
+                });
+              }
+              return (
+                <li className="catalog-row table-row-subject" key={subject.id}>
+                  <Link className="catalog-row-link" href={href}>
+                    <span className="catalog-icon"><AppIcon name="arrange" /></span>
+                    <strong className="catalog-row-title">{subject.title}</strong>
+                    <span className="catalog-row-meta">{t("subjects.summary", { banks: banks ?? 0, courses: courses ?? 0 })}</span>
+                    <span className="catalog-row-arrow"><AppIcon name="next" /></span>
+                  </Link>
+                  <ActionsMenu label={t("subjects.actions", { title: subject.title })} actions={actions} />
+                </li>
+              );
+            })}
+          </ul>
+        </CatalogResults>
       </main>
     </AppShell>
   );
