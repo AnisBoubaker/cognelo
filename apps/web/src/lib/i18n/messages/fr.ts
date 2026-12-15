@@ -906,6 +906,7 @@ export const frMessages = {
       loadError: "Impossible de charger la matière."
     },
     knowledgeGraph: {
+      previewHelp: "Sélectionnez un concept pour voir ses compétences et ses conceptions erronées sous le graphe.",
       eyebrow: "Connaissances de la matière",
       title: "Graphe de connaissances",
       help: "Ajoutez des concepts, puis faites glisser depuis n’importe quel point d’un concept vers un point du concept requis. Pour réorganiser une flèche, sélectionnez-la et déplacez l’une de ses extrémités vers un autre point.",

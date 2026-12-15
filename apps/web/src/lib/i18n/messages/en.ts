@@ -900,6 +900,7 @@ export const enMessages = {
       loadError: "Unable to load subject."
     },
     knowledgeGraph: {
+      previewHelp: "Select a concept to see its skills and misconceptions below the graph.",
       eyebrow: "Subject knowledge",
       title: "Knowledge graph",
       help: "Add concepts, then drag from any dot on a concept to any dot on the concept it requires. To rearrange an arrow, select it and drag either endpoint to another dot.",

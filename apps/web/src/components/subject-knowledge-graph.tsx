@@ -21,12 +21,13 @@ import {
   type Node,
   type NodeProps,
   type NodeTypes,
+  type OnSelectionChangeFunc,
   type ReactFlowInstance,
   useEdgesState,
   useNodesState
 } from "@xyflow/react";
 import { ConfirmationDialog, ProgressDialog, useNotifications } from "@cognelo/activity-ui";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   api,
   type SubjectKnowledgeConcept,
@@ -39,6 +40,7 @@ import {
   type ConceptDeletionImpact
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { conceptMisconceptions, conceptSkills } from "@/lib/subject-knowledge-targets";
 import {
   diffKnowledgeGraphGeneration,
   type KnowledgeGraphGenerationDiff
@@ -199,6 +201,7 @@ export function SubjectKnowledgeGraph({
   onAiGeneratedDeletions
 }: Props) {
   const { t } = useI18n();
+  const previewTitleId = useId();
   const { notify } = useNotifications();
   const [concepts, setConcepts] = useState(initialConcepts);
   const [prerequisites, setPrerequisites] = useState(initialPrerequisites);
@@ -281,6 +284,13 @@ export function SubjectKnowledgeGraph({
     setNodes((current) => highlightConceptNodes(current, prerequisites, nextSelectedId));
     setEdges((current) => highlightEdges(current, nextSelectedId));
   }, [prerequisites, setEdges, setNodes]);
+
+  const handlePreviewSelection: OnSelectionChangeFunc<ConceptNode, Edge> = useCallback(({ nodes: selection }) => {
+    const nextId = selection[0]?.id ?? null;
+    if (nextId !== selectedId) {
+      selectConcept(concepts.find((concept) => concept.id === nextId) ?? null);
+    }
+  }, [concepts, selectConcept, selectedId]);
 
   const applyGraph = useCallback((nextConcepts: SubjectKnowledgeConcept[], nextPrerequisites: SubjectKnowledgePrerequisite[]) => {
     setConcepts(nextConcepts);
@@ -710,10 +720,25 @@ export function SubjectKnowledgeGraph({
     }
   }
 
+  const showEdgeLegend = selectedConcept && (!readOnly || prerequisites.some((edge) =>
+    edge.sourceConceptId === selectedConcept.id || edge.requiredConceptId === selectedConcept.id
+  ));
+  const edgeLegend = showEdgeLegend ? (
+    <div className="knowledge-graph-edge-legend" aria-label={t("knowledgeGraph.edgeLegend")}>
+      <span><i className="knowledge-edge-swatch knowledge-edge-swatch-outgoing" />{t("knowledgeGraph.outgoingEdges")}</span>
+      <span><i className="knowledge-edge-swatch knowledge-edge-swatch-incoming" />{t("knowledgeGraph.incomingEdges")}</span>
+    </div>
+  ) : null;
+
   return (
     <section className={`section stack knowledge-graph-section${readOnly ? " knowledge-graph-preview" : ""}`}>
       <div className="section-heading knowledge-graph-heading">
-        {readOnly ? <h2>{t("knowledgeGraph.title")}</h2> : (
+        {readOnly ? (
+          <div className="knowledge-preview-heading">
+            <h2>{t("knowledgeGraph.title")}</h2>
+            {nodes.length ? <p className="muted">{t("knowledgeGraph.previewHelp")}</p> : null}
+          </div>
+        ) : (
           <div>
             <p className="eyebrow">{t("knowledgeGraph.eyebrow")}</p>
             <HelpLabel help={<>{t("knowledgeGraph.help")}</>}><h2>{t("knowledgeGraph.title")}</h2></HelpLabel>
@@ -799,10 +824,7 @@ export function SubjectKnowledgeGraph({
         </div>
       ) : null}
 
-      {selectedConcept ? <div className="knowledge-graph-edge-legend" aria-label={t("knowledgeGraph.edgeLegend")}>
-        <span><i className="knowledge-edge-swatch knowledge-edge-swatch-outgoing" />{t("knowledgeGraph.outgoingEdges")}</span>
-        <span><i className="knowledge-edge-swatch knowledge-edge-swatch-incoming" />{t("knowledgeGraph.incomingEdges")}</span>
-      </div> : null}
+      {!readOnly ? edgeLegend : null}
 
       {readOnly && !nodes.length ? <p className="muted">{t("knowledgeGraph.empty")}</p> : (
       <div
@@ -823,7 +845,10 @@ export function SubjectKnowledgeGraph({
             nodeTypes={conceptNodeTypes}
             onInit={setFlowInstance}
             onPaneClick={() => selectConcept(null)}
-            onNodeClick={(_event, node) => selectConcept(concepts.find((concept) => concept.id === node.id) ?? null)}
+            onNodeClick={readOnly ? undefined : (_event, node) => selectConcept(concepts.find((concept) => concept.id === node.id) ?? null)}
+            onSelectionChange={readOnly ? handlePreviewSelection : undefined}
+            multiSelectionKeyCode={readOnly ? null : undefined}
+            selectionKeyCode={readOnly ? null : undefined}
             onNodeDragStop={readOnly ? undefined : (_event, node) => {
               applyGraph(
                 concepts.map((concept) => concept.id === node.id
@@ -952,6 +977,35 @@ export function SubjectKnowledgeGraph({
         </aside> : null}
       </div>
       )}
+
+      {readOnly ? (
+        <>
+          <p className="sr-only" role="status">{selectedConcept?.title ?? ""}</p>
+          {selectedConcept ? (
+            <aside className="knowledge-preview-details" aria-labelledby={previewTitleId}>
+              {edgeLegend}
+              <header>
+                <p className="eyebrow">{t("knowledgeGraph.selectedEyebrow")}</p>
+                <h3 id={previewTitleId}>{selectedConcept.title}</h3>
+              </header>
+              <div className="knowledge-preview-targets">
+                <ConceptPreviewList
+                  kind="skills"
+                  label={t("knowledgeGraph.conceptSkills")}
+                  titles={conceptSkills(selectedConcept)}
+                  empty={t("knowledgeGraph.noSkills")}
+                />
+                <ConceptPreviewList
+                  kind="misconceptions"
+                  label={t("knowledgeGraph.conceptMisconceptions")}
+                  titles={conceptMisconceptions(selectedConcept)}
+                  empty={t("knowledgeGraph.noMisconceptions")}
+                />
+              </div>
+            </aside>
+          ) : null}
+        </>
+      ) : null}
 
       {showReplaceDialog ? (
         <div className="dialog-backdrop" role="presentation">
@@ -1091,6 +1145,25 @@ export function SubjectKnowledgeGraph({
         onCancel={() => setConceptDeleteImpact(null)}
         onConfirm={confirmConceptDeletion}
       />
+    </section>
+  );
+}
+
+function ConceptPreviewList({ kind, label, titles, empty }: {
+  kind: "skills" | "misconceptions";
+  label: string;
+  titles: string[];
+  empty: string;
+}) {
+  const uniqueTitles = [...new Set(titles)];
+  return (
+    <section className="knowledge-preview-list" data-kind={kind}>
+      <h4>{label}</h4>
+      {uniqueTitles.length ? (
+        <ul>
+          {uniqueTitles.map((title) => <li key={title}>{title}</li>)}
+        </ul>
+      ) : <p className="muted">{empty}</p>}
     </section>
   );
 }

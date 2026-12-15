@@ -7,6 +7,7 @@ import type { ActivityKnowledgeConceptSelection } from "@cognelo/contracts";
 import { AppIcon } from "./app-icon";
 import { ActivityMaterialReferences } from "./activity-material-references";
 import type { SubjectKnowledgeConcept, SubjectKnowledgePrerequisite } from "@/lib/api";
+import { conceptMisconceptions, conceptSkills } from "@/lib/subject-knowledge-targets";
 
 type ActivityEditorTabsProps = {
   children: React.ReactNode;
@@ -47,14 +48,6 @@ export function useActivityEditorSolutionPortalTarget() { return useContext(Acti
 
 export function useActivityEditorGradingPortalTarget() {
   return useContext(ActivityEditorGradingPortalContext);
-}
-
-function conceptSkills(concept: SubjectKnowledgeConcept) {
-  return concept.skillRecords?.length ? concept.skillRecords.map((skill) => skill.title) : concept.skills.split(/\r?\n/).map((skill) => skill.trim()).filter(Boolean);
-}
-
-function conceptMisconceptions(concept: SubjectKnowledgeConcept) {
-  return concept.misconceptionRecords?.length ? concept.misconceptionRecords.map((item) => item.title) : (concept.misconceptions ?? []);
 }
 
 function selectedSkillTitles(concept: SubjectKnowledgeConcept, selection: ActivityKnowledgeConceptSelection | undefined) {

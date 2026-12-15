@@ -906,6 +906,7 @@ export const zhMessages = {
       loadError: "无法加载学科。"
     },
     knowledgeGraph: {
+      previewHelp: "选择一个概念，即可在图谱下方查看对应的技能和错误观念。",
       eyebrow: "学科知识",
       title: "知识图谱",
       help: "添加概念，然后从一个概念的任意连接点拖到所需概念的任意连接点。要重新排列箭头，请先选中它，再将任一端点拖到其他连接点。",
