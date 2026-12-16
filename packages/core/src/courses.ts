@@ -89,8 +89,13 @@ function buildCourseIncludeForStudent(userId: string) {
 }
 
 function buildCourseIncludeForSectionStaff(userId: string) {
+  const student = buildCourseIncludeForStudent(userId);
   return {
-    ...buildCourseIncludeForStudent(userId),
+    ...student,
+    activities: {
+      ...student.activities,
+      select: { ...student.activities.select, sebQuitPolicy: { select: { individualLength: true, enabled: true } } }
+    },
     groups: {
       where: { participants: { some: { userId, role: { in: ["teacher" as const, "ta" as const] } } } },
       orderBy: [{ updatedAt: "desc" as const }, { createdAt: "desc" as const }]
@@ -160,6 +165,7 @@ export async function getCourse(user: CurrentUser, courseId: string) {
             ...courseInclude.activities,
             include: {
               ...courseInclude.activities.include,
+              sebQuitPolicy: { select: { individualLength: true, enabled: true } },
               // Preview links need actual assignments, including independently
               // assigned sections and older activities without General metadata.
               groupAssignments: { select: { groupId: true } }

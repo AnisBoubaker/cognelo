@@ -5,7 +5,7 @@ vi.mock("@cognelo/core", () => ({
   getActivityContentAccess: mocks.access, getLearnerActivityMessagingStatus: mocks.messaging, finalizeClosedActivityContent: vi.fn()
 }));
 vi.mock("@/lib/http", () => ({ handleRoute: (handler: () => Promise<Response>) => handler(), json: (data: unknown) => Response.json(data), options: vi.fn(), requireUser: mocks.user }));
-vi.mock("@/lib/safe-exam-browser", () => ({ requireSafeExamBrowserAccess: mocks.guard }));
+vi.mock("@/lib/safe-exam-browser", () => ({ requireSafeExamBrowserAccess: mocks.guard, submittedSebQuitUrl: async () => null }));
 const { GET } = await import("./route");
 const params = { params: Promise.resolve({ courseId: "course", groupId: "group", activityId: "activity" }) };
 describe("activity access heartbeat", () => {

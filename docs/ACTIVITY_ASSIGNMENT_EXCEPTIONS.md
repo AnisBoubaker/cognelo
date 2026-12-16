@@ -26,6 +26,8 @@ The existing common overrides are:
 
 The last six categories are summative-only. Switching to formative removes their override selections from both section and exception settings. Assessment mode remains General-only, and folder placement remains controlled by the content tree. Grade release, legacy gradebook lateness grace, activity configuration, and Test child authoring are not exception fields because they are not section overrides in this dialog.
 
+The [Safe Exam Browser quit password](SEB_EXIT.md) is an activity-wide setting. Section and student exceptions determine whether the learner must launch SEB.
+
 [IP address controls](ACTIVITY_IP_CONTROLS.md) are General-only, shared across sections and evaluated by core.
 
 [Release solution](ACTIVITY_SOLUTIONS.md) is General-only and shared by sections, like messaging. Summative solutions require the independent section grade release as well.

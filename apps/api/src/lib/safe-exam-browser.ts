@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { getServerEnv } from "@cognelo/config";
@@ -7,6 +7,8 @@ import {
   assertActivityContentAccess,
   createSafeExamBrowserAccessToken,
   getGroupAssignedActivityAccess,
+  getSebQuitPasswordHash,
+  hasSubmittedSebAttempt,
   verifySafeExamBrowserAccessToken,
   verifySafeExamBrowserLaunchToken,
   type SafeExamBrowserScope
@@ -51,8 +53,13 @@ function canonicalSebJson(settings: Record<string, SebSetting>) {
   return JSON.stringify(ordered);
 }
 
-export function buildSafeExamBrowserConfiguration(scope: Omit<SafeExamBrowserScope, "userId">, launchToken: string) {
+function quitUrl(id: string) {
+  return `${stripTrailingSlash(getServerEnv().API_PUBLIC_URL)}/api/seb/quit/${id}`;
+}
+
+export function buildSafeExamBrowserConfiguration(scope: Omit<SafeExamBrowserScope, "userId">, launchToken: string, passwordHash?: string | null) {
   const env = getServerEnv();
+  const quitId = createHmac("sha256", env.JWT_SECRET).update("seb-quit:").update(launchToken).digest("hex");
   const webOrigin = stripTrailingSlash(env.CORS_ORIGIN);
   const apiOrigin = stripTrailingSlash(env.API_PUBLIC_URL);
   const activityPath = `/courses/${encodeURIComponent(scope.courseId)}/groups/${encodeURIComponent(scope.groupId)}/activities/assigned/${encodeURIComponent(scope.activityId)}`;
@@ -60,6 +67,8 @@ export function buildSafeExamBrowserConfiguration(scope: Omit<SafeExamBrowserSco
   const configUrl = `${apiOrigin}/api${activityPath}/seb/config?token=${encodeURIComponent(launchToken)}`;
   const settings: Record<string, SebSetting> = {
     allowQuit: true,
+    ...(passwordHash ? { hashedQuitPassword: passwordHash } : {}),
+    quitURL: quitUrl(quitId),
     allowScreenSharing: false,
     allowSwitchToApplications: false,
     allowUserSwitching: false,
@@ -88,6 +97,7 @@ export function buildSafeExamBrowserConfiguration(scope: Omit<SafeExamBrowserSco
   return {
     body,
     configKey,
+    quitId,
     configUrl,
     downloadUrl: configUrl,
     launchUrl: configUrl.replace(/^https:/, "sebs:").replace(/^http:/, "seb:"),
@@ -182,12 +192,21 @@ export async function createSafeExamBrowserSession(
   if (!access.requiresSafeExamBrowser || access.canBypass) {
     throw new AppError(409, "SAFE_EXAM_BROWSER_NOT_REQUIRED", "This activity does not require Safe Exam Browser.");
   }
-  const config = buildSafeExamBrowserConfiguration(scope, token);
+  const config = buildSafeExamBrowserConfiguration(scope, token, await getSebQuitPasswordHash(scope));
   verifySafeExamBrowserProof(request, config, javascriptConfigKeyHash);
   return {
-    accessToken: await createSafeExamBrowserAccessToken(scope, env.JWT_SECRET),
+    accessToken: await createSafeExamBrowserAccessToken(scope, env.JWT_SECRET, { quitId: config.quitId, activatedAt: Date.now() }),
     scope
   };
+}
+
+export async function submittedSebQuitUrl(user: CurrentUser, courseId: string, groupId: string, activityId?: string) {
+  const token = (await cookies()).get(SAFE_EXAM_BROWSER_ACCESS_COOKIE)?.value;
+  if (!token) return null;
+  const scope = await verifySafeExamBrowserAccessToken(token, getServerEnv().JWT_SECRET).catch(() => null);
+  if (!scope?.quitId || !scope.activatedAt || scope.userId !== user.id || scope.courseId !== courseId ||
+      scope.groupId !== groupId || (activityId && scope.activityId !== activityId)) return null;
+  return await hasSubmittedSebAttempt(scope, new Date(scope.activatedAt)) ? quitUrl(scope.quitId) : null;
 }
 
 export function safeExamBrowserAccessCookie(token: string) {

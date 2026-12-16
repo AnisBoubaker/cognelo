@@ -18,6 +18,8 @@ Programming Homework tags preparation/read-draft/hand-in as `files` and answerin
 
 SEB authorization remains scoped to the user/course/section/activity configuration, which supplies the same restrictions for all stages. A verified session therefore satisfies either protected stage without another launch. Requiring SEB in one stage does not gate an unprotected stage. Existing ordinary activity restrictions, content closure, staff bypass and attempt timing remain in force.
 
+All protected stages share the activity's [SEB exit settings](SEB_EXIT.md). Individual passwords stay the same across stages and attempts. Cognelo offers the quit link after the completed summative submission, including a submission at the deadline.
+
 Validation includes the generic stage security matrix, activity/stage opt-outs, legacy defaults and inherited exceptions, scoped proof reuse and ordinary guards. Local browser coverage checks homework answering with/without SEB, unsupported file-stage rejection, General/section/student controls, old configurations, file-only individual/team work, the 30-student FIFO queue, ordinary launch behavior, activation and scheduling. This follow-up adds no migration or environment setting.
 
 ## Stage activation follow-up

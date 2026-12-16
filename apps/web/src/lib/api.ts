@@ -736,6 +736,7 @@ export type ActivityDefinition = {
 };
 
 export type Activity = {
+  sebQuitPolicy?: { individualLength: number | null; enabled: boolean } | null;
   id: string;
   bankActivityId?: string | null;
   activityVersionId?: string | null;
@@ -988,6 +989,7 @@ export type ActivityAssignmentGradebookSettings = {
 };
 
 export type CourseActivityAssignmentSettings = {
+  sebQuit?: import("@cognelo/contracts").SebQuitPolicySettings | null;
   submissionStages?: Array<SubmissionStageDefinition & { active?: boolean }>;
   general: {
     deferTestRunnerExecutions?: boolean;
@@ -1709,7 +1711,31 @@ export function apiRequest<T, Progress = TestRegradeProgress>(path: string, init
 }
 
 export const api = {
-  activityContentAccess: (courseId: string, groupId: string, activityId: string, messaging?: "presence" | "history") => request<{ access: ActivityContentAccess; messaging?: LearnerActivityMessagingStatus | null }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/content-access${messaging ? `?messaging=${messaging}` : ""}`),
+  activityContentAccess: (courseId: string, groupId: string, activityId: string, messaging?: "presence" | "history") => request<{ access: ActivityContentAccess; messaging?: LearnerActivityMessagingStatus | null; quitUrl?: string }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/content-access${messaging ? `?messaging=${messaging}` : ""}`),
+  submittedSebExit: (courseId: string, groupId: string, activityId?: string) =>
+    request<{ quitUrl: string | null }>(`/courses/${courseId}/groups/${groupId}/seb-exit${activityId ? `?activityId=${encodeURIComponent(activityId)}` : ""}`),
+  sebStudentPassword: (courseId: string, activityId: string, participantId: string, signal: AbortSignal) =>
+    request<{ password: string; revision: string }>(
+      `/courses/${courseId}/activities/${activityId}/seb-passwords?participantId=${encodeURIComponent(participantId)}`, { signal }
+    ),
+  changeSebStudentPassword: (courseId: string, activityId: string, input: { participantId: string; revision: string; password?: string }) =>
+    request<{ password: string; revision: string }>(`/courses/${courseId}/activities/${activityId}/seb-passwords`, {
+      method: "PATCH", body: JSON.stringify(input)
+    }),
+  downloadSebPasswords: async (courseId: string, activityId: string, groupId: string | undefined, locale: string, signal: AbortSignal) => {
+    const path = `/courses/${courseId}/activities/${activityId}/seb-passwords`;
+    assertStudentViewRequestIsSafe(path, { method: "POST" });
+    const response = await fetch(`${API_URL}/api${path}`, {
+      method: "POST", credentials: "include", signal, cache: "no-store",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groupId, locale })
+    });
+    if (!response.ok) {
+      if (response.status === 401) notifyUnauthorized();
+      const body = await response.json().catch(() => ({}));
+      throw responseApiError(body.error, response.status);
+    }
+    return response.blob();
+  },
   finalizeClosedActivityContent: (courseId: string, groupId: string, activityId: string) => request<{ access: ActivityContentAccess }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/content-access`, { method: "POST" }),
   applicationTime: () => request<{ timeZone: string; serverNow: string }>("/application-time"),
   applicationTimeSettings: () => request<ApplicationTimeSettingsDto>("/settings/time"),

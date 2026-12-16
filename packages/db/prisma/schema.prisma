@@ -675,6 +675,7 @@ model CourseGroup {
 }
 
 model CourseGroupParticipant {
+  sebQuitPasswords       SebQuitPassword[]
   id                     String                     @id @default(cuid())
   groupId                String
   userId                 String?
@@ -1011,6 +1012,7 @@ model ActivityVersion {
 }
 
 model Activity {
+  sebQuitPolicy SebQuitPolicy?
   aiGradingRuns AiGradingRun[]
   id                        String                     @id @default(cuid())
   courseId                  String
@@ -1048,6 +1050,31 @@ model Activity {
   @@index([activityVersionId])
   @@index([activityTypeId])
   @@index([lifecycle])
+}
+
+model SebQuitPolicy {
+  activityId       String @id
+  revision         String @default(uuid())
+  sharedHash       String?
+  individualLength Int?
+  includeSymbols   Boolean @default(false)
+  enabled          Boolean @default(true)
+  activity         Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  passwords        SebQuitPassword[]
+}
+
+model SebQuitPassword {
+  activityId    String
+  participantId String
+  encrypted     String
+  passwordHash  String
+  revision      String @default(uuid())
+  policy        SebQuitPolicy @relation(fields: [activityId], references: [activityId], onDelete: Cascade)
+  participant   CourseGroupParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, participantId])
+  @@unique([activityId, passwordHash])
+  @@index([participantId])
 }
 
 model BankActivityKnowledgeConcept {

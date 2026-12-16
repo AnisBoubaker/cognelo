@@ -14,6 +14,7 @@ import { ActivityLogs } from "@/components/activity-logs";
 import type { ActivityClassAssessmentOverview, ActivityStudentAction, AutomaticGradingOption, GradingTeamScope } from "@cognelo/contracts";
 import { useGradebookPluginActions } from "@/lib/use-gradebook-plugin-actions";
 import { useGradingReportDownload } from "@/components/grading-report-download";
+import { canManageSebPasswords, SebPasswordDialog, useSebPasswordDownload } from "@/components/seb-passwords";
 import type { GradebookPluginAction } from "@/lib/api";
 import { useAiGradingRun } from "@/lib/use-ai-grading-run";
 import { AiGradingRunDialog } from "@/components/ai-grading-run-dialog";
@@ -296,6 +297,8 @@ export default function GradebookActivityResultsPage() {
   const activityActions = getGradebookActivityActions(activityTypeKey);
   const pluginActions = useGradebookPluginActions(courseId, activityId, activityTypeKey, groupId, gradebook);
   const gradingReport = useGradingReportDownload();
+  const sebPasswords = useSebPasswordDownload(courseId);
+  const [sebStudent, setSebStudent] = useState<CourseGradebookRow | null>(null);
   const studentActions = useActivityStudentActions(courseId, activityId, groupId, refresh);
   const batchActions = useActivityBatchActions(courseId, activityId, groupId, refresh);
   const isSummativeActivity = (rows[0]?.assessmentMode ?? gradebook?.items[0]?.assessmentMode) === "summative";
@@ -1125,6 +1128,7 @@ export default function GradebookActivityResultsPage() {
         pluginActions={pluginActions.actions.filter(action => action.scope === "participant" && action.participantIds.includes(row.participantId))}
         pluginActionBusy={pluginActions.busy}
         onPluginAction={(action) => void pluginActions.download(action, row.participantId)}
+        onChangeSebPassword={canManageSebPasswords(course, activityId, row.groupId) ? () => setSebStudent(row) : undefined}
         onDownloadGradingReport={getActivityDefinition(row.activityTypeKey)?.grading?.supportsGradingReport ? () => void gradingReport.download({
           courseId, activityId, groupId: row.groupId, participantId: row.participantId
         }) : undefined}
@@ -1146,6 +1150,12 @@ export default function GradebookActivityResultsPage() {
     { id: "settings", icon: "settings", label: t("courseDetail.contentSettingsAction"), disabled: !reportActivity, onSelect: () => setShowActivitySettings(true) }
   );
   reportMenuActions.push({ id: "export-grades", icon: "download", label: t("courseDetail.exportGrades"), disabled: !course || !gradebook, onSelect: () => setShowGradeExport(true) });
+  if (canManageSebPasswords(course, activityId, groupId)) {
+    reportMenuActions.push({
+      id: "seb-passwords", icon: "download", label: t("sebExit.download"),
+      onSelect: () => void sebPasswords.download(activityId, groupId)
+    });
+  }
   if (canExportActivityAnswers(activityTypeKey)) reportMenuActions.push({ id: "export-answers", icon: "download", label: t("answerExport.title"), disabled: !rows.some(row => row.attempts.some(attempt => attempt.lifecycle === "submitted" || attempt.lifecycle === "graded")), onSelect: () => setAnswerExportTarget({}) });
   for (const action of pluginActions.actions.filter(action => action.scope === "activity")) reportMenuActions.push({ id: `download:${action.id}`, icon: "download", label: action.labels[locale] ?? action.labels.en, disabled: pluginActions.busy || !action.participantIds.length, onSelect: () => { void pluginActions.download(action); } });
   if (gradingOptionsFor().length) reportMenuActions.push({ id: "regrade", icon: "refresh", label: t("courseDetail.regrade"),
@@ -1474,6 +1484,10 @@ export default function GradebookActivityResultsPage() {
 
         {pluginActions.progress}
         {gradingReport.progress}
+        {sebPasswords.progress}
+        {sebStudent && sebStudent.activityId === activityId && canManageSebPasswords(course, activityId, sebStudent.groupId) ? (
+          <SebPasswordDialog courseId={courseId} activityId={activityId} student={sebStudent} onClose={() => setSebStudent(null)} />
+        ) : null}
         {studentActions.progress}
         {batchActions.progress}
         {answerExportTarget ? <AnswerExportDialog courseId={courseId} activityId={activityId}
@@ -1687,6 +1701,7 @@ function GradebookStudentRow({
   pluginActionBusy,
   onPluginAction,
   onDownloadGradingReport,
+  onChangeSebPassword,
   studentActions,
   studentActionBusy,
   onStudentAction,
@@ -1711,6 +1726,7 @@ function GradebookStudentRow({
   pluginActionBusy: boolean;
   onPluginAction: (action: GradebookPluginAction) => void;
   onDownloadGradingReport?: () => void;
+  onChangeSebPassword?: () => void;
   studentActions: ActivityStudentAction[];
   studentActionBusy: boolean;
   onStudentAction: (action: ActivityStudentAction) => void;
@@ -1728,7 +1744,7 @@ function GradebookStudentRow({
   const canInspectWork = Boolean(getActivityDefinition(row.activityTypeKey)?.supportsWorkInspection) && (progress?.state === "in_progress" || progress?.state === "stage_submitted");
   const canDeleteSubmission = deletableSubmissions(row).length > 0;
   const canExport = canExportActivityAnswers(row.activityTypeKey) && row.attempts.some((attempt) => attempt.lifecycle === "submitted" || attempt.lifecycle === "graded");
-  const hasActions = Boolean(row.canEditFinalOverride || row.evaluationFlagReview || onDownloadGradingReport || onAutomaticGrading) || canInspectWork || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || activityActions.canReviewAndGrade;
+  const hasActions = Boolean(row.canEditFinalOverride || row.evaluationFlagReview || onDownloadGradingReport || onAutomaticGrading || onChangeSebPassword) || canInspectWork || studentActions.length > 0 || pluginActions.length > 0 || canExport || canDeleteSubmission || canReopen || activityActions.canReviewAndGrade;
 
   function closeActionMenu() {
     setActionMenuAnchor(null);
@@ -1778,6 +1794,12 @@ function GradebookStudentRow({
               open={actionMenuOpen}
               onClose={closeActionMenu}
             >
+              {onChangeSebPassword ? (
+                <button className="content-context-menu-item" type="button" role="menuitem"
+                  onClick={() => { closeActionMenu(); onChangeSebPassword(); }}>
+                  <AppIcon name="key" /> <span>{t("sebExit.change")}</span>
+                </button>
+              ) : null}
               {canReopen ? (
                 <button className="content-context-menu-item" role="menuitem" type="button"
                   disabled={savingGradeKey !== null}

@@ -1485,7 +1485,7 @@ describe("group services", () => {
 
     expect(mockPrisma.activity.findFirst).toHaveBeenCalledWith({
       where: { id: "test-child-1", courseId: "course-1", testItem: null },
-      include: { activityType: true }
+      include: { activityType: true, sebQuitPolicy: { select: { revision: true, individualLength: true, includeSymbols: true } } }
     });
     expect(mockPrisma.courseGroupActivity.create).not.toHaveBeenCalled();
   });

@@ -18,6 +18,7 @@ import { ContentResourceInline, ContentResourceModalTitle } from "@/components/c
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { CSSProperties, FocusEvent, FormEvent, PointerEvent, useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { SectionSebExit } from "@/components/seb-exit-link";
 import { ActivityTypeIcon, AppIcon, FolderContentIcon as SharedFolderContentIcon } from "@/components/app-icon";
 import { StudentGradeFeedbackView as StudentFeedback } from "@/components/student-grade-feedback";
 import { useAuth } from "@/components/auth-provider";
@@ -283,6 +284,7 @@ export default function CourseGroupPage() {
     return (
       <AppShell>
         <main className="page stack">
+          <SectionSebExit key={groupId} courseId={courseId} groupId={groupId} />
           {error ? <p className="error">{error}</p> : null}
 
           <WorkspaceTabs

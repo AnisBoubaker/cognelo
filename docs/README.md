@@ -55,6 +55,7 @@ Content-type plugin entry points live under `packages/plugin-content-types/`; th
 Open these only when changing or reviewing the named area:
 
 - [Required teacher grading reviews](GRADING_REVIEWS.md): shared plugin review requests, grade/release gates and audited teacher resolution.
+- [Safe Exam Browser exit controls](SEB_EXIT.md) cover shared and individual quit passwords, printable rosters, teacher changes and post-submission exits.
 - [Activity IP controls](ACTIVITY_IP_CONTROLS.md): per-activity IP-change signals, allowed IPv4/IPv6 ranges, trusted request source and observation lifecycle.
 - [Automatic activity targets](ACTIVITY_KNOWLEDGE_TARGETS.md): saved description/solution evidence, subject catalogue matching and draft review.
 - [Teacher evaluation flags](EVALUATION_FLAGS.md): core warning icons, teacher confirmation/overrides, private research history and Homework answer thresholds.

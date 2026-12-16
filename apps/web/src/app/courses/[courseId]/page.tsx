@@ -24,6 +24,7 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { ActivityPickerDialog } from "@/components/activity-picker-dialog";
 import { ActivitySettingsModal } from "@/components/activity-settings-dialog";
+import { canManageSebPasswords, useSebPasswordDownload } from "@/components/seb-passwords";
 import { ActivityTypeIcon, AppIcon, FolderContentIcon as SharedFolderContentIcon } from "@/components/app-icon";
 import { useAuth } from "@/components/auth-provider";
 import { CourseSettingsPanel, type CourseSettingsSection } from "@/components/course-settings-panel";
@@ -70,6 +71,7 @@ export default function CourseDetailPage() {
   const { timeZone } = useApplicationTime();
   const params = useParams<{ courseId: string }>();
   const courseId = params.courseId;
+  const sebPasswords = useSebPasswordDownload(courseId);
   const router = useRouter();
   const searchParams = useSearchParams();
   const activeCourseTab = resolveCourseWorkspaceTab(searchParams.get("tab"));
@@ -1810,6 +1812,14 @@ export default function CourseDetailPage() {
                                         <span>{t("courseDetail.exportGrades")}</span>
                                       </button>
                                     ) : null}
+                                    {item.kind === "activity" && activity && canManageSebPasswords(course, activity.id, contentGroup?.id) ? (
+                                      <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => {
+                                        setContentContextMenu(null);
+                                        void sebPasswords.download(activity.id, contentGroup?.id);
+                                      }}>
+                                        <AppIcon name="download" /> <span>{t("sebExit.download")}</span>
+                                      </button>
+                                    ) : null}
                                     {item.kind === "folder" && !contentGroup ? (
                                       <>
                                         <button
@@ -2207,6 +2217,7 @@ export default function CourseDetailPage() {
                 </section>
               </div>
             ) : null}
+            {sebPasswords.progress}
             {settingsContentItem && settingsActivity ? (
               <ActivitySettingsModal
                 activity={settingsActivity}

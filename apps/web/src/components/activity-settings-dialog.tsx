@@ -10,7 +10,7 @@ import { toZonedDateTimeInput, fromZonedDateTimeInput, useApplicationTime } from
 
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import "@cognelo/plugin-registry/activity";
-import type { ActivityAssignmentOverrideField, AssignedActivityAssessmentMode } from "@cognelo/contracts";
+import type { ActivityAssignmentOverrideField, AssignedActivityAssessmentMode, SebQuitPolicyInput } from "@cognelo/contracts";
 import { useBodyScrollLock, useDialogs } from "@cognelo/activity-ui";
 import { FormEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import { AppIcon } from "@/components/app-icon";
@@ -60,6 +60,7 @@ type GroupAssignmentDraft = AssignmentValueDraft & {
 };
 type ExceptionDraft = AssignmentValueDraft & { key: string; teamId: string | null; participantId: string | null; overrideFields: ActivityAssignmentOverrideField[] };
 type ActivitySettingsDraft = {
+  sebQuit: SebQuitDraft;
   deferTestRunnerExecutions: boolean;
   teamworkEnabled: boolean;
   teamworkLocked: boolean;
@@ -75,6 +76,32 @@ type ActivitySettingsDraft = {
   general: AssignmentValueDraft;
   groups: GroupAssignmentDraft[];
 };
+
+type SebQuitDraft = {
+  saved: CourseActivityAssignmentSettings["sebQuit"];
+  individual: boolean;
+  password?: string;
+  length: string;
+  includeSymbols: boolean;
+};
+
+function usesSeb(draft: ActivitySettingsDraft, stages: StageScheduleDefinition[]) {
+  if (draft.assessmentMode !== "summative") return false;
+  const requiresStage = (item: AssignmentValueDraft) => stages.some(stage =>
+    stage.active !== false && stage.supportsSafeExamBrowser !== false && item.submissionStages[stage.id]?.requireSafeExamBrowser
+  );
+  if (stages.length ? requiresStage(draft.general) : draft.general.requireSafeExamBrowser) return true;
+  return draft.groups.some(group => group.assigned && [group, ...group.exceptions].some(value =>
+    stages.length ? requiresStage(value) : value.overrideFields.includes("requireSafeExamBrowser") && value.requireSafeExamBrowser
+  ));
+}
+
+function sebQuitInput(draft: SebQuitDraft): SebQuitPolicyInput {
+  const revision = draft.saved?.revision ?? null;
+  return draft.individual
+    ? { mode: "individual", revision, length: Number(draft.length), includeSymbols: draft.includeSymbols }
+    : { mode: "shared", revision, password: draft.password };
+}
 
 type ActivitySettingsDialogProps = {
   activity: Activity;
@@ -128,6 +155,7 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
   const supportsTeamwork = getActivityDefinition(activity.activityType.key)?.supportsTeamwork === true;
   const supportsSafeExamBrowser = getActivityDefinition(activity.activityType.key)?.supportsSafeExamBrowser !== false;
   const supportsAiFeedback = getActivityDefinition(activity.activityType.key)?.grading?.supportsAiFeedback === true;
+  const showSebQuit = supportsSafeExamBrowser && draft && usesSeb(draft, submissionStages);
 
   useEffect(() => {
     let cancelled = false;
@@ -239,7 +267,10 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
       const ipPolicy = ActivityIpPolicySchema.safeParse({ signalChanges: draft.ipSignalChanges, restrictAccess: draft.ipRestrictAccess,
         allowedRanges: draft.ipRanges.split(/[\s,;]+/).filter(Boolean) });
       if (!ipPolicy.success) throw new Error(t("activityIp.invalidRanges"));
+      if (showSebQuit && draft.sebQuit.individual && (!Number.isInteger(Number(draft.sebQuit.length)) ||
+          Number(draft.sebQuit.length) < 6 || Number(draft.sebQuit.length) > 32)) throw new Error(t("sebExit.lengthError"));
       const input = {
+        ...(showSebQuit ? { sebQuit: sebQuitInput(draft.sebQuit) } : {}),
         ...(isTest ? { deferTestRunnerExecutions: draft.deferTestRunnerExecutions } : {}),
         submissionStages: stagePoliciesForSave(draft.general.submissionStages, timeZone),
         availableFrom: toIsoOrNull(draft.general.availableFrom, timeZone),
@@ -316,7 +347,9 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
       onClose();
     } catch (saveError) {
       // A new failure object also reveals repeated errors from synchronous validation.
-      setError({ message: saveError instanceof Error ? saveError.message : t("courseDetail.activitySettingsSaveError") });
+      const message = saveError instanceof ApiError && saveError.code?.startsWith("SEB_QUIT_")
+        ? t("sebExit.stale") : saveError instanceof Error ? saveError.message : t("courseDetail.activitySettingsSaveError");
+      setError({ message });
     } finally {
       setSaving(false);
     }
@@ -472,6 +505,11 @@ export function ActivitySettingsDialog({ activity, courseId, onClose, onSaved }:
                       idPrefix={`activity-settings-general-${activity.id}`}
                       value={draft.general}
                       onChange={updateGeneral}
+                      sebQuitFields={showSebQuit ? (
+                        <SebQuitFields value={draft.sebQuit} disabled={saving} onChange={update =>
+                          setDraft(current => current ? { ...current, sebQuit: { ...current.sebQuit, ...update } } : current)
+                        } />
+                      ) : null}
                     />
                   ) : null}
                 </section>
@@ -799,7 +837,56 @@ function TimeLimitField({
   );
 }
 
+function SebQuitFields({ value, disabled, onChange }: {
+  value: SebQuitDraft;
+  disabled: boolean;
+  onChange: (value: Partial<SebQuitDraft>) => void;
+}) {
+  const { t } = useI18n();
+  const locked = Boolean(value.saved?.individualLength);
+  return (
+    <fieldset className="stack preview-panel seb-quit-settings" disabled={disabled}>
+      <legend>{t("sebExit.settings")}</legend>
+      <label className="checkbox-row">
+        <input type="checkbox" checked={value.individual} disabled={locked}
+          onChange={event => onChange({ individual: event.target.checked })} />
+        {t("sebExit.individual")}
+      </label>
+      {value.individual ? (
+        <>
+          <div className="settings-grid">
+            <label className="field">{t("sebExit.length")}
+              <input type="number" min={6} max={32} step={1} required disabled={locked}
+                value={value.length} onChange={event => onChange({ length: event.target.value })} />
+            </label>
+            <label className="checkbox-row">
+              <input type="checkbox" checked={value.includeSymbols} disabled={locked}
+                onChange={event => onChange({ includeSymbols: event.target.checked })} />
+              {t("sebExit.symbols")}
+            </label>
+          </div>
+          <p className="muted">{t("sebExit.lockHelp")}</p>
+        </>
+      ) : (
+        <label className="field">{t("sebExit.shared")}
+          <input type="password" maxLength={128} autoComplete="new-password" value={value.password ?? ""}
+            placeholder={value.saved && value.password === undefined ? t("sebExit.saved") : t("sebExit.blank")}
+            onChange={event => onChange({ password: event.target.value })} />
+        </label>
+      )}
+      {!value.individual && value.saved && value.password === undefined ? (
+        <div className="row">
+          <button type="button" className="secondary" onClick={() => onChange({ password: "" })}>
+            <AppIcon name="remove" /> {t("sebExit.clear")}
+          </button>
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
 function SummativeFields({
+  sebQuitFields,
   disabled,
   idPrefix,
   value,
@@ -808,6 +895,7 @@ function SummativeFields({
   disabled: boolean;
   idPrefix: string;
   value: AssignmentValueDraft;
+  sebQuitFields: React.ReactNode;
   onChange: (update: Partial<AssignmentValueDraft>) => void;
 }) {
   const { t } = useI18n();
@@ -827,6 +915,7 @@ function SummativeFields({
           {t("groupPage.requireSafeExamBrowser")}
         </span>
       </label></HelpLabel>}
+      {sebQuitFields}
       <HelpLabel help={t("groupPage.gradeChallengesEnabledHelp")}><label className="checkbox-row" htmlFor={`${idPrefix}-grade-challenges`}>
         <input
           checked={value.gradeChallengesEnabled}
@@ -1084,6 +1173,12 @@ function OverrideField({
 function buildDraft(settings: CourseActivityAssignmentSettings, isTest: boolean, timeZone: string = "UTC"): ActivitySettingsDraft {
   const assessmentMode = isTest ? "summative" : settings.general.assessmentMode;
   return {
+    sebQuit: {
+      saved: settings.sebQuit,
+      individual: Boolean(settings.sebQuit?.individualLength),
+      length: String(settings.sebQuit?.individualLength ?? 12),
+      includeSymbols: settings.sebQuit?.includeSymbols ?? false
+    },
     deferTestRunnerExecutions: settings.general.deferTestRunnerExecutions !== false,
     teamworkEnabled: settings.general.teamworkEnabled ?? false,
     teamworkLocked: settings.general.teamworkLocked ?? false,

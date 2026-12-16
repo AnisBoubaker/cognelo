@@ -24,7 +24,17 @@ describe("Safe Exam Browser configuration", () => {
     );
     expect(config.body).toContain("<key>sendBrowserExamKey</key><true/>");
     expect(config.body).toContain("<key>browserWindowWebView</key><integer>3</integer>");
+    expect(config.body).toContain(`<key>quitURL</key><string>https://learn.example.test/api/seb/quit/${config.quitId}</string>`);
+    expect(config.body).not.toContain("hashedQuitPassword");
+    expect(buildSafeExamBrowserConfiguration(scope, "another.launch").quitId).not.toEqual(config.quitId);
     expect(config.configKey).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("binds password protection to the same configuration that SEB verifies", () => {
+    const digest = createHash("sha256").update("sample").digest("hex");
+    const config = buildSafeExamBrowserConfiguration(scope, launchToken, digest);
+    expect(config.body).toContain(`<key>hashedQuitPassword</key><string>${digest}</string>`);
+    expect(config.configKey).not.toBe(buildSafeExamBrowserConfiguration(scope, launchToken).configKey);
   });
 
   it("accepts the URL-bound Config Key proof exposed by the SEB JavaScript API", () => {

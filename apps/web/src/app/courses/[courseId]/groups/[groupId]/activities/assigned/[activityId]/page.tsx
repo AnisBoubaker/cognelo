@@ -10,7 +10,8 @@ import { useApplicationTime, formatZonedDateTime } from "@cognelo/activity-ui";
 
 
 import { CodeRenderer } from "@cognelo/activity-ui";
-import { ActivityContentBoundary } from "@/components/activity-content-boundary";
+import { ActivityContentBoundary, useActivityMessagingStatus } from "@/components/activity-content-boundary";
+import { SebExitLink } from "@/components/seb-exit-link";
 import Link from "next/link";
 import { useServerCountdown } from "@/lib/use-server-countdown";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -37,6 +38,7 @@ export default function GroupActivityPage() {
 }
 
 function GroupActivityContent() {
+  const accessStatus = useActivityMessagingStatus();
   const params = useParams<{ courseId: string; groupId: string; activityId: string }>();
   const { courseId, groupId, activityId } = params;
   const router = useRouter();
@@ -255,7 +257,8 @@ function GroupActivityContent() {
         courseId, groupId, activityId, safeExamBrowserLaunchToken ? undefined : entryId
       );
       setSafeExamBrowserAccess(sebAccessResult.access);
-      if (!userCanManage && sebAccessResult.access.requiresSafeExamBrowser && !sebAccessResult.access.accessGranted) {
+      // A fresh configuration carries its own quit URL, even when a prior SEB cookie still grants access.
+      if (!userCanManage && sebAccessResult.access.requiresSafeExamBrowser && (safeExamBrowserLaunchToken || !sebAccessResult.access.accessGranted)) {
         if (safeExamBrowserLaunchToken) {
           try {
             const proof = await readSafeExamBrowserProof(window);
@@ -475,6 +478,7 @@ function GroupActivityContent() {
   return (
     <AppShell>
       <main className="page stack assigned-activity-page">
+        <SebExitLink url={accessStatus?.quitUrl} />
         {error ? <p className="error">{error}</p> : null}
 
         {isActivityUnavailable ? (

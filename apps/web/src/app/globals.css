@@ -1103,6 +1103,36 @@ select:focus {
   gap: 16px;
 }
 
+.seb-quit-settings {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.seb-quit-settings legend {
+  padding-inline: 5px;
+  font-weight: 700;
+}
+
+.seb-quit-settings .muted {
+  font-size: 0.875rem;
+}
+
+.seb-current-password {
+  display: block;
+  font-size: 1.15rem;
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.seb-exit {
+  border-color: #a3dccc;
+  background: #edf9f4;
+}
+
 .catalog {
   --catalog-accent: #414fbe;
   --catalog-tint: #edf0ff;

@@ -168,6 +168,33 @@ test("exam inclusion exceptions permit selected students while an individual exc
   } finally { await student.dispose(); }
 });
 
+test("a closed exam receipt offers the SEB quit link after deadline recovery", async ({ bankCourse: data, teacherApi, studentPage: page }) => {
+  test.setTimeout(100_000);
+  const student = await createAuthenticatedApi("student");
+  try {
+    const ex = await exam(data, teacherApi);
+    ex.settings.general.requireSafeExamBrowser = true;
+    ex.settings.general.hideAfterAttempts = true;
+    await ex.save();
+    const { launch } = await responseJson<{ launch: { downloadUrl: string } }>(await student.post(`${ex.assigned}/seb`, { data: {} }));
+    const token = new URL(launch.downloadUrl).searchParams.get("token")!;
+    const config = buildSafeExamBrowserConfiguration({ courseId: data.courseId, groupId: data.groupId, activityId: ex.id }, token);
+    const proof = createHash("sha256").update(`${config.startUrl}${config.configKey}`).digest("hex");
+    await responseJson(await student.post(`${ex.assigned}/seb/activate`, { data: { token, configKeyHash: proof } }));
+    await responseJson(await student.post(`${ex.assigned}/test`, { data: { sessionId: "close-on-timeout" } }));
+    await page.context().addCookies((await student.storageState()).cookies);
+    ex.settings.general.availableUntil = new Date().toISOString();
+    await ex.save();
+    await page.goto(ex.assigned.replace(/^\/api/, ""));
+    // A disconnected browser's deadline recovery allows a 30-second grace period before the next heartbeat.
+    await expect(page.getByRole("link", { name: "Quit Safe Exam Browser", exact: true })).toHaveAttribute(
+      "href", new RegExp(`/seb/quit/${config.quitId}$`), { timeout: 65_000 }
+    );
+    await expect(page.getByLabel("Four", { exact: true })).toHaveCount(0);
+    expect((await prisma.activityAttempt.findFirstOrThrow({ where: { activityId: ex.id } })).submittedAt).not.toBeNull();
+  } finally { await student.dispose(); }
+});
+
 for (const expiry of ["duration", "closing date"] as const) test(`six-question C exam preserves answers, resumes and auto-submits at its ${expiry}`, async ({ bankCourse: data, teacherApi, studentPage: page }) => {
   test.setTimeout(120_000);
   const student = await createAuthenticatedApi("student");
@@ -183,6 +210,8 @@ for (const expiry of ["duration", "closing date"] as const) test(`six-question C
     const config = buildSafeExamBrowserConfiguration({ courseId: data.courseId, groupId: data.groupId, activityId: ex.id }, token);
     const proof = createHash("sha256").update(`${config.startUrl}${config.configKey}`).digest("hex");
     await responseJson(await student.post(`${ex.assigned}/seb/activate`, { data: { token, configKeyHash: proof } }));
+    const quitUrl = config.body.match(/<key>quitURL<\/key><string>([^<]+)<\/string>/)?.[1];
+    expect(quitUrl).toBeTruthy();
     const cookies = (await student.storageState()).cookies;
     const cookiePrefix = process.env.E2E_COOKIE_PREFIX ?? "cognelo_";
     for (const name of [`${cookiePrefix}session`, `${cookiePrefix}seb_access`]) {
@@ -222,6 +251,7 @@ for (const expiry of ["duration", "closing date"] as const) test(`six-question C
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect.poll(async () => (await prisma.activityAttempt.findUniqueOrThrow({ where: { id: initial.attempt!.id } })).lifecycle, { timeout: 30_000 }).toBe("submitted");
     await expect(page).toHaveURL(new RegExp(`/courses/${data.courseId}/groups/${data.groupId}$`));
+    await expect(page.getByRole("link", { name: "Quit Safe Exam Browser", exact: true })).toHaveAttribute("href", quitUrl!);
     const attempt = await prisma.activityAttempt.findUniqueOrThrow({ where: { id: initial.attempt!.id }, include: { testItemAttempts: true } });
     expect(attempt.testItemAttempts).toHaveLength(6);
     expect(attempt.testItemAttempts.every(item => item.lifecycle === "submitted")).toBe(true);

@@ -18,11 +18,14 @@ function secretBytes(secret: string) {
   return encoder.encode(secret);
 }
 
-async function signScopedToken(scope: SafeExamBrowserScope, secret: string, audience: string, lifetime: string) {
+type VerifiedExit = { quitId: string; activatedAt: number };
+
+async function signScopedToken(scope: SafeExamBrowserScope, secret: string, audience: string, lifetime: string, exit?: VerifiedExit) {
   return new SignJWT({
     courseId: scope.courseId,
     groupId: scope.groupId,
-    activityId: scope.activityId
+    activityId: scope.activityId,
+    ...(exit ? { quitId: exit.quitId, activatedAt: exit.activatedAt } : {})
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(TOKEN_ISSUER)
@@ -54,8 +57,10 @@ async function verifyScopedToken(token: string, secret: string, audience: string
       userId: payload.sub,
       courseId: payload.courseId,
       groupId: payload.groupId,
-      activityId: payload.activityId
-    } satisfies SafeExamBrowserScope;
+      activityId: payload.activityId,
+      ...(audience === ACCESS_AUDIENCE && typeof payload.quitId === "string" && /^[a-f0-9]{64}$/.test(payload.quitId) &&
+        typeof payload.activatedAt === "number" ? { quitId: payload.quitId, activatedAt: payload.activatedAt } : {})
+    };
   } catch {
     throw new AppError(403, errorCode, "The Safe Exam Browser authorization is invalid or has expired.");
   }
@@ -69,8 +74,8 @@ export function verifySafeExamBrowserLaunchToken(token: string, secret: string) 
   return verifyScopedToken(token, secret, LAUNCH_AUDIENCE, "SAFE_EXAM_BROWSER_LAUNCH_INVALID");
 }
 
-export function createSafeExamBrowserAccessToken(scope: SafeExamBrowserScope, secret: string) {
-  return signScopedToken(scope, secret, ACCESS_AUDIENCE, "12h");
+export function createSafeExamBrowserAccessToken(scope: SafeExamBrowserScope, secret: string, exit?: VerifiedExit) {
+  return signScopedToken(scope, secret, ACCESS_AUDIENCE, "12h", exit);
 }
 
 export function verifySafeExamBrowserAccessToken(token: string, secret: string) {

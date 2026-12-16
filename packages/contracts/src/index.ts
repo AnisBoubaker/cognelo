@@ -1004,7 +1004,20 @@ export const CourseActivityGroupAssignmentSettingsSchema = ActivityAssignmentOve
 });
 export type CourseActivityGroupAssignmentSettings = z.infer<typeof CourseActivityGroupAssignmentSettingsSchema>;
 
+export const SebQuitPolicyInputSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("shared"), password: z.string().max(128).optional(), revision: z.string().nullable() }).strict(),
+  z.object({ mode: z.literal("individual"), length: z.number().int().min(6).max(32), includeSymbols: z.boolean(), revision: z.string().nullable() }).strict()
+]);
+export type SebQuitPolicyInput = z.infer<typeof SebQuitPolicyInputSchema>;
+export type SebQuitPolicySettings = { individualLength: number | null; includeSymbols: boolean; revision: string };
+export const SebQuitPasswordChangeSchema = z.object({
+  participantId: RecordIdSchema,
+  revision: z.string().uuid(),
+  password: z.string().min(1).max(128).optional()
+}).strict();
+
 export const CourseAllGroupsActivityAssignmentInputSchema = z.object({
+  sebQuit: SebQuitPolicyInputSchema.optional(),
   submissionStages: SubmissionStagePoliciesSchema.optional(),
   deferTestRunnerExecutions: z.boolean().optional(),
   teamworkEnabled: z.boolean().optional(),

@@ -37,6 +37,7 @@ export * from "./materials";
 export * from "./media-assets";
 export * from "./plugins";
 export * from "./safe-exam-browser";
+export * from "./seb-quit-passwords";
 export * from "./subjects";
 export * from "./student-preview";
 export * from "./student-groupings";

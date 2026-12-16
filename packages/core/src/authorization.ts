@@ -144,13 +144,13 @@ export async function assertCanViewCourseGradebook(user: CurrentUser, courseId: 
 }
 
 /**
- * Resolves the groups in which a teacher may communicate with learners.
+ * Resolves teacher-only sections for learner communication and SEB credentials.
  * Course-wide grading teachers and administrators may message every group;
  * section teachers are restricted to the sections they teach. Teaching
  * assistants are intentionally excluded from this teacher communication
  * capability.
  */
-export async function getActivityMessagingGroupScope(
+export async function getTeachingGroupScope(
   user: CurrentUser,
   courseId: string,
   requestedGroupId?: string | null
@@ -172,6 +172,8 @@ export async function getActivityMessagingGroupScope(
   if (teacherGroupIds.length) return teacherGroupIds;
   throw forbidden();
 }
+
+export { getTeachingGroupScope as getActivityMessagingGroupScope };
 
 export async function assertCanManageCourseOrViewGradebook(user: CurrentUser, courseId: string) {
   if (await canManageCourse(user, courseId)) {

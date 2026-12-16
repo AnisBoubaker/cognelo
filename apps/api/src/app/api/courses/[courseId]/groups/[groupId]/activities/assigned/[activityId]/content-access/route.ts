@@ -1,5 +1,5 @@
 import { AppError, getActivityContentAccess, finalizeClosedActivityContent, getLearnerActivityMessagingStatus } from "@cognelo/core";
-import { requireSafeExamBrowserAccess } from "@/lib/safe-exam-browser";
+import { requireSafeExamBrowserAccess, submittedSebQuitUrl } from "@/lib/safe-exam-browser";
 import { handleRoute, json, options, requireUser } from "@/lib/http";
 
 type Params = { params: Promise<{ courseId: string; groupId: string; activityId: string }> };
@@ -26,7 +26,8 @@ export async function GET(request: Request, { params }: Params) {
         messaging = await getLearnerActivityMessagingStatus(user, courseId, groupId, activityId, false);
       }
     }
-    return json({ access, messaging }, { headers: { "Cache-Control": "no-store" } });
+    const quitUrl = await submittedSebQuitUrl(user, courseId, groupId, activityId);
+    return json({ access, messaging, ...(quitUrl ? { quitUrl } : {}) }, { headers: { "Cache-Control": "no-store" } });
   });
 }
 

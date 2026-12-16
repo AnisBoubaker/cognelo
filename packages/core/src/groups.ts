@@ -37,6 +37,7 @@ import {
 import { listContentItems } from "./course-content";
 import { AppError, notFound } from "./errors";
 import { confirmLiveActivitySettings } from "./activity-settings-live";
+import { saveSebQuitPolicy } from "./seb-quit-passwords";
 import { assignmentAllowsGradeChallenges, assignmentAssessmentPolicyMode, assignmentTimeLimitMinutes, courseActivitySolutionReleased, courseActivityMessagingEnabled, courseActivityTwoWayMessagingEnabled, courseActivityHidesAfterAttempts } from "./activity-assignment-policy";
 import { applyAssignmentExceptions, assignmentExceptionsForUser, exceptionsForParticipant, loadAssignmentExceptions, resolveAssignmentExceptions, saveAssignmentExceptions } from "./activity-assignment-exceptions";
 import { activityTeamAssignment, activityTeamworkEnabled, hasActiveTeamworkSubmissions, validateActivityTeamworkChange, lockActivityTeamwork, removeStudentTeamWorkspaceMemberships } from "./activity-teamwork";
@@ -283,6 +284,7 @@ export async function getCourseActivityAssignmentSettings(user: CurrentUser, cou
   };
   return {
     submissionStages: stageConfiguration.stages,
+    sebQuit: activity.sebQuitPolicy ?? null,
     general,
     groups: groups.map((group) => {
       const assignment = group.activities[0] ?? null;
@@ -643,6 +645,16 @@ export async function assignActivityToAllCourseGroups(user: CurrentUser, courseI
       })
     );
 
+    if (data.sebQuit || activity.sebQuitPolicy) {
+      const requiresSeb = data.assessmentMode === "summative" && (
+        data.requireSafeExamBrowser || Object.values(stagePolicies).some(stage => stage.requireSafeExamBrowser) ||
+        requestedAssignments.some(group => group.assigned && [group, ...(group.exceptions ?? [])].some(value =>
+          (value.overrideFields.includes("requireSafeExamBrowser") && value.requireSafeExamBrowser) ||
+          Object.values(value.submissionStages ?? {}).some(stage => stage.requireSafeExamBrowser)
+        ))
+      );
+      await saveSebQuitPolicy(tx, activityId, data.sebQuit, requiresSeb);
+    }
     if (stageHandler?.activationChanged) {
       const savedAssignments = await tx.courseGroupActivity.findMany({ where: { activityId }, include: { assignmentExceptions: true } });
       const enabled = configuredSubmissionStageActivations(stageConfiguration, stagePolicies, savedAssignments.map(assignment => ({ assigned: true,
@@ -1618,7 +1630,7 @@ export async function assertCanViewGroup(user: CurrentUser, courseId: string, gr
 async function assertActivityBelongsToCourse(courseId: string, activityId: string) {
   const activity = await prisma.activity.findFirst({
     where: { id: activityId, courseId, testItem: null },
-    include: { activityType: true }
+    include: { activityType: true, sebQuitPolicy: { select: { revision: true, individualLength: true, includeSymbols: true } } }
   });
   if (!activity) {
     throw notFound("Course activity");
