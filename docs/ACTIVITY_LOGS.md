@@ -6,9 +6,11 @@ Every teacher activity report has **Class overview**, **Student results**, and *
 
 Logs combine retained core attempt start/submission timestamps and grade audit events with optional activity-owned lifecycle evidence. They include formative and summative work, deleted attempts, grade changes/release/hiding, feedback recording, reopening and assessment-mode changes. Reopening clears the live submission timestamp, so its earlier completion is recovered from the immutable reopening audit snapshot. Current account names are resolved at read time, with enrollment fallback.
 
+Learner activity entry records when Cognelo serves the assigned activity page data or blocks entry, including when Safe Exam Browser is required. The SEB activation route records successful verification and eligible denials. Each regular page visit supplies an entry ID so a retried request does not duplicate an event. Reloads and new visits are distinct. Background refreshes, answer saves, staff previews, and accounts without a matching student enrollment and assignment are outside this history. The report shows the enrollment, activity, timestamp, and a localized denial category. It stores no IP addresses, browser keys, session tokens, or exam content. Verification records server access events rather than local SEB exits or browsing history.
+
 Programming Homework additionally projects file hand-ins before core attempts exist, automatic hand-ins, teacher cancellation, individual challenge resets, question readiness and retained processing failure timestamps. A reset is not another file hand-in. Shared-work submission actors come from the retained workspace audit; unknown actors stay unnamed. The log displays teacher reasons but never raw model/provider errors, source files, questions/answers, private metadata or grade snapshots.
 
-This is a projection of evidence already retained by the application, not a new telemetry recorder or a server-console viewer. It cannot reconstruct events erased before the feature existed or private workspace records removed under the established retention rules. Low-level keystrokes, every presence heartbeat and provider request bodies are outside this view.
+Access recording starts when the feature is deployed. Existing attempts and grade audits still appear, while earlier page visits have no backfill. Low-level keystrokes, presence heartbeats, and provider request bodies are outside this view.
 
 ## Reading and paging
 
@@ -26,7 +28,7 @@ Student actions are separate from read-only gradebook downloads. `studentActions
 
 `POST …/student-actions` requires action/target/enrollment/section IDs and a nonblank reason of at most 2,000 characters. Core authorizes again, reloads eligibility with recovery disabled and rejects changed targets with `ACTIVITY_ACTION_CHANGED`. The plugin executes its existing cancellation/reset service, which retains its own locking, team checks, audit and grade withdrawal. A stale menu cannot target a newer submission. Team cancellation confirms its effect on every current member; individual reset retains the shared files. File-only work offers cancellation and omits challenge reset. Successful actions refresh progress, grades and eligibility. Mutations have a blocking progress dialog; confirmations can be cancelled before execution.
 
-No migration or environment change is required. Local regression coverage is in `activity-logs.spec.ts`, core scope/action/cursor tests, and the existing Homework workflow, progress and download scenarios.
+Apply `202612160001_activity_access_events` with `npm run db:migrate:all` and restart the services with the regenerated clients. The migration adds an empty core event table with assignment and enrollment ownership. Existing course deletion and roster removal cascade to access records. No environment variable is required. Local regression coverage includes `activity-logs.spec.ts`, `safe-exam-browser.spec.ts`, core scope/action/cursor tests, and the existing Homework workflow, progress and download scenarios.
 
 ## Confirmed activity-wide operations
 

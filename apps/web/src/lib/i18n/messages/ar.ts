@@ -506,7 +506,18 @@ export const arMessages = {
       "actor": "بواسطة {name}",
       "attempt": "المحاولة {number}",
       "more": "تحميل الأحداث السابقة",
+      "accessReasons": {
+        unavailable: "النشاط غير متاح",
+        hidden: "النشاط مخفي",
+        closed: "محتوى النشاط مغلق",
+        seb_required: "يلزم متصفح الاختبار الآمن",
+        seb_rejected: "رُفض التحقق من متصفح الاختبار الآمن",
+        denied: "رُفض الوصول"
+      },
       "events": {
+        activity_opened: "تم فتح النشاط",
+        activity_access_blocked: "تم منع الوصول إلى النشاط",
+        seb_activated: "تم التحقق من متصفح الاختبار الآمن",
         questions_ready: "أسئلة التحقق جاهزة",
         processing_failed: "فشل توليد الأسئلة",
         "attempt_started": "بدأت المحاولة",

@@ -524,7 +524,18 @@ export const zhMessages = {
       "actor": "操作者：{name}",
       "attempt": "第 {number} 次尝试",
       "more": "加载更早的记录",
+      "accessReasons": {
+        unavailable: "活动不可用",
+        hidden: "活动已隐藏",
+        closed: "活动内容已关闭",
+        seb_required: "需要安全考试浏览器",
+        seb_rejected: "安全考试浏览器验证被拒绝",
+        denied: "访问被拒绝"
+      },
       "events": {
+        activity_opened: "已打开活动",
+        activity_access_blocked: "活动访问被拦截",
+        seb_activated: "已验证安全考试浏览器",
         questions_ready: "挑战问题已就绪",
         processing_failed: "问题生成失败",
         "attempt_started": "已开始尝试",

@@ -31,6 +31,7 @@ export function ActivityLogs({ courseId, activityId, groupId }: { courseId: stri
       <div><strong>{entry.student}</strong><div className="muted">{entry.group}</div></div>
       <div>{entry.actor ? <div>{t("activityLogs.actor", { name: entry.actor })}</div> : null}{entry.attemptNumber ? <div className="muted">{t("activityLogs.attempt", { number: entry.attemptNumber })}</div> : null}</div>
       {entry.reason ? <p className="activity-log-reason">{entry.reason}</p> : null}
+      {entry.accessDenialReason ? <p className="activity-log-reason">{t(`activityLogs.accessReasons.${entry.accessDenialReason}`)}</p> : null}
     </li>)}</ol>
     {page?.nextCursor ? <button className="secondary" type="button" disabled={loading} onClick={() => void load(page.nextCursor)}>{t("activityLogs.more")}</button> : null}
   </section>;

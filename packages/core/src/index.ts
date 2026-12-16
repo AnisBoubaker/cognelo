@@ -77,6 +77,7 @@ export * from "./activity-student-progress";
 export * from "./activity-report-actions";
 export * from "./activity-batch-actions";
 export * from "./activity-logs";
+export * from "./activity-access-events";
 export * from "./work-inspection";
 export * from "./grading-review";
 export * from "./student-course-export";

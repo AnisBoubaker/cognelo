@@ -518,7 +518,18 @@ export const enMessages = {
       "actor": "By {name}",
       "attempt": "Attempt {number}",
       "more": "Load older events",
+      "accessReasons": {
+        unavailable: "Activity unavailable",
+        hidden: "Activity hidden",
+        closed: "Activity content closed",
+        seb_required: "Safe Exam Browser required",
+        seb_rejected: "Safe Exam Browser verification rejected",
+        denied: "Permission denied"
+      },
       "events": {
+        activity_opened: "Activity opened",
+        activity_access_blocked: "Activity access blocked",
+        seb_activated: "Safe Exam Browser verified",
         questions_ready: "Challenge questions ready",
         processing_failed: "Question generation failed",
         "attempt_started": "Attempt started",

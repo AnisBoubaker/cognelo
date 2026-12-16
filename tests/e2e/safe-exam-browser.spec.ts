@@ -2,14 +2,31 @@ import { prisma } from "@cognelo/db";
 import { test, expect } from "./fixtures/bank-course";
 import { responseJson } from "./fixtures/activity-suite";
 import type { CourseActivityAssignmentSettings, SafeExamBrowserLaunch } from "../../apps/web/src/lib/api";
+import type { ActivityLogPage } from "@cognelo/contracts";
 
-test("SEB launch returns the ordinary browser to content and reopening creates a fresh launch", async ({ bankCourse: data, teacherApi, studentPage: page }) => {
+test("SEB launch returns the ordinary browser to content and logs reopening as a new entry", async ({ bankCourse: data, teacherApi, teacherPage, studentPage: page }) => {
   const groupPath = `/courses/${data.courseId}/groups/${data.groupId}`;
   const assignedPath = `${groupPath}/activities/assigned/${data.activityId}`;
+  const logsPath = `/api/courses/${data.courseId}/gradebook/activities/${data.activityId}/logs?groupId=${data.groupId}`;
+  const accessEvents = async () => (await responseJson<ActivityLogPage>(await teacherApi.get(logsPath))).entries;
+  const opened = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === `/api${assignedPath}` && response.ok()
+  );
+  await page.goto(assignedPath);
+  const request = await opened;
+  const entryId = new URL(request.url()).searchParams.get("entryId");
+  expect(entryId).toBeTruthy();
+  expect((await page.request.get(request.url())).ok()).toBe(true);
+  expect((await page.request.get(new URL(`/api${assignedPath}`, request.url()).toString())).ok()).toBe(true);
+  expect((await accessEvents()).map(entry => entry.type)).toEqual(["activity_opened"]);
+  const origin = new URL(request.url()).origin;
+  expect((await page.request.get(new URL(logsPath, origin).toString())).status()).toBe(403);
+  await page.goto(groupPath);
+
   const settingsPath = `${data.courseActivityPath}/assign-all-groups`;
   const { settings } = await responseJson<{ settings: CourseActivityAssignmentSettings }>(await teacherApi.get(settingsPath));
   await responseJson(await teacherApi.post(settingsPath, { data: {
-    ...settings.general, assessmentMode: "summative", requireSafeExamBrowser: true,
+    ...settings.general, assessmentMode: "summative", requireSafeExamBrowser: true, confirmActiveStudents: true,
     groupAssignments: settings.groups.map((group) => ({ ...group, overrideFields: [] }))
   } }));
 
@@ -54,4 +71,11 @@ test("SEB launch returns the ordinary browser to content and reopening creates a
   expect(configurations).toHaveLength(2);
   expect(new Set(configurations).size).toBe(2);
   expect(await prisma.activityAttempt.count({ where: { activityId: data.activityId } })).toBe(0);
+  const blocked = (await accessEvents()).filter(event => event.type === "activity_access_blocked");
+  expect(blocked).toHaveLength(2);
+  expect(blocked.every(event => event.accessDenialReason === "seb_required")).toBe(true);
+  await teacherPage.goto(`/courses/${data.courseId}/gradebook/activities/${data.activityId}?report=logs&groupId=${data.groupId}`);
+  const logs = teacherPage.getByRole("region", { name: "Logs" });
+  await expect(logs.getByText("Activity opened", { exact: true })).toHaveCount(1);
+  await expect(logs.getByText("Safe Exam Browser required", { exact: true })).toHaveCount(2);
 });

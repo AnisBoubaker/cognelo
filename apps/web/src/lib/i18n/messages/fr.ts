@@ -524,7 +524,18 @@ export const frMessages = {
       "actor": "Par {name}",
       "attempt": "Tentative {number}",
       "more": "Charger les événements précédents",
+      "accessReasons": {
+        unavailable: "Activité indisponible",
+        hidden: "Activité masquée",
+        closed: "Contenu de l’activité fermé",
+        seb_required: "Safe Exam Browser requis",
+        seb_rejected: "Vérification de Safe Exam Browser refusée",
+        denied: "Accès refusé"
+      },
       "events": {
+        activity_opened: "Activité ouverte",
+        activity_access_blocked: "Accès à l’activité bloqué",
+        seb_activated: "Safe Exam Browser vérifié",
         questions_ready: "Questions de vérification prêtes",
         processing_failed: "Échec de la génération des questions",
         "attempt_started": "Tentative commencée",

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getServerEnv } from "@cognelo/config";
 import { createSafeExamBrowserLaunchToken, getGroupAssignedActivityAccess } from "@cognelo/core";
 import { handleRoute, json, options, requireUser } from "@/lib/http";
+import { withActivityAccessAudit } from "@/lib/activity-access-audit";
 import {
   buildSafeExamBrowserConfiguration,
   hasSafeExamBrowserAccess,
@@ -16,24 +17,27 @@ export function OPTIONS() {
   return options();
 }
 
-export async function GET(_request: NextRequest, { params }: Params) {
+export async function GET(request: NextRequest, { params }: Params) {
   return handleRoute(async () => {
     const user = await requireUser();
     const { courseId, groupId, activityId } = await params;
-    const access = await getGroupAssignedActivityAccess(user, courseId, groupId, activityId);
-    const accessGranted = access.canBypass || !access.requiresSafeExamBrowser || await hasSafeExamBrowserAccess(user, {
-      courseId,
-      groupId,
-      activityId
-    });
-    return json({
-      access: {
-        title: access.title,
-        requiresSafeExamBrowser: access.requiresSafeExamBrowser,
-        preparationAllowed: access.preparationAllowed === true,
-        accessGranted,
-        downloadSafeExamBrowserUrl: SAFE_EXAM_BROWSER_DOWNLOAD_URL
-      }
+    return withActivityAccessAudit(request, { user, courseId, groupId, activityId }, async (record) => {
+      const access = await getGroupAssignedActivityAccess(user, courseId, groupId, activityId);
+      const accessGranted = access.canBypass || !access.requiresSafeExamBrowser || await hasSafeExamBrowserAccess(user, {
+        courseId,
+        groupId,
+        activityId
+      });
+      if (!accessGranted && !access.preparationAllowed) await record("activity_access_blocked", "seb_required");
+      return json({
+        access: {
+          title: access.title,
+          requiresSafeExamBrowser: access.requiresSafeExamBrowser,
+          preparationAllowed: access.preparationAllowed === true,
+          accessGranted,
+          downloadSafeExamBrowserUrl: SAFE_EXAM_BROWSER_DOWNLOAD_URL
+        }
+      });
     });
   });
 }

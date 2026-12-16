@@ -21,7 +21,7 @@ export async function listActivityLogs(user: CurrentUser, courseId: string, acti
   const participantIds = context.participants.map(person => person.participantId);
   const where = { courseId, activityId, participantId: { in: participantIds } };
   const select = { id: true, participantId: true, groupId: true, userId: true, startedAt: true, submittedAt: true, attemptNumber: true };
-  const [starts, submissions, grades, archived, privateEvents] = await Promise.all([
+  const [starts, submissions, grades, archived, entries, privateEvents] = await Promise.all([
     prisma.activityAttempt.findMany({ where: { ...where, ...activityLogBefore("startedAt", "start:", options.before) }, select, orderBy: [{ startedAt: "desc" }, { id: "desc" }], take: limit + 1 }),
     prisma.activityAttempt.findMany({ where: { ...where, submittedAt: { not: null }, ...activityLogBefore("submittedAt", "submit:", options.before) }, select, orderBy: [{ submittedAt: "desc" }, { id: "desc" }], take: limit + 1 }),
     prisma.gradeEvent.findMany({ where: { gradebookItem: { courseId, activityId }, participantId: { in: participantIds }, ...activityLogBefore("createdAt", "grade:", options.before) },
@@ -36,6 +36,11 @@ export async function listActivityLogs(user: CurrentUser, courseId: string, acti
           AND e."eventType"='submission_reopened')
       SELECT * FROM archived WHERE at IS NOT NULL AND (${options.before?.at ?? null}::timestamptz IS NULL
         OR (at,id)<(${options.before?.at ?? null}::timestamptz,${options.before?.id ?? ""}::text)) ORDER BY at DESC,id DESC LIMIT ${limit + 1}`,
+    prisma.activityAccessEvent.findMany({
+      where: { participantId: { in: participantIds }, assignment: { activityId, group: { courseId } }, ...activityLogBefore("occurredAt", "access:", options.before) },
+      select: { id: true, occurredAt: true, participantId: true, type: true, denialReason: true, assignment: { select: { groupId: true } } },
+      orderBy: [{ occurredAt: "desc" }, { id: "desc" }], take: limit + 1
+    }),
     getActivityReportService(context.activity.activityType.key)?.logs?.({ ...context, before: options.before, limit: limit + 1 }) ?? []
   ]);
   const evidence: ActivityLogEvidence[] = [
@@ -43,6 +48,10 @@ export async function listActivityLogs(user: CurrentUser, courseId: string, acti
     ...submissions.filter(row => row.submittedAt).map(row => ({ id: `submit:${row.id}`, at: row.submittedAt!.toISOString(), type: "submitted" as const, participantId: row.participantId, groupId: row.groupId, actorUserId: row.userId, attemptNumber: row.attemptNumber })),
     ...grades.map(row => ({ id: `grade:${row.id}`, at: row.createdAt.toISOString(), type: row.eventType, participantId: row.participantId, groupId: row.gradebookItem.groupId, actorUserId: row.actorUserId, reason: row.reason, attemptNumber: row.attempt?.attemptNumber })),
     ...archived.map(row => ({ ...row, at: row.at.toISOString(), type: "submitted" as const })),
+    ...entries.map(row => ({
+      id: `access:${row.id}`, at: row.occurredAt.toISOString(), type: row.type,
+      participantId: row.participantId, groupId: row.assignment.groupId, accessDenialReason: row.denialReason
+    })),
     ...privateEvents
   ];
   const roster = new Map(context.participants.map(person => [`${person.groupId}:${person.participantId}`, person]));
@@ -57,6 +66,8 @@ export async function listActivityLogs(user: CurrentUser, courseId: string, acti
     // Explicit public projection: never return plugin metadata, answers, or grade snapshots.
     return { id: event.id, at: event.at, type: event.type, participantId: person.participantId, groupId: person.groupId,
       student: person.name, group: person.groupTitle, actor: event.actorUserId ? names.get(event.actorUserId) ?? null : null,
-      ...(event.attemptNumber ? { attemptNumber: event.attemptNumber } : {}), ...(event.reason ? { reason: event.reason.slice(0, 2000) } : {}) };
+      ...(event.attemptNumber ? { attemptNumber: event.attemptNumber } : {}),
+      ...(event.reason ? { reason: event.reason.slice(0, 2000) } : {}),
+      ...(event.accessDenialReason ? { accessDenialReason: event.accessDenialReason } : {}) };
   }), nextCursor: sorted.length > limit ? { at: page[page.length - 1].at, id: page[page.length - 1].id } : null };
 }

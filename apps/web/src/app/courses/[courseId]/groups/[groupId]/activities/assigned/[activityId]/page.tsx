@@ -77,6 +77,7 @@ function GroupActivityContent() {
   const safeExamBrowserLaunchRequestRef = useRef(false);
   const safeExamBrowserLaunchDismissedRef = useRef(false);
   const aiFeedbackViewRecordedRef = useRef("");
+  const activityEntry = useRef<{ key: string; id?: string } | null>(null);
   const autoSubmittedTimedAttemptRef = useRef<string | null>(null);
   const safeExamBrowserLaunchToken = searchParams.get("sebLaunch");
 
@@ -221,6 +222,13 @@ function GroupActivityContent() {
   }, [timedRemainingSeconds, timedRuntime?.attempt?.id, activityId, courseId, groupId]);
 
   useEffect(() => {
+    if (!user) return;
+    const key = JSON.stringify([courseId, groupId, activityId, user.id]);
+    if (activityEntry.current?.key !== key) {
+      activityEntry.current = { key, id: globalThis.crypto?.randomUUID?.() };
+    }
+    const entryId = activityEntry.current.id;
+
     async function refresh() {
       const courseResult = await api.course(courseId);
       if (courseResult.course.permissions?.canManageCourse) {
@@ -243,7 +251,9 @@ function GroupActivityContent() {
 
       const role = courseResult.course.memberships?.find((membership) => membership.userId === user?.id)?.role;
       const userCanManage = user?.roles.includes("admin") || role === "owner" || role === "teacher" || role === "ta";
-      let sebAccessResult = await api.groupActivitySafeExamBrowserAccess(courseId, groupId, activityId);
+      let sebAccessResult = await api.groupActivitySafeExamBrowserAccess(
+        courseId, groupId, activityId, safeExamBrowserLaunchToken ? undefined : entryId
+      );
       setSafeExamBrowserAccess(sebAccessResult.access);
       if (!userCanManage && sebAccessResult.access.requiresSafeExamBrowser && !sebAccessResult.access.accessGranted) {
         if (safeExamBrowserLaunchToken) {
@@ -253,7 +263,7 @@ function GroupActivityContent() {
               token: safeExamBrowserLaunchToken,
               ...(proof.configKeyHash ? { configKeyHash: proof.configKeyHash } : {}),
               ...(proof.version ? { version: proof.version } : {})
-            });
+            }, entryId);
             window.history.replaceState({}, "", `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}`);
             sebAccessResult = await api.groupActivitySafeExamBrowserAccess(courseId, groupId, activityId);
             setSafeExamBrowserAccess(sebAccessResult.access);
@@ -281,7 +291,7 @@ function GroupActivityContent() {
       }
       let activityResult: Awaited<ReturnType<typeof api.groupActivity>>;
       try {
-        activityResult = await api.groupActivity(courseId, groupId, activityId);
+        activityResult = await api.groupActivity(courseId, groupId, activityId, entryId);
         setActivity(activityResult.activity);
         setIsActivityUnavailable(false);
       } catch (err) {

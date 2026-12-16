@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ scope: vi.fn(), service: vi.fn(), starts: vi.fn(), grades: vi.fn(), users: vi.fn(), archived: vi.fn() }));
+const mocks = vi.hoisted(() => ({ scope: vi.fn(), service: vi.fn(), starts: vi.fn(), grades: vi.fn(), users: vi.fn(), archived: vi.fn(), entries: vi.fn() }));
 vi.mock("./activity-report-scope", () => ({ activityReportScope: mocks.scope }));
 vi.mock("@cognelo/activity-sdk/server", () => ({ getActivityReportService: mocks.service }));
-vi.mock("@cognelo/db", () => ({ prisma: { $queryRaw: mocks.archived, activityAttempt: { findMany: mocks.starts }, gradeEvent: { findMany: mocks.grades }, user: { findMany: mocks.users } } }));
+vi.mock("@cognelo/db", () => ({ prisma: { $queryRaw: mocks.archived, activityAttempt: { findMany: mocks.starts }, gradeEvent: { findMany: mocks.grades }, activityAccessEvent: { findMany: mocks.entries }, user: { findMany: mocks.users } } }));
 import { activityLogBefore, listActivityLogs } from "./activity-logs";
 const user = {} as never;
 const at = "2026-11-14T12:00:00.000Z";
@@ -11,6 +11,7 @@ describe("shared activity logs", () => {
     vi.clearAllMocks();
     mocks.scope.mockResolvedValue({ activity: { activityType: { key: "example" } }, participants: [{ participantId: "p", groupId: "g", name: "Current name", groupTitle: "Section" }] });
     mocks.service.mockReturnValue(null); mocks.starts.mockResolvedValue([]); mocks.grades.mockResolvedValue([]); mocks.users.mockResolvedValue([]); mocks.archived.mockResolvedValue([]);
+    mocks.entries.mockResolvedValue([]);
   });
   it("merges chronological sources, scopes identities and projects only public evidence", async () => {
     mocks.service.mockReturnValue({ logs: vi.fn().mockResolvedValue([
@@ -41,5 +42,20 @@ describe("shared activity logs", () => {
   it("retains the prior completion from reopening audit without returning its private snapshots", async () => {
     mocks.archived.mockResolvedValue([{ id: "archive:event", at: new Date(at), participantId: "p", groupId: "g", actorUserId: null, attemptNumber: 1 }]);
     expect((await listActivityLogs(user, "course", "activity")).entries[0]).toMatchObject({ type: "submitted", id: "archive:event", at });
+  });
+  it("paginates access events with their public outcome and enrollment", async () => {
+    mocks.entries.mockResolvedValue([{
+      id: "event", occurredAt: new Date(at), participantId: "p", assignment: { groupId: "g" },
+      type: "activity_access_blocked", denialReason: "seb_required", entryId: "PRIVATE"
+    }]);
+    const page = await listActivityLogs(user, "course", "activity", { before: { at, id: "access:next" } });
+    expect(page.entries).toMatchObject([{
+      id: "access:event", student: "Current name", type: "activity_access_blocked", accessDenialReason: "seb_required", at
+    }]);
+    expect(JSON.stringify(page)).not.toContain("PRIVATE");
+    expect(mocks.entries).toHaveBeenCalledWith(expect.objectContaining({ where: {
+      participantId: { in: ["p"] }, assignment: { activityId: "activity", group: { courseId: "course" } },
+      ...activityLogBefore("occurredAt", "access:", { at, id: "access:next" })
+    } }));
   });
 });

@@ -2435,8 +2435,8 @@ export const api = {
   programmingLanguages: () => request<{ languages: ProgrammingLanguageOption[] }>("/programming-languages"),
   activity: (courseId: string, activityId: string) =>
     request<{ activity: Activity }>(`/courses/${courseId}/activities/${activityId}`),
-  groupActivity: (courseId: string, groupId: string, activityId: string) =>
-    request<{ activity: Activity }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}`),
+  groupActivity: (courseId: string, groupId: string, activityId: string, entryId?: string) =>
+    request<{ activity: Activity }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}${entryId ? `?entryId=${encodeURIComponent(entryId)}` : ""}`),
   activitySolutionAvailability: (courseId: string, groupId: string, activityId: string) =>
     request<{ available: boolean }>(`/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/solution`),
   activitySolution: (courseId: string, groupId: string, activityId: string) =>
@@ -2457,9 +2457,9 @@ export const api = {
       `/courses/${courseId}/groups/${groupId}/student-preview/activities/${activityId}/test/items/${testItemId}/actions/${encodeURIComponent(action)}`,
       { method: "POST", body: JSON.stringify(payload) }
     ),
-  groupActivitySafeExamBrowserAccess: (courseId: string, groupId: string, activityId: string) =>
+  groupActivitySafeExamBrowserAccess: (courseId: string, groupId: string, activityId: string, entryId?: string) =>
     request<{ access: SafeExamBrowserAccess }>(
-      `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/seb`
+      `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/seb${entryId ? `?entryId=${encodeURIComponent(entryId)}` : ""}`
     ),
   launchGroupActivityInSafeExamBrowser: (courseId: string, groupId: string, activityId: string) =>
     request<{ launch: SafeExamBrowserLaunch | null }>(
@@ -2470,10 +2470,11 @@ export const api = {
     courseId: string,
     groupId: string,
     activityId: string,
-    input: { token: string; configKeyHash?: string; version?: string }
+    input: { token: string; configKeyHash?: string; version?: string },
+    entryId?: string
   ) =>
     request<{ accessGranted: true }>(
-      `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/seb/activate`,
+      `/courses/${courseId}/groups/${groupId}/activities/assigned/${activityId}/seb/activate${entryId ? `?entryId=${encodeURIComponent(entryId)}` : ""}`,
       { method: "POST", body: JSON.stringify(input) }
     ),
   activityResponseDraft: (courseId: string, groupId: string, activityId: string) =>

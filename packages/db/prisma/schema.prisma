@@ -99,6 +99,21 @@ enum ActivityAttemptLifecycle {
   deleted
 }
 
+enum ActivityAccessEventType {
+  activity_opened
+  activity_access_blocked
+  seb_activated
+}
+
+enum ActivityAccessDenialReason {
+  unavailable
+  hidden
+  closed
+  seb_required
+  seb_rejected
+  denied
+}
+
 enum ActivityConversationSenderKind {
   staff
   student
@@ -674,6 +689,7 @@ model CourseGroupParticipant {
   user                   User?                      @relation(fields: [userId], references: [id], onDelete: SetNull)
   activityAttempts       ActivityAttempt[]
   activityResponseDrafts ActivityResponseDraft[]
+  activityAccessEvents   ActivityAccessEvent[]
   grades                 Grade[]
   gradeEvents            GradeEvent[]
   activityIpObservations ActivityIpObservation[]
@@ -778,6 +794,7 @@ model CourseGroupActivity {
   gradebookItem         GradebookItem?
   activityAttempts      ActivityAttempt[]
   responseDrafts        ActivityResponseDraft[]
+  accessEvents          ActivityAccessEvent[]
   ipObservations        ActivityIpObservation[]
   contentItems          CourseContentItem[]
   activityConversations ActivityConversation[]
@@ -802,6 +819,22 @@ model ActivityAssignmentException {
   @@unique([groupActivityId, teamId])
   @@unique([groupActivityId, participantId])
   @@index([teamId])
+  @@index([participantId])
+}
+
+model ActivityAccessEvent {
+  id              String                       @id @default(cuid())
+  groupActivityId String
+  participantId   String
+  entryId         String                       @db.Uuid
+  type            ActivityAccessEventType
+  denialReason    ActivityAccessDenialReason?
+  occurredAt      DateTime                     @default(now())
+  assignment      CourseGroupActivity          @relation(fields: [groupActivityId], references: [id], onDelete: Cascade)
+  participant     CourseGroupParticipant       @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([groupActivityId, participantId, entryId, type], map: "ActivityAccessEvent_entry_key")
+  @@index([groupActivityId, occurredAt, id])
   @@index([participantId])
 }
 
