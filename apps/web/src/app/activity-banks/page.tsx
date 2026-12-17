@@ -2,6 +2,7 @@
 import { ConfirmationDialog, DialogHeader, HelpLabel } from "@cognelo/activity-ui";
 import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { BankAccessDialog } from "@/components/bank-access-dialog";
 import { ActionsMenu } from "@/components/actions-menu";
 import { AppShell } from "@/components/app-shell";
 import { AppIcon } from "@/components/app-icon";
@@ -15,6 +16,7 @@ type DeleteState = { bank: ActivityBank; step: "options" | "confirm-delete"; mod
 export default function ActivityBanksPage() {
   const { locale, t } = useI18n();
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [sharing, setSharing] = useState<ActivityBank | null>(null);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
   const [query, setQuery] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
@@ -48,7 +50,7 @@ export default function ActivityBanksPage() {
 
   const moveTargets = useMemo(() => {
     if (!deleteState) return [];
-    return activityBanks.filter((bank) => bank.id !== deleteState.bank.id && bank.subjectId === deleteState.bank.subjectId && bank.canManage);
+    return activityBanks.filter((bank) => bank.id !== deleteState.bank.id && bank.subjectId === deleteState.bank.subjectId && bank.canCreate);
   }, [activityBanks, deleteState]);
 
   function openCreate() {
@@ -140,31 +142,40 @@ export default function ActivityBanksPage() {
             </label>
           }
         >
-          <ul className="catalog-list" role="list">
-            {visibleBanks.map((bank) => (
-              <li className="catalog-row" key={bank.id}>
-                <Link className="catalog-row-link" href={`/activity-banks/${bank.id}`}>
-                  <span className="catalog-icon"><AppIcon name="folder" /></span>
-                  <span className="catalog-row-identity">
-                    <strong className="catalog-row-title">{bank.title}</strong>
-                    <span className="catalog-row-subtitle">{bank.subject?.title ?? t("activityBanks.noSubject")}</span>
-                  </span>
-                  <span className="catalog-row-meta">
-                    <span>{t("activityBanks.activityCount", { count: bank.activities?.length ?? 0 })}</span>
-                    {bank.owner ? <span className="catalog-bank-owner">{bank.owner.name || bank.owner.email}</span> : null}
-                  </span>
-                  <span className="catalog-row-arrow"><AppIcon name="next" /></span>
-                </Link>
-                {bank.canManage ? (
-                  <ActionsMenu label={t("activityBanks.actions", { title: bank.title })} actions={[
-                    { id: "edit", label: t("common.edit"), icon: "edit", onSelect: () => openEdit(bank) },
-                    { id: "delete", label: t("common.remove"), icon: "remove", danger: true, onSelect: () => openDelete(bank) }
-                  ]} />
-                ) : <span className="catalog-row-menu-spacer" aria-hidden="true" />}
-              </li>
-            ))}
-          </ul>
+          {(["mine", "shared", "other"] as const).map(group => {
+            const banks = visibleBanks.filter(bank => (bank.isOwner ? "mine" : bank.canManage ? "other" : "shared") === group);
+            if (!banks.length) return null;
+            return <section key={group} className="bank-list-group" aria-labelledby={`bank-group-${group}`}>
+              <h2 id={`bank-group-${group}`}>{t(`bankAccess.${group}`)}</h2>
+              <ul className="catalog-list" role="list">
+                {banks.map((bank) => (
+                  <li className="catalog-row" key={bank.id}>
+                    <Link className="catalog-row-link" href={`/activity-banks/${bank.id}`}>
+                      <span className="catalog-icon"><AppIcon name="folder" /></span>
+                      <span className="catalog-row-identity">
+                        <strong className="catalog-row-title">{bank.title}</strong>
+                        <span className="catalog-row-subtitle">{bank.subject?.title ?? t("activityBanks.noSubject")}</span>
+                      </span>
+                      <span className="catalog-row-meta">
+                        <span>{t("activityBanks.activityCount", { count: bank.activities?.length ?? 0 })}</span>
+                        {bank.owner ? <span className="catalog-bank-owner">{bank.owner.name || bank.owner.email}</span> : null}
+                      </span>
+                      <span className="catalog-row-arrow"><AppIcon name="next" /></span>
+                    </Link>
+                    {bank.canManage ? (
+                      <ActionsMenu label={t("activityBanks.actions", { title: bank.title })} actions={[
+                        { id: "access", label: t("bankAccess.manage"), icon: "participants", onSelect: () => setSharing(bank) },
+                        { id: "edit", label: t("common.edit"), icon: "edit", onSelect: () => openEdit(bank) },
+                        { id: "delete", label: t("common.remove"), icon: "remove", danger: true, onSelect: () => openDelete(bank) }
+                      ]} />
+                    ) : <span className="catalog-row-menu-spacer" aria-hidden="true" />}
+                  </li>
+                ))}
+              </ul>
+            </section>;
+          })}
         </CatalogResults>
+        {sharing ? <BankAccessDialog bank={sharing} onClose={() => setSharing(null)} /> : null}
 
         {editorBank !== undefined ? (
           <div className="dialog-backdrop" role="presentation"><section aria-modal="true" className="dialog-panel" role="dialog" aria-labelledby="bank-editor-title">

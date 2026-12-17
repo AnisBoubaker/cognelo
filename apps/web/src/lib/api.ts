@@ -1,3 +1,4 @@
+import type { ActivityBankAccessChange, ActivityBankRights } from "@cognelo/contracts";
 import { localizedActivityIpError } from "./activity-ip-errors";
 import type { GradingReview } from "@cognelo/contracts";
 import type { FinalOverrideDecision, FinalOverridePreview } from "@cognelo/contracts";
@@ -401,6 +402,7 @@ export type CourseCapabilities = {
 };
 
 export type Subject = {
+  _count?: { activityBanks: number };
   id: string;
   title: string;
   description: string;
@@ -478,7 +480,19 @@ export type SubjectKnowledgePrerequisite = {
   targetHandle?: "top" | "right" | "bottom" | "left" | null;
 };
 
+export type BankCollaborator = Pick<CurrentUser, "id" | "name" | "firstName" | "lastName" | "email">;
+export type BankGrant = ActivityBankRights & { user: BankCollaborator; revision: string };
+export type BankEvent = {
+  id: string; actorName: string; action: string; title: string; createdAt: string;
+  metadata: { before?: ActivityBankRights | null; after?: ActivityBankRights | null };
+};
+
 export type ActivityBank = {
+  isOwner?: boolean;
+  canRead?: boolean;
+  canEdit?: boolean;
+  canCreate?: boolean;
+  canDelete?: boolean;
   id: string;
   subjectId: string;
   title: string;
@@ -754,8 +768,7 @@ export type Activity = {
     position?: number;
   };
   activityType: ActivityType;
-  bankActivity?: BankActivity | null;
-  activityVersion?: ActivityVersion | null;
+  activityVersion?: Pick<ActivityVersion, "id" | "versionNumber"> | null;
   position: number;
   knowledgeConcepts?: ActivityKnowledgeConceptLink[];
   groupAssignments?: Array<{ groupId: string }>;
@@ -1913,6 +1926,17 @@ export const api = {
   activityBanks: (subjectId?: string) =>
     request<{ activityBanks: ActivityBank[] }>(`/activity-banks${subjectId ? `?subjectId=${encodeURIComponent(subjectId)}` : ""}`),
   activityBank: (activityBankId: string) => request<{ activityBank: ActivityBank }>(`/activity-banks/${activityBankId}`),
+  myBankAccess: (bankId: string, signal: AbortSignal) =>
+    request<{ permissions: Pick<ActivityBank, "ownerId" | "isOwner" | "canRead" | "canManage" | "canCreate" | "canDelete" | "canEdit"> }>(
+      `/activity-banks/${bankId}/access?self=1`, { signal }
+    ),
+  bankAccess: (bankId: string) => request<{ grants: BankGrant[] }>(`/activity-banks/${bankId}/access`),
+  bankCollaborators: (bankId: string, query: string, signal: AbortSignal) =>
+    request<{ users: BankCollaborator[] }>(`/activity-banks/${bankId}/access?q=${encodeURIComponent(query)}`, { signal }),
+  changeBankAccess: (bankId: string, input: ActivityBankAccessChange) =>
+    request<{ grants: BankGrant[] }>(`/activity-banks/${bankId}/access`, { method: "PUT", body: JSON.stringify(input) }),
+  bankEvents: (bankId: string, cursor = "") =>
+    request<{ events: BankEvent[] }>(`/activity-banks/${bankId}/access?history=1&cursor=${encodeURIComponent(cursor)}`),
   createActivityBank: (input: ActivityBankInput) =>
     request<{ activityBank: ActivityBank }>("/activity-banks", {
       method: "POST",
@@ -2818,6 +2842,10 @@ export const api = {
     request<{ activity: Activity }>(`/courses/${courseId}/activities/${activityId}/duplicate`, {
       method: "POST",
       body: JSON.stringify(input)
+    }),
+  publishActivityToBank: (courseId: string, activityId: string, activityBankId: string) =>
+    request<{ bankActivityId: string }>(`/courses/${courseId}/activities/${activityId}/publish-to-bank`, {
+      method: "POST", body: JSON.stringify({ activityBankId })
     }),
   courseActivityBankSyncStatus: (courseId: string, activityId: string) =>
     request<{ sync: ActivityBankSyncStatus }>(`/courses/${courseId}/activities/${activityId}/bank-sync`),

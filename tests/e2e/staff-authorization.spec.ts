@@ -424,10 +424,7 @@ test.describe.serial("explicit course teachers and section-scoped staff", () => 
         `/api/courses/${current.data.courseId}/activities/${courseCopy.id}/bank-sync`,
         { data: { action: "publish_to_bank" } }
       )).status()).toBe(403);
-      const foreignBank = await responseJson<{ activityBank: { canManage: boolean } }>(
-        await coTeacherApi.get(`/api/activity-banks/${current.data.activityBankId}`)
-      );
-      expect(foreignBank.activityBank.canManage).toBe(false);
+      expect((await coTeacherApi.get(`/api/activity-banks/${current.data.activityBankId}`)).status()).toBe(403);
       const ownerBankView = await responseJson<{ activity: { description: string } }>(
         await ownerApi.get(`/api/activity-banks/${current.data.activityBankId}/activities/${bankActivity.id}`)
       );

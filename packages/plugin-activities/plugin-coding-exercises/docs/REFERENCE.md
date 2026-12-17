@@ -1,5 +1,7 @@
 # Programming Exercises Detailed Reference
 
+Bank readers can inspect the reference solution, grading rubric and hidden tests. The hidden-tests GET opts into bank Read. Replacing tests and saving rubric guidance require Edit and record bank events. See [bank access](../../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 This document is the detailed reference for the Programming Exercises plugin.
 
 Platform-wide orientation belongs in the root [README.md](../../../../README.md).

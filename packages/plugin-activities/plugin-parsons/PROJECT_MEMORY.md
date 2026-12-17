@@ -1,5 +1,7 @@
 # Parsons Memory
 
+Bank readers can inspect the saved solution. Generation and updates require Edit. See [bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 - [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
 
 - Empty new or cleared drafts must stay empty through config parsing; never replace them with a demonstration program. Creation accepts empty prompt/solution strings while retaining populated-field limits. See [authoring defaults](docs/REFERENCE.md#ux-notes).

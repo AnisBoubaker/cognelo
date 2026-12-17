@@ -1,7 +1,7 @@
 "use client";
 import { HelpLabel } from "@cognelo/activity-ui";
 
-import { DialogHeader } from "@cognelo/activity-ui";
+import { DialogHeader, useNotifications } from "@cognelo/activity-ui";
 
 import { useApplicationTime, isZonedMidnight } from "@cognelo/activity-ui";
 
@@ -138,6 +138,8 @@ export default function CourseDetailPage() {
   >(null);
   const [duplicateCourseActivityTitle, setDuplicateCourseActivityTitle] = useState("");
   const [isDuplicatingCourseActivity, setIsDuplicatingCourseActivity] = useState(false);
+  const notifications = useNotifications();
+  const [publishTarget, setPublishTarget] = useState<{ activityId: string; title: string; bankId: string } | null>(null);
   const [bankSyncDialog, setBankSyncDialog] = useState<{ activityId: string; title: string; sync: ActivityBankSyncStatus } | null>(null);
   const [bankSyncLoading, setBankSyncLoading] = useState(false);
   const [performingBankSync, setPerformingBankSync] = useState(false);
@@ -431,7 +433,7 @@ export default function CourseDetailPage() {
     }
   }, [courseId, router, studentRedirectGroupId]);
 
-  useBodyScrollLock(showActivityPicker);
+  useBodyScrollLock(showActivityPicker || Boolean(publishTarget));
 
   useEffect(() => {
     if (!showActivityPicker) {
@@ -1008,6 +1010,19 @@ export default function CourseDetailPage() {
     } finally {
       setIsDuplicatingCourseActivity(false);
     }
+  }
+
+  async function publishNewBankActivity() {
+    if (!publishTarget || bankSyncLoading) return;
+    setBankSyncLoading(true);
+    try {
+      await api.publishActivityToBank(courseId, publishTarget.activityId, publishTarget.bankId);
+      setPublishTarget(null);
+      notifications.success(t("bankAccess.published"));
+      await refresh();
+    } catch (err) {
+      notifications.error(err instanceof Error ? err.message : t("courseDetail.bankSyncError"));
+    } finally { setBankSyncLoading(false); }
   }
 
   async function openBankSync(activityId: string, title: string) {
@@ -1861,7 +1876,14 @@ export default function CourseDetailPage() {
                                         <MaterialActionIcon name="duplicate" />
                                         <span>{t("courseDetail.duplicateActivity")}</span>
                                       </button>
-                                      {activity.bankActivityId && activity.activityVersionId && activity.activityType.key !== "test" ? (
+                                      {!activity.bankActivityId && activity.activityType.key !== "test" && activityBanks.some(bank => bank.canCreate) ? (
+                                        <button className="content-context-menu-item" role="menuitem" type="button" onClick={() => {
+                                          setContentContextMenu(null);
+                                          setPublishTarget({ activityId: activity.id, title: activity.title, bankId: activityBanks.find(bank => bank.canCreate)!.id });
+                                        }}><AppIcon name="publish" /> {t("bankAccess.publish")}</button>
+                                      ) : null}
+                                      {activity.bankActivityId && activity.activityVersionId && activity.activityType.key !== "test" &&
+                                        activityBanks.some(bank => bank.activities?.some(source => source.id === activity.bankActivityId)) ? (
                                         <button className="content-context-menu-item" disabled={bankSyncLoading} role="menuitem" type="button" onClick={() => void openBankSync(activity.id, activity.title)}>
                                           <MaterialActionIcon name="sync" />
                                           <span>{t("courseDetail.bankSyncAction")}</span>
@@ -2174,6 +2196,22 @@ export default function CourseDetailPage() {
                 </section>
               </div>
             ) : null}
+            {publishTarget ? <div className="dialog-backdrop" role="presentation">
+              <section className="dialog-panel stack" aria-modal="true" role="dialog" aria-labelledby="bank-publish-title">
+                <DialogHeader closeLabel={t("common.close")} closeDisabled={bankSyncLoading} onClose={() => setPublishTarget(null)}>
+                  <div><p className="eyebrow">{publishTarget.title}</p><h2 id="bank-publish-title">{t("bankAccess.publish")}</h2></div>
+                </DialogHeader>
+                <label className="field">{t("bankAccess.choose")}
+                  <select disabled={bankSyncLoading} value={publishTarget.bankId} onChange={e => setPublishTarget({ ...publishTarget, bankId: e.target.value })}>
+                    {activityBanks.filter(bank => bank.canCreate).map(bank => <option key={bank.id} value={bank.id}>{bank.title}</option>)}
+                  </select>
+                </label>
+                <div className="dialog-actions">
+                  <button type="button" className="secondary" disabled={bankSyncLoading} onClick={() => setPublishTarget(null)}>{t("common.cancel")}</button>
+                  <button type="button" disabled={bankSyncLoading} onClick={() => void publishNewBankActivity()}><AppIcon name="publish" />{t("bankAccess.publish")}</button>
+                </div>
+              </section>
+            </div> : null}
             {bankSyncDialog && !bankSyncConfirmation ? (
               <div className="dialog-backdrop" role="presentation">
                 <section aria-labelledby="bank-sync-title" aria-modal="true" className="dialog-panel" role="dialog">

@@ -315,6 +315,10 @@ Coding Homework acceptance is split into `homework-preparation.spec.ts`, `homewo
 
 `homework-reference-preview.spec.ts` inspects saved text through real APIs/UI: stable pinned content after another homework updates the same material, latest-index behavior before preparation, source-string escaping, passage pagination/focus/mobile containment, close/reopen, no model calls or attempts, and student/index-identity rejection. Link-plugin unit regressions separately verify that recognizable navigation/loading/login shells and unreadable slide sources never reach embedding storage.
 
+## Activity bank access
+
+`activity-bank-access.spec.ts` uses disposable collaborators to check private-by-default access, owner search, grant dependency and revision checks, revocation, course imports and publishing, audit history, private coding material, folder rights and cross-bank moves. Run it with the bank organization, reusable Test, synchronization and staff authorization specs.
+
 ## Optional imported-course acceptance
 
 `imported-course.spec.ts` checks a privately prepared local course copy without creating activities, generating AI output, grading, or deleting records. It verifies teacher content access, original uploaded file bytes, retained compound-test review evidence, the extra test participant login, and a sampled learner's retained submission history. It also checks that review leaves attempt/grade counts unchanged.

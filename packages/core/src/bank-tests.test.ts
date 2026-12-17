@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CurrentUser } from "@cognelo/contracts";
 
 const tx = vi.hoisted(() => ({
+  activityBankEvent: { create: vi.fn() },
   $executeRaw: vi.fn(),
   activity: { create: vi.fn(), update: vi.fn() },
   activityVersion: { create: vi.fn(), findFirst: vi.fn() },

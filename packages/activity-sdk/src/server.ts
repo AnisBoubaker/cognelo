@@ -62,6 +62,10 @@ export type PluginRouteDefinition = {
   submissionStageId?: string;
   path: string;
   activityTypeKeys?: readonly string[];
+  /** Opt in only for side-effect-free bank authoring reads. */
+  bankReadable?: boolean;
+  /** Private authoring writes to include in the bank history. */
+  bankWriteMethods?: Partial<Record<Exclude<PluginRouteMethod, "GET">, true | ((result: unknown) => boolean)>>;
   courseAuthorization?: Partial<Record<PluginRouteMethod, CoursePluginRouteAuthorization>>;
   allowExpiredTimedAttemptMethods?: readonly Exclude<PluginRouteMethod, "GET">[];
   /** Reconstruct final input from server-saved work only. Required at expiry. */

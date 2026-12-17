@@ -11,6 +11,7 @@ import {
   assertCanViewCourseGradebook,
   assertCanManageCourseOrViewGradebook,
   assertCanManageActivityBank,
+  assertCanViewActivityBank,
   assertCanManageCourse,
   clearActivityResponseDraft,
   getCourseAssessmentFeedbackPolicy,
@@ -521,13 +522,16 @@ function numberValue(value: unknown) {
 }
 
 export const codingExerciseHiddenTestsRoute: PluginRouteDefinition = {
+  bankReadable: true,
+  // Validation returns a receipt without saving the draft tests.
+  bankWriteMethods: { PUT: result => Boolean(result && typeof result === "object" && !("validationReceipt" in result)) },
   path: "coding-exercises/hidden-tests",
   activityTypeKeys: ["coding-exercise"],
   courseAuthorization: { GET: "view_gradebook" },
   methods: {
     GET: async ({ context }) => {
       if (context.activityBankId) {
-        await assertCanManageActivityBank(context.user, context.activityBankId);
+        await assertCanViewActivityBank(context.user, context.activityBankId);
         return listBankCodingExerciseHiddenTests({
           bankActivityId: context.activity.id
         });
@@ -640,6 +644,7 @@ export const codingExerciseGenerateTestsRoute: PluginRouteDefinition = {
 };
 
 export const codingExerciseRubricGuidanceRoute: PluginRouteDefinition = {
+  bankWriteMethods: { PUT: true },
   path: "coding-exercises/rubric-guidance",
   activityTypeKeys: ["coding-exercise"],
   methods: {

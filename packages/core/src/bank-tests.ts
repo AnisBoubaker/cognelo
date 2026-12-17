@@ -1,3 +1,4 @@
+import { recordBankEvent } from "./activity-bank-access";
 import { createHash } from "node:crypto";
 import { getActivityDefinition, getActivityProviderForActivityType } from "@cognelo/activity-sdk";
 import {
@@ -13,7 +14,7 @@ import {
 } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
 import { conceptSelectionCreates, selectionsFromStoredLinks } from "./activity-knowledge-concepts";
-import { AppError, notFound } from "./errors";
+import { AppError, forbidden, notFound } from "./errors";
 import { reconcileMediaAssetReferences } from "./media-assets";
 import { assertActivityTypeAvailable, ensureCoreActivityTypes } from "./plugins";
 import { assertCanManageActivityBank, assertCanViewActivityBank } from "./subjects";
@@ -38,7 +39,7 @@ const bankTestInclude = {
 };
 
 export async function createBankTest(user: CurrentUser, activityBankId: string, input: unknown) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const data = BankTestCreateSchema.parse(input);
   await ensureCoreActivityTypes();
   const [bank, activityType] = await Promise.all([
@@ -74,6 +75,7 @@ export async function createBankTest(user: CurrentUser, activityBankId: string, 
       data: { bankActivityId: activity.id, settings: data.settings as Prisma.InputJsonValue }
     });
     if (data.lifecycle === "published") await publishBankTestVersion(tx, test.id, user.id);
+    await recordBankEvent(tx, user, activityBankId, "create", activity);
     return tx.bankTest.findUniqueOrThrow({ where: { id: test.id }, include: bankTestInclude });
   });
 }
@@ -89,7 +91,7 @@ export async function getBankTestByActivityId(user: CurrentUser, activityBankId:
 }
 
 export async function updateBankTest(user: CurrentUser, activityBankId: string, bankActivityId: string, input: unknown) {
-  await assertCanManageActivityBank(user, activityBankId);
+  const permissions = await assertCanManageActivityBank(user, activityBankId);
   const data = BankTestUpdateSchema.parse(input);
   const authoredChanged = data.title !== undefined || data.description !== undefined || data.settings !== undefined;
   return prisma.$transaction(async (tx) => {
@@ -99,6 +101,13 @@ export async function updateBankTest(user: CurrentUser, activityBankId: string, 
       include: { items: { where: { removedAt: null }, select: { id: true, position: true }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] } }
     });
     if (!current) throw notFound("Bank Test");
+    if (data.settings?.layout) {
+      const materialIds = (layout: TestLayoutElement[]) => new Set(layout.flatMap(element => element.kind === "material" ? [element.id] : []));
+      const before = materialIds(getTestLayout(current.settings, current.items.map(item => item.id)));
+      const after = materialIds(data.settings.layout);
+      if ([...after].some(id => !before.has(id)) && !permissions.canCreate) throw forbidden();
+      if ([...before].some(id => !after.has(id)) && !permissions.canDelete) throw forbidden();
+    }
     const settings = await prepareTestLayoutSettings(user, { activityBankId, activityId: bankActivityId },
       current.settings, data.settings ?? {}, current.items.map(item => item.id), data.expectedLayout);
     if (data.settings?.layout && settings.layout) await orderBankQuestions(tx, current.items, settings.layout);
@@ -117,6 +126,7 @@ export async function updateBankTest(user: CurrentUser, activityBankId: string, 
       testLayout: settings.layout
     }, { actorId: user.id });
     if (data.lifecycle === "published") await publishBankTestVersion(tx, current.id, user.id);
+    await recordBankEvent(tx, user, activityBankId, data.lifecycle === "published" ? "publish" : "edit", activity);
     return withNormalizedTestLayout(await tx.bankTest.findUniqueOrThrow({ where: { id: current.id }, include: bankTestInclude }));
   });
 }
@@ -127,7 +137,7 @@ export async function createBankTestItem(
   testBankActivityId: string,
   input: unknown
 ) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const data = TestItemCreateSchema.parse(input);
   const test = await prisma.bankTest.findFirst({
     where: { bankActivityId: testBankActivityId, activity: { bankId: activityBankId } },
@@ -137,6 +147,7 @@ export async function createBankTestItem(
 
   if (data.source === "bank") {
     const source = await resolvePublishedBankVersion(data.bankActivityId, data.activityVersionId);
+    await assertCanViewActivityBank(user, source.bankActivity.bankId);
     assertActivityCanBelongToTest(source.activityType.key);
     if (source.bankActivity.bank.subjectId !== test.activity.bank.subjectId) {
       throw new AppError(400, "ACTIVITY_BANK_SUBJECT_MISMATCH", "Test activities must belong to the same subject as the Test.");
@@ -178,6 +189,7 @@ export async function createBankTestItem(
         },
         include: { activity: { include: bankActivityInclude } }
       });
+      await recordBankEvent(tx, user, activityBankId, "create", child, { testBankActivityId });
       await syncBankQuestionLayout(tx, test.id, data.position === undefined ? undefined : { id: item.id, position: data.position });
       await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
       return { item, activity: child };
@@ -227,6 +239,7 @@ export async function createBankTestItem(
       },
       include: { activity: { include: bankActivityInclude } }
     });
+    await recordBankEvent(tx, user, activityBankId, "create", child, { testBankActivityId });
     await syncBankQuestionLayout(tx, test.id, data.position === undefined ? undefined : { id: item.id, position: data.position });
     await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
     return { item, activity: child, sourceBankActivityId: null };
@@ -257,6 +270,7 @@ export async function updateBankTestItem(
       include: { activity: { include: bankActivityInclude } }
     });
     await tx.bankActivity.update({ where: { id: testBankActivityId }, data: { lifecycle: "draft" } });
+    await recordBankEvent(tx, user, activityBankId, "edit", updated.activity, { testBankActivityId });
     return updated;
   });
 }
@@ -267,10 +281,11 @@ export async function deleteBankTestItem(
   testBankActivityId: string,
   itemId: string
 ) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canDelete");
   const item = await findBankTestItem(activityBankId, testBankActivityId, itemId);
   await prisma.$transaction(async (tx) => {
     await lockTestAuthoring(tx, testBankActivityId);
+    await recordBankEvent(tx, user, activityBankId, "delete", item.activity, { testBankActivityId });
     await tx.bankTestItem.update({ where: { id: item.id }, data: { removedAt: new Date() } });
     await syncBankQuestionLayout(tx, item.bankTestId);
     await tx.bankActivity.update({ where: { id: item.bankActivityId }, data: { lifecycle: "archived" } });
@@ -308,7 +323,7 @@ export async function duplicateBankTest(
   bankActivityId: string,
   input: unknown
 ) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const { title } = BankActivityDuplicateSchema.parse(input);
   const source = await prisma.bankTest.findFirst({
     where: { bankActivityId, activity: { bankId: activityBankId } },
@@ -345,6 +360,7 @@ export async function duplicateBankTest(
       config: shell.config,
       testLayout: asRecord(source.settings).layout
     }, { trustedCopy: true });
+    await recordBankEvent(tx, user, activityBankId, "duplicate", shell);
     const test = await tx.bankTest.create({
       data: { bankActivityId: shell.id, settings: source.settings as Prisma.InputJsonValue }
     });
@@ -404,6 +420,7 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
     resolveBankTestVersion(data.bankActivityId, data.activityVersionId)
   ]);
   if (!course) throw notFound("Course");
+  await assertCanViewActivityBank(user, source.test.activity.bankId);
   if (source.test.activity.bank.subjectId !== course.subjectId) {
     throw new AppError(400, "ACTIVITY_BANK_SUBJECT_MISMATCH", "This Test bank does not belong to the course subject.");
   }
@@ -492,9 +509,9 @@ export async function createCourseTestFromBankVersion(user: CurrentUser, courseI
       test: await tx.test.findUniqueOrThrow({
         where: { id: test.id },
         include: {
-          activity: { include: { activityType: true, bankActivity: true, activityVersion: true } },
+          activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } },
           items: {
-            include: { activity: { include: { activityType: true, bankActivity: true, activityVersion: true } } },
+            include: { activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } } },
             orderBy: [{ position: "asc" }, { createdAt: "asc" }]
           }
         }
@@ -513,7 +530,7 @@ export async function createBankTestFromCourse(
   const { assertCanManageCourse } = await import("./authorization");
   await assertCanManageCourse(user, courseId);
   const data = CourseTestPublishToBankSchema.parse(input);
-  await assertCanManageActivityBank(user, data.activityBankId);
+  await assertCanManageActivityBank(user, data.activityBankId, "canCreate");
   const [course, bank, source] = await Promise.all([
     prisma.course.findUnique({ where: { id: courseId }, select: { subjectId: true } }),
     prisma.activityBank.findUnique({ where: { id: data.activityBankId }, select: { subjectId: true } }),
@@ -560,6 +577,7 @@ export async function createBankTestFromCourse(
       config: shell.config,
       testLayout: asRecord(source.settings).layout
     }, { trustedCopy: true });
+    await recordBankEvent(tx, user, data.activityBankId, "create", shell);
     const bankTest = await tx.bankTest.create({
       data: { bankActivityId: shell.id, settings: source.settings as Prisma.InputJsonValue }
     });

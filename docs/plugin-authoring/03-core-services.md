@@ -89,13 +89,13 @@ What this gives you:
 
 - auth is already enforced
 - course activity routes require course-management permission by default; a safe method may declare `courseAuthorization: { GET: "view_gradebook" }` when section-scoped graders need it
-- activity-bank routes require bank-management permission
+- activity-bank plugin routes require Edit by default. Explicit read-only GET handlers can allow Read through `bankReadable`. See [bank grants](../ACTIVITY_BANK_ACCESS.md).
 - assigned section/group routes validate access to the concrete assignment
 - the activity is already loaded
 - the route is matched by activity type and path
 - your handler receives a clean context object
 
-Route matching is fail-closed: every `PluginRouteDefinition` must explicitly list `activityTypeKeys`. Omitting that list makes the route undispatchable. The host reads the route's declarative authorization before loading the activity, so it never hardcodes plugin paths. Handlers must still enforce operation-specific rules, such as requiring a student participant for submission or constraining a grader to authorized sections.
+Route matching is fail-closed: every `PluginRouteDefinition` must explicitly list `activityTypeKeys`. Omitting that list makes the route undispatchable. The host verifies the requested scope and applies the route’s declared authorization before invoking the handler. Handlers must still enforce operation-specific rules, such as requiring a student participant for submission or constraining a grader to authorized sections.
 
 Cookie-authenticated unsafe requests are protected centrally by an exact `Origin`/`CORS_ORIGIN` match, including JSON and multipart plugin mutations. Do not bypass the generic dispatcher or invent a weaker plugin-local CORS/CSRF path.
 

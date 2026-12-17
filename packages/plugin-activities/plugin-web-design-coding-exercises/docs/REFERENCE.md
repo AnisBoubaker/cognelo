@@ -1,5 +1,7 @@
 # Web Design Coding Exercises Detailed Reference
 
+Bank readers can inspect reference files and test code. The tests and expected-result GET routes allow bank Read. Replacing the test suite requires Edit and records a bank event. See [bank access](../../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 This document is the detailed reference for the Web Design Coding Exercises plugin.
 
 Platform-wide architecture belongs in the root [README.md](../../../../README.md).
@@ -118,7 +120,7 @@ GET    /api/activity-banks/:activityBankId/activities/:bankActivityId/web-design
 
 The same learner run/submit routes are available through group-scoped assigned activity dispatch. Bank routes are available through the generic activity-bank plugin dispatcher; they are not hardcoded as web-design-specific API route files in `apps/api`.
 
-The test-management route is teacher/admin-only for course copies and bank-owner/admin-only for bank activities. It persists the reference bundle plus sample/hidden Playwright tests. Enabled tests must pass against the teacher reference bundle before they are saved. Student run uses enabled sample tests; student submit uses enabled hidden tests.
+The test-management route is teacher/admin-only for course copies and available for inspection with Read and modification with Edit for bank activities. It persists the reference bundle plus sample/hidden Playwright tests. Enabled tests must pass against the teacher reference bundle before they are saved. Student run uses enabled sample tests; student submit uses enabled hidden tests.
 
 The submit flow is:
 

@@ -30,12 +30,13 @@ vi.mock("@cognelo/core", () => ({
   },
   NonRetryableBackgroundJobError: class NonRetryableBackgroundJobError extends Error {},
   assertCanManageActivityBank: mocks.assertManage,
-  deleteBankActivity: mocks.deleteActivity,
+  discardIncompleteBankCopy: mocks.deleteActivity,
   duplicateBankActivity: mocks.duplicateActivity,
   duplicateBankTest: mocks.duplicateTest,
   enqueueBackgroundJob: mocks.enqueue,
   findBankTestByShellActivityId: mocks.findTest,
   getBackgroundJob: vi.fn(),
+  getBankVariationActor: async (id: string) => ({ id, email: "teacher@example.test", name: null, firstName: null, lastName: null, roles: ["teacher"] }),
   getBankActivity: mocks.getActivity,
   getBankActivityVariationGenerationContext: mocks.generationContext,
   getBankTestByActivityId: mocks.getTest,
@@ -176,7 +177,7 @@ describe("activity variation orchestration", () => {
       { bankActivityId: "copy-coding", activityTypeKey: "coding-exercise" }, { bankActivityId: "copy-other", activityTypeKey: "mcq" }
     ] });
     await expect(runVariationJob(user)).rejects.toThrow("Model connection unavailable.");
-    expect(mocks.deleteActivity).toHaveBeenCalledWith(user, "bank-1", "copy-test", { force: true });
+    expect(mocks.deleteActivity).toHaveBeenCalledWith(user, "bank-1", "copy-test");
     expect(mocks.runDeletedHooks).toHaveBeenCalledTimes(2);
   });
 });

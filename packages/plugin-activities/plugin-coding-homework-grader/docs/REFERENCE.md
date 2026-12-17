@@ -1,5 +1,7 @@
 # Programming Homework detailed reference
 
+Bank readers can inspect assignment text, attachments, teacher solution functions, tests and rubrics. Bank readers can load authoring data, attachments, provided files and teacher solution functions. Keep uploads, private saves and generation behind Edit. See [bank access](../../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 The [approved workflow](../../../../docs/CODING_HOMEWORK_SUBMISSION_WORKFLOW.md) records product choices; the [progress record](../../../../docs/CODING_HOMEWORK_IMPLEMENTATION_PROGRESS.md) records local validation and commits. Version-2 preparation is the current student workflow. Legacy ZIP/analysis helpers remain for historical records and tests, but the old final-ZIP POST rejects new submissions.
 
 ## Display name and compatibility
@@ -47,7 +49,7 @@ All routes are under `coding-homework-grader/` and retain the host's course/grou
 | `submitted-file` GET | Read-only frozen source. |
 | `submitted-download` GET; `submitted-check` POST | Current frozen collection as a ZIP, and read-only validation against frozen requirements; optional expected `submissionId`. |
 | `provided-files-download` GET | One owner-authorized ZIP of provided attachments, available during preparation. |
-| `provided-files-workspace` GET/POST/DELETE | Manager-only course/bank provided-file collection, revision-scoped text previews, atomic multi-file/ZIP replacement and confirmed file/all removal. |
+| `provided-files-workspace` GET/POST/DELETE | Course-manager or authorized bank provided-file collection, revision-scoped text previews, atomic multi-file/ZIP replacement and confirmed file/all removal. |
 | `activity-file` GET | Authorized individual attachment; PDFs are inline unless `download=1`. |
 | `challenge-answers` PUT/POST | Serialized autosave and final submission, including server-saved expiry. |
 | `manage-submissions` GET/DELETE/POST | Scoped staff list, whole-hand-in cancellation and `{ action: "reset-challenges", submissionId, reason }` individual reset, including queued work. |

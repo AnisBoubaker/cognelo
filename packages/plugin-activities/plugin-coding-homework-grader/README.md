@@ -1,5 +1,7 @@
 # Plugin: Programming Homework
 
+Bank readers can inspect assignment text, attachments, teacher solution functions, tests and rubrics. See [activity bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 `@cognelo/plugin-coding-homework-grader` provides C and Python homework preparation, immutable hand-in, queued challenge questions, timed/SEB answering and teacher grading, individually or in teams.
 
 Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts.

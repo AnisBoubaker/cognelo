@@ -4,7 +4,7 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import type { PluginRouteDefinition, PluginRouteContext } from "@cognelo/activity-sdk/server";
-import { activityTeamworkEnabled, AppError, assertCanGradeGroup, assertCanManageActivityBank, assertCanManageCourse, getBackgroundJob } from "@cognelo/core";
+import { activityTeamworkEnabled, AppError, assertCanGradeGroup, assertCanManageActivityBank, assertCanViewActivityBank, assertCanManageCourse, getBackgroundJob } from "@cognelo/core";
 import { prisma as corePrisma } from "@cognelo/db";
 import { analyzeCodingHomeworkSubmission } from "./analysis";
 import { saveCodingHomeworkChallengeAnswers } from "./challenge-answers";
@@ -44,9 +44,10 @@ function normalizeReprocessInput(input: unknown) {
   return { locale, submissionId };
 }
 
-export async function resolveOwner(context: PluginRouteContext) {
+export async function resolveOwner(context: PluginRouteContext, readOnly = false) {
   if (context.activityBankId) {
-    await assertCanManageActivityBank(context.user, context.activityBankId);
+    if (readOnly) await assertCanViewActivityBank(context.user, context.activityBankId);
+    else await assertCanManageActivityBank(context.user, context.activityBankId);
     return {
       ownerKind: "bank_activity" as const,
       ownerId: context.activity.id
@@ -63,7 +64,7 @@ export async function resolveOwner(context: PluginRouteContext) {
 
 async function resolveReadableActivityOwner(context: PluginRouteContext) {
   if (context.activityBankId) {
-    return resolveOwner(context);
+    return resolveOwner(context, true);
   }
   requireCourseId(context.courseId);
   if (!context.groupId) {
@@ -120,11 +121,13 @@ async function resolveTeacherSubmissionScope(context: PluginRouteContext) {
 }
 
 export const codingHomeworkAuthoringRoute: PluginRouteDefinition = {
+  bankReadable: true,
+  bankWriteMethods: { PUT: true },
   path: "coding-homework-grader/authoring",
   activityTypeKeys: ["coding-homework-grader"],
   methods: {
     GET: async ({ context }) => {
-      return getCodingHomeworkAuthoring(await resolveOwner(context));
+      return getCodingHomeworkAuthoring(await resolveOwner(context, true));
     },
     PUT: async ({ context, readJson }) => {
       return saveCodingHomeworkAuthoring(await resolveOwner(context), await readJson(), context.courseId ? { user: context.user, courseId: context.courseId, activityId: context.activity.id } : undefined);
@@ -133,6 +136,7 @@ export const codingHomeworkAuthoringRoute: PluginRouteDefinition = {
 };
 
 export const codingHomeworkAssignmentPdfRoute: PluginRouteDefinition = {
+  bankWriteMethods: { POST: true },
   path: "coding-homework-grader/assignment-pdf",
   activityTypeKeys: ["coding-homework-grader"],
   methods: {
@@ -143,6 +147,7 @@ export const codingHomeworkAssignmentPdfRoute: PluginRouteDefinition = {
 };
 
 export const codingHomeworkProvidedFilesRoute: PluginRouteDefinition = {
+  bankWriteMethods: { POST: true, DELETE: true },
   path: "coding-homework-grader/provided-files",
   activityTypeKeys: ["coding-homework-grader"],
   methods: {
@@ -160,11 +165,13 @@ export const codingHomeworkProvidedFilesRoute: PluginRouteDefinition = {
 };
 
 export const codingHomeworkProvidedFilesWorkspaceRoute: PluginRouteDefinition = {
+  bankReadable: true,
+  bankWriteMethods: { POST: true, DELETE: true },
   path: "coding-homework-grader/provided-files-workspace",
   activityTypeKeys: ["coding-homework-grader"],
   methods: {
     GET: async ({ context, request }) => {
-      const owner = await resolveOwner(context);
+      const owner = await resolveOwner(context, true);
       const params = new URL(request.url).searchParams;
       const filePath = params.get("path");
       return filePath !== null
@@ -177,6 +184,7 @@ export const codingHomeworkProvidedFilesWorkspaceRoute: PluginRouteDefinition = 
 };
 
 export const codingHomeworkActivityFileRoute: PluginRouteDefinition = {
+  bankReadable: true,
   path: "coding-homework-grader/activity-file",
   activityTypeKeys: ["coding-homework-grader"],
   learnerAccessPhase: "preparation",
@@ -204,6 +212,7 @@ export const codingHomeworkActivityFileRoute: PluginRouteDefinition = {
 };
 
 export const codingHomeworkProvidedFilesDownloadRoute: PluginRouteDefinition = {
+  bankReadable: true,
   path: "coding-homework-grader/provided-files-download",
   activityTypeKeys: ["coding-homework-grader"],
   learnerAccessPhase: "preparation",
@@ -211,6 +220,7 @@ export const codingHomeworkProvidedFilesDownloadRoute: PluginRouteDefinition = {
 };
 
 export const codingHomeworkRequirementsUploadRoute: PluginRouteDefinition = {
+  bankWriteMethods: { POST: true },
   path: "coding-homework-grader/requirements-upload",
   activityTypeKeys: ["coding-homework-grader"],
   methods: {

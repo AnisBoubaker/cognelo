@@ -1,3 +1,4 @@
+import { bankPermissions, recordBankEvent, requireBankAccess, viewerGrant, visibleBankFilter } from "./activity-bank-access";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { randomUUID } from "node:crypto";
 import {
@@ -36,9 +37,11 @@ type GeneratedKnowledgeConcept = { key: string; title: string; skills: string; m
 type GeneratedKnowledgePrerequisite = { sourceKey: string; requiredKey: string };
 type GeneratedKnowledgeGraph = { concepts: GeneratedKnowledgeConcept[]; prerequisites: GeneratedKnowledgePrerequisite[] };
 
-const subjectInclude = {
+const subjectInclude = (user: CurrentUser) => ({
+  _count: { select: { activityBanks: true } },
   materials: { orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }] },
   activityBanks: {
+    where: visibleBankFilter(user),
     include: {
       owner: { select: { id: true, email: true, name: true } },
       activities: {
@@ -59,12 +62,12 @@ const subjectInclude = {
     orderBy: [{ createdAt: "asc" as const }]
   },
   knowledgePrerequisites: { orderBy: [{ createdAt: "asc" as const }] }
-};
+});
 
 export async function listSubjects(user: CurrentUser) {
   await assertCanManageSubjects(user);
   return prisma.subject.findMany({
-    include: subjectInclude,
+    include: subjectInclude(user),
     orderBy: [{ title: "asc" }, { id: "asc" }]
   });
 }
@@ -81,7 +84,7 @@ export async function getSubject(user: CurrentUser, subjectId: string) {
   await assertCanManageSubjects(user);
   const subject = await prisma.subject.findUnique({
     where: { id: subjectId },
-    include: subjectInclude
+    include: subjectInclude(user)
   });
   if (!subject) {
     throw notFound("Subject");
@@ -102,7 +105,7 @@ export async function createSubject(user: CurrentUser, input: unknown) {
         metadata: data.metadata as Prisma.InputJsonValue,
         createdById: user.id
       },
-      include: subjectInclude
+      include: subjectInclude(user)
     });
     await reconcileMediaAssetReferences(transaction, { subjectId: subject.id }, { description: subject.description }, { actorId: user.id });
     return subject;
@@ -143,7 +146,7 @@ export async function updateSubject(user: CurrentUser, subjectId: string, input:
           programmingLanguage: data.programmingLanguage,
           metadata: data.metadata as Prisma.InputJsonValue | undefined
         },
-        include: subjectInclude
+        include: subjectInclude(user)
       });
       await reconcileMediaAssetReferences(transaction, { subjectId }, { description: subject.description }, { actorId: user.id });
       return subject;
@@ -266,7 +269,7 @@ export async function updateSubject(user: CurrentUser, subjectId: string, input:
         }
       });
     }
-    return transaction.subject.findUniqueOrThrow({ where: { id: subjectId }, include: subjectInclude });
+    return transaction.subject.findUniqueOrThrow({ where: { id: subjectId }, include: subjectInclude(user) });
   });
 }
 
@@ -816,8 +819,9 @@ function layoutGeneratedKnowledgeGraph(graph: GeneratedKnowledgeGraph) {
 export async function listActivityBanks(user: CurrentUser, subjectId?: string) {
   await assertCanBrowseActivityBanks(user);
   const banks = await prisma.activityBank.findMany({
-    where: subjectId ? { subjectId } : undefined,
+    where: { ...visibleBankFilter(user), subjectId },
     include: {
+      grants: viewerGrant(user),
       subject: { include: { knowledgeConcepts: { where: { active: true }, include: { skillRecords: { where: { active: true }, orderBy: { position: "asc" } }, misconceptionRecords: { where: { active: true }, orderBy: { position: "asc" } } }, orderBy: { createdAt: "asc" } }, knowledgePrerequisites: { orderBy: { createdAt: "asc" } } } },
       owner: { select: { id: true, email: true, name: true } },
       activities: {
@@ -828,11 +832,11 @@ export async function listActivityBanks(user: CurrentUser, subjectId?: string) {
     },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }]
   });
-  return banks.map((bank) => ({ ...bank, canManage: isAdmin(user) || bank.ownerId === user.id }));
+  return banks.map(({ grants, ...bank }) => ({ ...bank, ...bankPermissions(user, { ownerId: bank.ownerId, grants }) }));
 }
 
 export async function getActivityBank(user: CurrentUser, activityBankId: string) {
-  await assertCanViewActivityBank(user, activityBankId);
+  const permissions = await assertCanViewActivityBank(user, activityBankId);
   const bank = await prisma.activityBank.findUnique({
     where: { id: activityBankId },
     include: {
@@ -860,7 +864,7 @@ export async function getActivityBank(user: CurrentUser, activityBankId: string)
       bank.activities.filter((activity) => activity.knowledgeConcepts.some((selection) => selection.conceptId === concept.id)).length
     ])
   );
-  return { ...bank, canManage: isAdmin(user) || bank.ownerId === user.id, conceptActivityCounts };
+  return { ...bank, ...permissions, conceptActivityCounts };
 }
 
 export async function createActivityBank(user: CurrentUser, input: unknown) {
@@ -894,9 +898,7 @@ export async function updateActivityBank(user: CurrentUser, activityBankId: stri
   if (!bank) {
     throw notFound("Activity bank");
   }
-  if (!isAdmin(user) && bank.ownerId !== user.id) {
-    throw forbidden();
-  }
+  await assertCanManageActivityBank(user, activityBankId, "canManage");
 
   const data = ActivityBankUpdateSchema.parse(input);
   if (data.subjectId && data.subjectId !== bank.subjectId) {
@@ -907,25 +909,35 @@ export async function updateActivityBank(user: CurrentUser, activityBankId: stri
       });
     }
   }
-  return prisma.activityBank.update({
-    where: { id: activityBankId },
-    data: {
-      subjectId: data.subjectId,
-      title: data.title,
-      description: data.description,
-      ownerId: isAdmin(user) ? data.ownerId : undefined,
-      metadata: data.metadata as Prisma.InputJsonValue | undefined
-    },
-    include: {
-      subject: { include: { knowledgeConcepts: { where: { active: true }, include: { skillRecords: { where: { active: true }, orderBy: { position: "asc" } }, misconceptionRecords: { where: { active: true }, orderBy: { position: "asc" } } }, orderBy: { createdAt: "asc" } }, knowledgePrerequisites: { orderBy: { createdAt: "asc" } } } },
-      owner: { select: { id: true, email: true, name: true } },
-      folders: { orderBy: [{ parentId: "asc" as const }, { position: "asc" as const }, { createdAt: "asc" as const }] },
-      activities: {
-        where: { bankTestItem: null },
-        include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } } },
-        orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }]
-      }
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "ActivityBank" WHERE id = ${activityBankId} FOR UPDATE`;
+    const { ownerId } = await requireBankAccess(user, activityBankId, "canManage", tx);
+    if (isAdmin(user) && data.ownerId && data.ownerId !== ownerId) {
+      await tx.activityBankGrant.deleteMany({ where: { bankId: activityBankId, userId: data.ownerId } });
+      await recordBankEvent(tx, user, activityBankId, "owner", bank, { before: ownerId, after: data.ownerId });
+    } else {
+      await recordBankEvent(tx, user, activityBankId, "settings", bank);
     }
+    return tx.activityBank.update({
+      where: { id: activityBankId },
+      data: {
+        subjectId: data.subjectId,
+        title: data.title,
+        description: data.description,
+        ownerId: isAdmin(user) ? data.ownerId : undefined,
+        metadata: data.metadata as Prisma.InputJsonValue | undefined
+      },
+      include: {
+        subject: { include: { knowledgeConcepts: { where: { active: true }, include: { skillRecords: { where: { active: true }, orderBy: { position: "asc" } }, misconceptionRecords: { where: { active: true }, orderBy: { position: "asc" } } }, orderBy: { createdAt: "asc" } }, knowledgePrerequisites: { orderBy: { createdAt: "asc" } } } },
+        owner: { select: { id: true, email: true, name: true } },
+        folders: { orderBy: [{ parentId: "asc" as const }, { position: "asc" as const }, { createdAt: "asc" as const }] },
+        activities: {
+          where: { bankTestItem: null },
+          include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } } },
+          orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }]
+        }
+      }
+    });
   });
 }
 
@@ -941,7 +953,7 @@ export async function deleteActivityBank(user: CurrentUser, activityBankId: stri
     }
   });
   if (!bank) throw notFound("Activity bank");
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canManage");
   const topLevelActivityCount = bank.activities.filter((activity) => !activity.bankTestItem).length;
 
   if (data.action === "delete" && bank.activities.length && !data.force) {
@@ -959,7 +971,7 @@ export async function deleteActivityBank(user: CurrentUser, activityBankId: stri
     }
     const destination = await prisma.activityBank.findUnique({ where: { id: data.targetActivityBankId! } });
     if (!destination) throw notFound("Destination activity bank");
-    await assertCanManageActivityBank(user, destination.id);
+    await assertCanManageActivityBank(user, destination.id, "canCreate");
     if (destination.subjectId !== bank.subjectId) {
       throw new AppError(400, "ACTIVITY_BANK_SUBJECT_MISMATCH", "Activities can only be moved to a bank under the same subject.");
     }
@@ -975,6 +987,7 @@ export async function deleteActivityBank(user: CurrentUser, activityBankId: stri
             : { bankId: destination.id, folderId: null, position: startingPosition + topLevelOffset++ }
         });
       }
+      await recordBankEvent(transaction, user, destination.id, "moveIn", bank, { count: topLevelActivityCount });
       await transaction.activityBank.delete({ where: { id: activityBankId } });
     });
 
@@ -1022,8 +1035,8 @@ export async function getBankActivity(user: CurrentUser, activityBankId: string,
   return activity;
 }
 
-export async function createBankActivity(user: CurrentUser, activityBankId: string, input: unknown) {
-  await assertCanManageActivityBank(user, activityBankId);
+export async function createBankActivity(user: CurrentUser, activityBankId: string, input: unknown, options: { trustedCourseCopy?: boolean } = {}) {
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const data = BankActivityInputSchema.parse(input);
   if (data.activityTypeKey === "test") {
     throw new AppError(400, "BANK_TEST_CREATION_ROUTE_REQUIRED", "Create a reusable Test through its dedicated authoring flow.");
@@ -1058,7 +1071,7 @@ export async function createBankActivity(user: CurrentUser, activityBankId: stri
     await reconcileMediaAssetReferences(transaction, { bankActivityId: bankActivity.id }, {
       description: bankActivity.description,
       config: bankActivity.config
-    }, { actorId: user.id });
+    }, { actorId: user.id, trustedCopy: options.trustedCourseCopy });
 
     const version = data.lifecycle === "published" ? await transaction.activityVersion.create({
       data: {
@@ -1081,6 +1094,7 @@ export async function createBankActivity(user: CurrentUser, activityBankId: stri
       }, { trustedCopy: true });
     }
 
+    await recordBankEvent(transaction, user, activityBankId, "create", bankActivity);
     return transaction.bankActivity.update({
       where: { id: bankActivity.id },
       data: version ? { currentVersionId: version.id } : {},
@@ -1094,7 +1108,7 @@ export async function createBankActivity(user: CurrentUser, activityBankId: stri
   });
 }
 
-export async function updateBankActivity(user: CurrentUser, bankActivityId: string, input: unknown) {
+export async function updateBankActivity(user: CurrentUser, bankActivityId: string, input: unknown, expectedBankId?: string) {
   const bankActivity = await prisma.bankActivity.findUnique({
     where: { id: bankActivityId },
     include: {
@@ -1106,7 +1120,7 @@ export async function updateBankActivity(user: CurrentUser, bankActivityId: stri
       bankTestDefinition: { select: { id: true } }
     }
   });
-  if (!bankActivity) {
+  if (!bankActivity || (expectedBankId && bankActivity.bankId !== expectedBankId)) {
     throw notFound("Bank activity");
   }
   await assertCanManageActivityBank(user, bankActivity.bankId);
@@ -1199,7 +1213,7 @@ export async function updateBankActivity(user: CurrentUser, bankActivityId: stri
     }, { actorId: user.id });
 
     const updated = await transaction.bankActivity.update({
-      where: { id: bankActivityId },
+      where: { id: bankActivityId, bankId: bankActivity.bankId },
       data: {
         activityTypeId: activityType.id,
         title: nextTitle,
@@ -1228,11 +1242,21 @@ export async function updateBankActivity(user: CurrentUser, bankActivityId: stri
         data: { lifecycle: "draft" }
       });
     }
+    await recordBankEvent(transaction, user, bankActivity.bankId, version ? "publish" : "edit", updated);
     return updated;
   });
 }
 
 export async function deleteBankActivity(user: CurrentUser, activityBankId: string, bankActivityId: string, input: unknown) {
+  return removeBankActivity(user, activityBankId, bankActivityId, input, false);
+}
+
+/** Internal compensation for a failed copy. Never exposed as a client-supplied flag. */
+export async function discardIncompleteBankCopy(user: CurrentUser, activityBankId: string, bankActivityId: string) {
+  return removeBankActivity(user, activityBankId, bankActivityId, { force: false }, true);
+}
+
+async function removeBankActivity(user: CurrentUser, activityBankId: string, bankActivityId: string, input: unknown, discard: boolean) {
   const data = BankActivityDeleteSchema.parse(input);
   const bankActivity = await prisma.bankActivity.findUnique({
     where: { id: bankActivityId },
@@ -1248,7 +1272,11 @@ export async function deleteBankActivity(user: CurrentUser, activityBankId: stri
   if (!bankActivity || bankActivity.bankId !== activityBankId) {
     throw notFound("Bank activity");
   }
-  await assertCanManageActivityBank(user, bankActivity.bankId);
+  if (discard) {
+    if (bankActivity.createdById !== user.id) throw forbidden();
+  } else {
+    await assertCanManageActivityBank(user, bankActivity.bankId, "canDelete");
+  }
 
   if (bankActivity.bankTestItem) {
     throw new AppError(409, "BANK_TEST_ITEM_DELETE_ROUTE_REQUIRED", "Remove this activity from its Test.");
@@ -1271,18 +1299,16 @@ export async function deleteBankActivity(user: CurrentUser, activityBankId: stri
     );
   }
 
-  const deleted = ownedActivities.length
-    ? await prisma.$transaction(async (transaction) => {
-      await transaction.bankActivity.deleteMany({ where: { id: { in: ownedActivities.map((activity) => activity.id) } } });
-      return transaction.bankActivity.delete({
-        where: { id: bankActivityId },
-        include: { activityType: true }
-      });
-    })
-    : await prisma.bankActivity.delete({
-        where: { id: bankActivityId },
-        include: { activityType: true }
-      });
+  const deleted = await prisma.$transaction(async transaction => {
+    if (ownedActivities.length) {
+      await transaction.bankActivity.deleteMany({ where: { id: { in: ownedActivities.map(activity => activity.id) } } });
+    }
+    await recordBankEvent(transaction, user, activityBankId, "delete", bankActivity);
+    return transaction.bankActivity.delete({
+      where: { id: bankActivityId, bankId: activityBankId },
+      include: { activityType: true }
+    });
+  });
 
   return {
     bankActivityId,
@@ -1297,7 +1323,7 @@ export async function deleteBankActivity(user: CurrentUser, activityBankId: stri
 
 export async function duplicateBankActivity(user: CurrentUser, activityBankId: string, bankActivityId: string, input: unknown) {
   const data = BankActivityDuplicateSchema.parse(input);
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const source = await prisma.bankActivity.findUnique({
     where: { id: bankActivityId },
     include: {
@@ -1342,6 +1368,7 @@ export async function duplicateBankActivity(user: CurrentUser, activityBankId: s
       description: duplicate.description,
       config: duplicate.config
     }, { trustedCopy: true });
+    await recordBankEvent(transaction, user, activityBankId, "duplicate", duplicate, { sourceId: bankActivityId });
     return transaction.bankActivity.update({
       where: { id: duplicate.id },
       data: {},
@@ -1400,32 +1427,29 @@ export async function moveBankActivity(user: CurrentUser, activityBankId: string
   });
   if (!source || source.bankId !== activityBankId) throw notFound("Bank activity");
   if (source.bankTestItem) throw new AppError(409, "BANK_TEST_ITEM_MOVE_UNSUPPORTED", "Move the containing Test instead.");
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canDelete");
   if (data.targetActivityBankId === activityBankId) {
     throw new AppError(400, "INVALID_ACTIVITY_BANK_DESTINATION", "Choose a different destination activity bank.");
   }
   const destination = await prisma.activityBank.findUnique({ where: { id: data.targetActivityBankId } });
   if (!destination) throw notFound("Destination activity bank");
-  await assertCanManageActivityBank(user, destination.id);
+  await assertCanManageActivityBank(user, destination.id, "canCreate");
   if (destination.subjectId !== source.bank.subjectId) {
     throw new AppError(400, "ACTIVITY_BANK_SUBJECT_MISMATCH", "Activities can only be moved to a bank under the same subject.");
   }
   const position = await nextBankItemPosition(prisma, destination.id, null);
   const childIds = source.bankTestDefinition?.items.map((item) => item.bankActivityId) ?? [];
-  if (!childIds.length) {
-    return prisma.bankActivity.update({
-      where: { id: bankActivityId },
-      data: { bankId: destination.id, folderId: null, position },
-      include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } }, versions: { where: { lifecycle: "published" }, orderBy: { versionNumber: "desc" } } }
-    });
-  }
   return prisma.$transaction(async (transaction) => {
+    await recordBankEvent(transaction, user, activityBankId, "moveOut", source, { destinationId: destination.id });
+    await recordBankEvent(transaction, user, destination.id, "moveIn", source, { sourceId: activityBankId });
+    if (childIds.length) {
       await transaction.bankActivity.updateMany({
         where: { id: { in: childIds } },
         data: { bankId: destination.id, folderId: null }
       });
+    }
     return transaction.bankActivity.update({
-      where: { id: bankActivityId },
+      where: { id: bankActivityId, bankId: activityBankId },
       data: { bankId: destination.id, folderId: null, position },
       include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } }, versions: { where: { lifecycle: "published" }, orderBy: { versionNumber: "desc" } } }
     });
@@ -1435,16 +1459,20 @@ export async function moveBankActivity(user: CurrentUser, activityBankId: string
 type ActivityBankOrganizationDb = Pick<typeof prisma, "activityBankFolder" | "bankActivity">;
 
 export async function createActivityBankFolder(user: CurrentUser, activityBankId: string, input: unknown) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const data = ActivityBankFolderInputSchema.parse(input);
   await assertValidActivityBankFolder(prisma, activityBankId, data.parentId);
-  return prisma.activityBankFolder.create({
-    data: {
-      bankId: activityBankId,
-      parentId: data.parentId ?? null,
-      title: data.title,
-      position: data.position ?? await nextBankItemPosition(prisma, activityBankId, data.parentId ?? null)
-    }
+  return prisma.$transaction(async tx => {
+    const item = await tx.activityBankFolder.create({
+      data: {
+        bankId: activityBankId,
+        parentId: data.parentId ?? null,
+        title: data.title,
+        position: data.position ?? await nextBankItemPosition(tx, activityBankId, data.parentId ?? null)
+      }
+    });
+    await recordBankEvent(tx, user, activityBankId, "createFolder", item);
+    return item;
   });
 }
 
@@ -1470,18 +1498,22 @@ export async function updateActivityBankFolder(
       }
     }
   }
-  return prisma.activityBankFolder.update({
-    where: { id: folderId },
-    data: {
-      ...(data.title !== undefined ? { title: data.title } : {}),
-      ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
-      ...(data.position !== undefined ? { position: data.position } : {})
-    }
+  return prisma.$transaction(async tx => {
+    const item = await tx.activityBankFolder.update({
+      where: { id: folderId },
+      data: {
+        ...(data.title !== undefined ? { title: data.title } : {}),
+        ...(data.parentId !== undefined ? { parentId: data.parentId } : {}),
+        ...(data.position !== undefined ? { position: data.position } : {})
+      }
+    });
+    await recordBankEvent(tx, user, activityBankId, "editFolder", item);
+    return item;
   });
 }
 
 export async function deleteActivityBankFolder(user: CurrentUser, activityBankId: string, folderId: string) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canDelete");
   const folder = await prisma.activityBankFolder.findFirst({ where: { id: folderId, bankId: activityBankId } });
   if (!folder) throw notFound("Activity bank folder");
   const descendantIds = await collectActivityBankFolderDescendantIds(prisma, folderId);
@@ -1499,6 +1531,7 @@ export async function deleteActivityBankFolder(user: CurrentUser, activityBankId
         data: { folderId: null, position: startingPosition + index }
       });
     }
+    await recordBankEvent(transaction, user, activityBankId, "deleteFolder", folder);
     await transaction.activityBankFolder.delete({ where: { id: folderId } });
   });
   return { activityCount: activities.length };
@@ -1521,13 +1554,17 @@ export async function updateBankActivityPlacement(
   if (data.folderId !== undefined) {
     await assertValidActivityBankFolder(prisma, activityBankId, data.folderId);
   }
-  return prisma.bankActivity.update({
-    where: { id: bankActivityId },
-    data: {
-      ...(data.folderId !== undefined ? { folderId: data.folderId } : {}),
-      ...(data.position !== undefined ? { position: data.position } : {})
-    },
-    include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } }, versions: { where: { lifecycle: "published" }, orderBy: { versionNumber: "desc" } } }
+  return prisma.$transaction(async tx => {
+    const item = await tx.bankActivity.update({
+      where: { id: bankActivityId, bankId: activityBankId },
+      data: {
+        ...(data.folderId !== undefined ? { folderId: data.folderId } : {}),
+        ...(data.position !== undefined ? { position: data.position } : {})
+      },
+      include: { activityType: true, currentVersion: true, knowledgeConcepts: { include: { concept: true } }, versions: { where: { lifecycle: "published" }, orderBy: { versionNumber: "desc" } } }
+    });
+    await recordBankEvent(tx, user, activityBankId, "placement", item);
+    return item;
   });
 }
 
@@ -1602,23 +1639,15 @@ async function assertCanCreateActivityBank(user: CurrentUser) {
   throw forbidden();
 }
 
-export async function assertCanViewActivityBank(user: CurrentUser, activityBankId: string) {
-  await assertCanBrowseActivityBanks(user);
-  const bank = await prisma.activityBank.findUnique({ where: { id: activityBankId } });
-  if (!bank) {
-    throw notFound("Activity bank");
-  }
+export function assertCanViewActivityBank(user: CurrentUser, activityBankId: string) {
+  return requireBankAccess(user, activityBankId, "canRead");
 }
 
-export async function assertCanManageActivityBank(user: CurrentUser, activityBankId: string) {
-  const bank = await prisma.activityBank.findUnique({ where: { id: activityBankId } });
-  if (!bank) {
-    throw notFound("Activity bank");
-  }
-  if (isAdmin(user) || bank.ownerId === user.id) {
-    return;
-  }
-  throw forbidden();
+// The existing plugin authoring guard applies to edits within a bank.
+export function assertCanManageActivityBank(
+  user: CurrentUser, activityBankId: string, permission: "canEdit" | "canCreate" | "canDelete" | "canManage" = "canEdit"
+) {
+  return requireBankAccess(user, activityBankId, permission);
 }
 
 async function resolveActivityType(activityTypeKey: string) {

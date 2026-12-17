@@ -5,6 +5,7 @@ vi.mock("./media-assets", () => ({ reconcileMediaAssetReferences: vi.fn() }));
 
 const mockPrisma = vi.hoisted(() => {
   const transaction = {
+    activityBankEvent: { create: vi.fn() },
     activity: { update: vi.fn() },
     activityVersion: { create: vi.fn() },
     bankActivity: { update: vi.fn() },
@@ -40,7 +41,10 @@ const linkedActivity = {
 };
 
 describe("course activity bank sync", () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockPrisma.activityBank.findUnique.mockResolvedValue({ id: "bank-1", ownerId: "owner-1" });
+  });
 
   it("reports divergence when both copies changed", async () => {
     mockPrisma.activity.findFirst.mockResolvedValue({ ...linkedActivity, title: "Local quiz" });

@@ -2,11 +2,12 @@ import { lockActivityTeamwork } from "./activity-teamwork";
 import { withActivityAuthoringChange } from "./activity-authoring-live";
 import { initialSubmissionStageMetadata } from "./activity-submission-stages";
 import { getActivityDefinition, getActivityPluginForActivityType, isCoreActivityType, listActivityDefinitions } from "@cognelo/activity-sdk";
-import { ActivityInputSchema, ActivityUpdateSchema, CourseActivityBankSyncSchema, CourseActivityDuplicateSchema } from "@cognelo/contracts";
+import { RecordIdSchema, ActivityInputSchema, ActivityUpdateSchema, CourseActivityBankSyncSchema, CourseActivityDuplicateSchema } from "@cognelo/contracts";
 import { Prisma, prisma } from "@cognelo/db";
 import type { CurrentUser } from "@cognelo/contracts";
 import { assertCanManageCourse, assertCanViewCourseGradebook } from "./authorization";
-import { assertCanManageActivityBank } from "./subjects";
+import { assertCanViewActivityBank, assertCanManageActivityBank, createBankActivity } from "./subjects";
+import { recordBankEvent } from "./activity-bank-access";
 import { AppError, notFound } from "./errors";
 import { assertActivityTypeAvailable, ensureCoreActivityTypes, getEnabledActivityPluginKeys } from "./plugins";
 import { assertValidConceptSelections, conceptSelectionCreates, selectionsFromLegacyIds, selectionsFromStoredLinks } from "./activity-knowledge-concepts";
@@ -40,7 +41,7 @@ export async function getActivity(user: CurrentUser, courseId: string, activityI
   await assertCanManageCourse(user, courseId);
   const activity = await prisma.activity.findFirst({
     where: { id: activityId, courseId },
-    include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+    include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
   });
   if (!activity) {
     throw notFound("Activity");
@@ -71,7 +72,7 @@ export async function listActivities(user: CurrentUser, courseId: string) {
   await assertCanManageCourse(user, courseId);
   return prisma.activity.findMany({
     where: { courseId, testItem: null },
-    include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } },
+    include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }]
   });
 }
@@ -123,7 +124,7 @@ export async function createActivity(user: CurrentUser, courseId: string, input:
         createdById: user.id,
         knowledgeConcepts: { create: conceptSelectionCreates(knowledgeConceptSelections) }
       },
-      include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
     });
     await reconcileMediaAssetReferences(tx, { activityId: activity.id }, {
       description: activity.description,
@@ -174,6 +175,8 @@ async function createCourseActivityFromBankVersion(
   if (!version) {
     throw notFound("Activity version");
   }
+  if (data.bankActivityId && data.bankActivityId !== version.bankActivityId) throw notFound("Activity version");
+  await assertCanViewActivityBank(user, version.bankActivity.bankId);
   await assertActivityTypeAvailable(version.activityType.key);
   if (version.lifecycle !== "published") {
     throw new AppError(400, "BANK_ACTIVITY_NOT_PUBLISHED", "Publish this bank activity before adding it to a course.");
@@ -202,7 +205,7 @@ async function createCourseActivityFromBankVersion(
         createdById: user.id,
         knowledgeConcepts: { create: conceptSelectionCreates(selectionsFromStoredLinks(version.knowledgeConcepts)) }
       },
-      include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
     });
     await reconcileMediaAssetReferences(tx, { activityId: activity.id }, {
       description: activity.description,
@@ -229,8 +232,7 @@ export async function updateActivity(user: CurrentUser, courseId: string, activi
     where: { id: activityId, courseId },
     include: {
       activityType: true,
-      bankActivity: true,
-      activityVersion: true,
+      activityVersion: { select: { id: true, versionNumber: true } },
       knowledgeConcepts: true,
       testItem: { select: { test: { select: { activityId: true } } } }
     }
@@ -289,7 +291,7 @@ export async function updateActivity(user: CurrentUser, courseId: string, activi
           create: conceptSelectionCreates(nextKnowledgeConceptSelections)
         }
       },
-      include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
     });
     await reconcileMediaAssetReferences(tx, { activityId }, {
       description: updatedActivity.description,
@@ -355,7 +357,7 @@ export async function duplicateCourseActivity(user: CurrentUser, courseId: strin
           }))
         }
       },
-      include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
     });
     await reconcileMediaAssetReferences(transaction, { activityId: activity.id }, {
       description: activity.description,
@@ -377,6 +379,45 @@ export async function duplicateCourseActivity(user: CurrentUser, courseId: strin
   });
 }
 
+export async function createBankCopyFromCourse(user: CurrentUser, courseId: string, activityId: string, input: unknown) {
+  const bankId = RecordIdSchema.parse(input);
+  await assertCanManageCourse(user, courseId);
+  await assertCanManageActivityBank(user, bankId, "canCreate");
+  const source = await prisma.activity.findFirst({
+    where: { id: activityId, courseId, testItem: null },
+    include: { course: { select: { subjectId: true } }, activityType: true, knowledgeConcepts: true }
+  });
+  if (!source) throw notFound("Activity");
+  if (source.bankActivityId || source.activityVersionId || isCoreActivityType(source.activityType.key)) {
+    throw new AppError(409, "BANK_COPY_UNAVAILABLE", "Use the existing bank link or the Test publishing action.");
+  }
+  const bank = await prisma.activityBank.findUnique({ where: { id: bankId }, select: { subjectId: true } });
+  if (bank?.subjectId !== source.course.subjectId) {
+    throw new AppError(400, "ACTIVITY_BANK_SUBJECT_MISMATCH", "Choose a bank belonging to the course subject.");
+  }
+  const copy = await createBankActivity(user, bankId, {
+    title: source.title, description: source.description, activityTypeKey: source.activityType.key,
+    config: source.config, metadata: syncMetadata(source.metadata), lifecycle: "published",
+    knowledgeConceptSelections: selectionsFromStoredLinks(source.knowledgeConcepts)
+  }, { trustedCourseCopy: true });
+  return { source, copy };
+}
+
+export async function linkCourseActivityToBank(user: CurrentUser, source: { id: string; courseId: string; updatedAt: Date; metadata: unknown },
+  copy: { id: string; bankId: string; currentVersion: { id: string; versionNumber: number } | null }) {
+  await assertCanManageCourse(user, source.courseId);
+  await assertCanManageActivityBank(user, copy.bankId, "canCreate");
+  if (!copy.currentVersion) throw notFound("Published activity version");
+  const { count } = await prisma.activity.updateMany({
+    where: { id: source.id, courseId: source.courseId, updatedAt: source.updatedAt, bankActivityId: null, activityVersionId: null },
+    data: {
+      bankActivityId: copy.id, activityVersionId: copy.currentVersion.id,
+      metadata: { ...(source.metadata as Prisma.InputJsonObject), activityVersionNumber: copy.currentVersion.versionNumber }
+    }
+  });
+  if (!count) throw new AppError(409, "BANK_COPY_STALE", "The course activity changed. Reload and try again.");
+}
+
 type ActivityBankSyncStatus = "in_sync" | "course_ahead" | "bank_ahead" | "diverged";
 
 export async function getCourseActivityBankSyncStatus(user: CurrentUser, courseId: string, activityId: string) {
@@ -385,6 +426,7 @@ export async function getCourseActivityBankSyncStatus(user: CurrentUser, courseI
   if (source.activityType.key === "test") {
     throw new AppError(409, "TEST_BANK_SYNC_ROUTE_REQUIRED", "Test synchronization uses its compound activity lifecycle.");
   }
+  const permissions = await assertCanViewActivityBank(user, source.bankActivity!.bankId);
   const latestVersion = await prisma.activityVersion.findFirst({
     where: { bankActivityId: source.bankActivityId!, lifecycle: "published" },
     orderBy: { versionNumber: "desc" },
@@ -405,7 +447,7 @@ export async function getCourseActivityBankSyncStatus(user: CurrentUser, courseI
     status,
     attemptCount,
     retrievalAllowed: attemptCount === 0,
-    canWriteToBank: user.roles.includes("admin") || source.bankActivity!.bank.ownerId === user.id,
+    canWriteToBank: permissions.canEdit,
     originalVersion: { id: source.activityVersion!.id, versionNumber: source.activityVersion!.versionNumber },
     latestVersion: { id: latestVersion.id, versionNumber: latestVersion.versionNumber }
   };
@@ -419,6 +461,7 @@ export async function syncCourseActivityWithBank(user: CurrentUser, courseId: st
     throw new AppError(409, "TEST_BANK_SYNC_ROUTE_REQUIRED", "Test synchronization uses its compound activity lifecycle.");
   }
   if (data.action !== "publish_to_bank") {
+    await assertCanViewActivityBank(user, source.bankActivity!.bankId);
     const attemptCount = await prisma.activityAttempt.count({ where: { activityId } });
     if (attemptCount > 0) {
       throw new AppError(409, "ACTIVITY_BANK_SYNC_ATTEMPTS_LOCKED", "This course activity cannot retrieve bank content after an attempt has been created.", { attemptCount });
@@ -463,7 +506,7 @@ export async function syncCourseActivityWithBank(user: CurrentUser, courseId: st
         config: version.config
       }, { trustedCopy: true });
       await tx.bankActivity.update({
-        where: { id: source.bankActivityId! },
+        where: { id: source.bankActivityId!, bankId: source.bankActivity!.bankId },
         data: {
           activityTypeId: source.activityTypeId,
           title: source.title,
@@ -482,8 +525,9 @@ export async function syncCourseActivityWithBank(user: CurrentUser, courseId: st
       const activity = await tx.activity.update({
         where: { id: activityId },
         data: { activityVersionId: version.id, metadata: { ...syncMetadata(source.metadata), activityVersionNumber: version.versionNumber } as Prisma.InputJsonValue },
-        include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+        include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
       });
+      await recordBankEvent(tx, user, source.bankActivity!.bankId, "publish", { id: source.bankActivityId!, title: source.title });
       return { action: data.action, activity, version };
     });
   }
@@ -519,7 +563,7 @@ export async function syncCourseActivityWithBank(user: CurrentUser, courseId: st
         metadata: { ...syncMetadata(targetVersion.metadata), activityVersionNumber: targetVersion.versionNumber } as Prisma.InputJsonValue,
         knowledgeConcepts: { deleteMany: {}, create: conceptSelectionCreates(selectionsFromStoredLinks(targetVersion.knowledgeConcepts)) }
       },
-      include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } }
     });
     await reconcileMediaAssetReferences(tx, { activityId }, {
       description: targetVersion.description,

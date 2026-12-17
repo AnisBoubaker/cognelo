@@ -8,8 +8,10 @@ import { useNotifications } from "@cognelo/activity-ui";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useBankAccess } from "@/lib/use-bank-access";
 import { AppShell } from "@/components/app-shell";
 import { ActivityEditorTabs } from "@/components/activity-editor-tabs";
+import { BankActivityInspection } from "@/components/bank-activity-inspection";
 import { BankTestActivityView } from "@/components/bank-test-activity-view";
 import type { ActivityKnowledgeConceptSelection } from "@cognelo/contracts";
 import { api, type ActivityBank, type ActivityDefinition, type ActivityType, type BankActivity } from "@/lib/api";
@@ -35,6 +37,7 @@ export default function BankActivityAuthoringPage() {
   const { locale, t } = useI18n();
   const notifications = useNotifications();
   const [bank, setBank] = useState<ActivityBank | null>(null);
+  useBankAccess(activityBankId, setBank);
   const [activity, setActivity] = useState<BankActivity | null>(null);
   const [activityDefinitions, setActivityDefinitions] = useState<ActivityDefinition[]>([]);
   const [hasQuestionAuthoringAgent, setHasQuestionAuthoringAgent] = useState(false);
@@ -136,7 +139,7 @@ export default function BankActivityAuthoringPage() {
   }
 
   function renderAuthoring() {
-    if (!renderedActivity) {
+    if (!renderedActivity || !bank) {
       return <p>{t("common.loading")}</p>;
     }
 
@@ -203,7 +206,8 @@ export default function BankActivityAuthoringPage() {
             </div>
           </div>
 
-          {activity ? (
+          {bank && !bank.canEdit ? <span className="metadata-badge">{t("bankAccess.readOnly")}</span> : null}
+          {activity && bank?.canEdit ? (
             <div className="field" style={{ maxWidth: 360 }}>
               <HelpLabel help={<>
             {t("bankActivityPage.versionNote")}
@@ -223,7 +227,9 @@ export default function BankActivityAuthoringPage() {
           ) : null}
         </section>
 
-        {activity && activity.activityType.key !== "test" ? (
+        {activity && bank && !bank.canEdit && activity.activityType.key !== "test" ? (
+          <BankActivityInspection key={activity.id} activity={activity} />
+        ) : bank && activity && activity.activityType.key !== "test" ? (
           <ActivityEditorTabs
             concepts={bank?.subject?.knowledgeConcepts ?? []}
             prerequisites={bank?.subject?.knowledgePrerequisites ?? []}

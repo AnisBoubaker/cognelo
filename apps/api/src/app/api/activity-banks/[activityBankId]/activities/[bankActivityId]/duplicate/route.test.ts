@@ -15,7 +15,7 @@ vi.mock("@cognelo/core", () => ({
   findBankTestByShellActivityId: mocks.findTest,
   duplicateBankTest: mocks.duplicateTest,
   duplicateBankActivity: mocks.duplicateActivity,
-  deleteBankActivity: mocks.deleteActivity
+  discardIncompleteBankCopy: mocks.deleteActivity
 }));
 vi.mock("@cognelo/activity-sdk/server", () => ({
   runBankActivityDuplicatedHooks: mocks.duplicateHook,
@@ -71,7 +71,7 @@ describe("duplicate reusable bank Test route", () => {
       params: Promise.resolve({ activityBankId: "bank-1", bankActivityId: "test-shell-1" })
     })).rejects.toThrow("private copy failed");
 
-    expect(mocks.deleteActivity).toHaveBeenCalledWith(expect.anything(), "bank-1", "copy-shell-1", { force: true });
+    expect(mocks.deleteActivity).toHaveBeenCalledWith(expect.anything(), "bank-1", "copy-shell-1");
     expect(mocks.deleteHook).toHaveBeenCalledWith(expect.objectContaining({ bankActivityId: "copy-child-1" }));
   });
 });

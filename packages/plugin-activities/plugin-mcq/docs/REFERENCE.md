@@ -1,5 +1,7 @@
 # MCQ Detailed Reference
 
+Bank readers see the rendered questions and marked correct choices. The host renders the bank answer key for authorized readers. Keep generation and changes behind Edit. See [bank access](../../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 This document is the detailed reference for the MCQ plugin.
 
 ## Purpose

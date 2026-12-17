@@ -29,6 +29,8 @@ import {
 import { prisma, type Prisma } from "@cognelo/db";
 
 export const webDesignExerciseTestsRoute: PluginRouteDefinition = {
+  bankReadable: true,
+  bankWriteMethods: { PUT: true },
   path: "web-design-coding-exercises/tests",
   activityTypeKeys: ["web-design-coding-exercise"],
   courseAuthorization: { GET: "view_gradebook" },
@@ -72,6 +74,7 @@ export const webDesignExerciseTestsRoute: PluginRouteDefinition = {
 };
 
 export const webDesignExerciseExpectedResultRoute: PluginRouteDefinition = {
+  bankReadable: true,
   path: "web-design-coding-exercises/expected-result",
   activityTypeKeys: ["web-design-coding-exercise"],
   methods: {

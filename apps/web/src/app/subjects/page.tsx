@@ -171,7 +171,7 @@ export default function SubjectsPage() {
           <ul className="catalog-list" role="list">
             {visibleSubjects.map((subject) => {
               const href = `/subjects/${subject.id}`;
-              const banks = subject.activityBanks?.length;
+              const banks = subject._count?.activityBanks ?? subject.activityBanks?.length;
               const courses = subject.courses?.length;
               const actions: MenuAction[] = [
                 { id: "view", label: t("subjects.view"), icon: "visible", href },

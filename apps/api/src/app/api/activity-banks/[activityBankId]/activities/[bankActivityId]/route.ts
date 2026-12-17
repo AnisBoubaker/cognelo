@@ -20,8 +20,8 @@ export async function GET(_request: NextRequest, { params }: Params) {
 export async function PATCH(request: NextRequest, { params }: Params) {
   return handleRoute(async () => {
     const user = await requireUser();
-    const { bankActivityId } = await params;
-    return json({ activity: await updateBankActivity(user, bankActivityId, await readJson(request)) });
+    const { activityBankId, bankActivityId } = await params;
+    return json({ activity: await updateBankActivity(user, bankActivityId, await readJson(request), activityBankId) });
   });
 }
 

@@ -66,6 +66,7 @@ vi.mock("@cognelo/activity-sdk", () => ({
 
 vi.mock("./activity-authoring-live", () => ({ withActivityAuthoringChange: vi.fn(async (_user, _course, _activity, _input, mutate) => mutate(tx)) }));
 vi.mock("./authorization", () => authMocks);
+vi.mock("./subjects", () => ({ assertCanViewActivityBank: vi.fn() }));
 vi.mock("./plugins", () => pluginMocks);
 
 const { createActivity, deleteActivity, getActivity, getActivityDeletionImpact, listActivities } = await import("./activities");

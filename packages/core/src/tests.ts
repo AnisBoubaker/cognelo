@@ -12,11 +12,11 @@ import { getTestLayout, moveTestLayoutQuestion, prepareTestLayoutSettings, remap
 import { withCourseActivityTimeLimitDefault } from "./activity-assignment-policy";
 
 const testInclude = {
-  activity: { include: { activityType: true, bankActivity: true, activityVersion: true } },
+  activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } },
   items: {
     where: { removedAt: null },
     include: {
-      activity: { include: { activityType: true, bankActivity: true, activityVersion: true } }
+      activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } }
     },
     orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }]
   }
@@ -392,7 +392,7 @@ export async function deleteTest(
 async function findTestItem(courseId: string, testActivityId: string, testItemId: string) {
   const item = await prisma.testItem.findFirst({
     where: { id: testItemId, removedAt: null, test: { courseId, activityId: testActivityId } },
-    include: { activity: { include: { activityType: true, bankActivity: true, activityVersion: true } } }
+    include: { activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } } }
   });
   if (!item) {
     throw notFound("Test item");

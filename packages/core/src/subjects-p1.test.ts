@@ -4,18 +4,22 @@ import type { CurrentUser } from "@cognelo/contracts";
 vi.mock("./media-assets", () => ({ reconcileMediaAssetReferences: vi.fn() }));
 
 const tx = vi.hoisted(() => ({
+  $queryRaw: vi.fn(),
+  activityBank: { findUnique: vi.fn(), update: vi.fn() },
+  activityBankEvent: { create: vi.fn() },
   subject: {
     create: vi.fn(),
     update: vi.fn()
   },
   activityBankFolder: {
+    findFirst: vi.fn(), create: vi.fn(), update: vi.fn(),
     delete: vi.fn()
   },
   activityVersion: {
     create: vi.fn()
   },
   bankActivity: {
-    create: vi.fn(),
+    findFirst: vi.fn(), create: vi.fn(),
     update: vi.fn()
   }
 }));
@@ -109,6 +113,10 @@ const teacherUser: CurrentUser = {
 describe("subject and activity bank services", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tx.activityBank.findUnique.mockImplementation((...args) => mockPrisma.activityBank.findUnique(...args));
+    tx.activityBank.update.mockImplementation((...args) => mockPrisma.activityBank.update(...args));
+    tx.activityBankFolder.create.mockImplementation((...args) => mockPrisma.activityBankFolder.create(...args));
+    tx.activityBankFolder.update.mockImplementation((...args) => mockPrisma.activityBankFolder.update(...args));
     mockPrisma.$transaction.mockImplementation(async (handler: (transaction: typeof tx) => unknown) => handler(tx));
     mockPrisma.activityBankFolder.findFirst.mockResolvedValue(null);
     mockPrisma.activityBankFolder.findMany.mockResolvedValue([]);
@@ -160,7 +168,7 @@ describe("subject and activity bank services", () => {
   it("filters activity banks by subject and lets admins assign bank owners", async () => {
     mockPrisma.activityBank.findMany.mockResolvedValue([]);
     await listActivityBanks(teacherUser, "subject-1");
-    expect(mockPrisma.activityBank.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { subjectId: "subject-1" } }));
+    expect(mockPrisma.activityBank.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { subjectId: "subject-1", OR: [{ ownerId: teacherUser.id }, { grants: { some: { userId: teacherUser.id } } }] } }));
 
     mockPrisma.activityBank.create.mockResolvedValue({ id: "bank-1" });
     await createActivityBank(adminUser, {
@@ -366,10 +374,10 @@ describe("subject and activity bank services", () => {
     mockPrisma.activityBank.findUnique.mockResolvedValue({ id: "bank-1", ownerId: "teacher-1" });
     mockPrisma.activityBankFolder.findFirst.mockResolvedValue({ id: "folder-1", bankId: "bank-1" });
     mockPrisma.bankActivity.findFirst.mockResolvedValue({ id: "activity-1", bankId: "bank-1" });
-    mockPrisma.bankActivity.update.mockResolvedValue({ id: "activity-1", folderId: "folder-1", position: 2 });
+    tx.bankActivity.update.mockResolvedValue({ id: "activity-1", folderId: "folder-1", position: 2 });
 
     await updateBankActivityPlacement(teacherUser, "bank-1", "activity-1", { folderId: "folder-1", position: 2 });
-    expect(mockPrisma.bankActivity.update).toHaveBeenCalledWith(expect.objectContaining({
+    expect(tx.bankActivity.update).toHaveBeenCalledWith(expect.objectContaining({
       data: { folderId: "folder-1", position: 2 }
     }));
     expect(tx.activityVersion.create).not.toHaveBeenCalled();

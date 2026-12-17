@@ -10,12 +10,13 @@ import {
   AppError,
   NonRetryableBackgroundJobError,
   assertCanManageActivityBank,
-  deleteBankActivity,
+  discardIncompleteBankCopy,
   duplicateBankActivity,
   duplicateBankTest,
   enqueueBackgroundJob,
   findBankTestByShellActivityId,
   getBackgroundJob,
+  getBankVariationActor,
   getBankActivity,
   getBankActivityVariationGenerationContext,
   getBankTestByActivityId,
@@ -65,7 +66,7 @@ export async function enqueueActivityVariation(
 ) {
   registerActivityVariationBackgroundJobs();
   const input = createVariationSchema.parse(rawInput);
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const source = await getBankActivity(user, activityBankId, bankActivityId);
   if (source.bankTestItem) {
     throw new AppError(409, "BANK_TEST_ITEM_VARIATION_UNSUPPORTED", "Create a variation of the containing Test instead.");
@@ -115,7 +116,7 @@ export async function getActivityVariationJob(
   bankActivityId: string,
   jobId: string
 ) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const job = await getBackgroundJob(jobId);
   if (
     !job ||
@@ -133,7 +134,8 @@ async function processActivityVariation(job: BackgroundJobRecord) {
   const payload = normalizePayload(job.payload);
   let createdBankActivityId: string | null = null;
   try {
-    await assertCanManageActivityBank(payload.user, payload.activityBankId);
+    payload.user = await getBankVariationActor(payload.user.id);
+    await assertCanManageActivityBank(payload.user, payload.activityBankId, "canCreate");
     await reportJobProgress(job.id, { completed: 0, fraction: 0, stage: "duplicating", step: "content", total: progressTotal(job) });
     const isTest = Boolean(await findBankTestByShellActivityId(payload.bankActivityId));
     let copies: Array<{ sourceBankActivityId: string; bankActivityId: string; activityTypeKey: string }>;
@@ -219,6 +221,7 @@ async function processActivityVariation(job: BackgroundJobRecord) {
       });
     }
 
+    await assertCanManageActivityBank(payload.user, payload.activityBankId, "canCreate");
     const createdActivity = createdBankActivityId
       ? await getBankActivity(payload.user, payload.activityBankId, createdBankActivityId)
       : null;
@@ -253,7 +256,7 @@ async function processActivityVariation(job: BackgroundJobRecord) {
 }
 
 export async function cleanupVariation(user: CurrentUser, activityBankId: string, bankActivityId: string) {
-  const deleted = await deleteBankActivity(user, activityBankId, bankActivityId, { force: true });
+  const deleted = await discardIncompleteBankCopy(user, activityBankId, bankActivityId);
   const failures: string[] = [];
   for (const activity of deleted.deletedActivities ?? []) {
     let lastError: unknown = null;

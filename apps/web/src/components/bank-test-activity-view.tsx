@@ -157,29 +157,29 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
       <AuthoringSection title={getAuthoringCopy(locale).assessmentDetails} icon="settings" headingLevel={2}>
         <div className="field">
           <label htmlFor="bank-test-title">Title</label>
-          <input id="bank-test-title" value={title} disabled={busy} onChange={(event) => setTitle(event.target.value)} />
+          <input id="bank-test-title" value={title} disabled={busy || !bank.canEdit} onChange={(event) => setTitle(event.target.value)} />
         </div>
         <div className="field">
           <label htmlFor="bank-test-description">Instructions shown to students</label>
-          <RichTextEditor id="bank-test-description" value={description} disabled={busy} locale={locale} onChange={setDescription} />
+          <RichTextEditor id="bank-test-description" value={description} disabled={busy || !bank.canEdit} locale={locale} onChange={setDescription} />
         </div>
         <div className="form-grid-two">
           <div className="field">
             <HelpLabel help={<>Copied when this Test is added to a course. Existing course settings stay independent.</>}><label htmlFor="bank-test-time-limit">Default course time limit in minutes (optional)</label></HelpLabel>
-            <input id="bank-test-time-limit" min={1} type="number" value={settings.timeLimitMinutes ?? ""} disabled={busy} onChange={(event) => setTest({ ...test, settings: { ...settings, timeLimitMinutes: event.target.value ? Number(event.target.value) : null } })} />
+            <input id="bank-test-time-limit" min={1} type="number" value={settings.timeLimitMinutes ?? ""} disabled={busy || !bank.canEdit} onChange={(event) => setTest({ ...test, settings: { ...settings, timeLimitMinutes: event.target.value ? Number(event.target.value) : null } })} />
 
           </div>
           <div className="field">
             <label htmlFor="bank-test-navigation">Navigation</label>
-            <select id="bank-test-navigation" value={settings.navigationMode} disabled={busy} onChange={(event) => setTest({ ...test, settings: { ...settings, navigationMode: event.target.value as "free" | "sequential" } })}>
+            <select id="bank-test-navigation" value={settings.navigationMode} disabled={busy || !bank.canEdit} onChange={(event) => setTest({ ...test, settings: { ...settings, navigationMode: event.target.value as "free" | "sequential" } })}>
               <option value="free">Students may move freely</option>
               <option value="sequential">Sequential</option>
             </select>
           </div>
         </div>
-        <ToggleSwitch locale={locale} label={t("testComposition.randomize")} checked={settings.randomizeItems} disabled={busy} onChange={randomizeItems => setTest({ ...test, settings: { ...settings, randomizeItems } })} />
-        <ToggleSwitch locale={locale} label={"Allow students to resume an unfinished attempt"} checked={settings.allowResume} disabled={busy} onChange={allowResume => setTest({ ...test, settings: { ...settings, allowResume } })} />
-        <EditActionBar
+        <ToggleSwitch locale={locale} label={t("testComposition.randomize")} checked={settings.randomizeItems} disabled={busy || !bank.canEdit} onChange={randomizeItems => setTest({ ...test, settings: { ...settings, randomizeItems } })} />
+        <ToggleSwitch locale={locale} label={"Allow students to resume an unfinished attempt"} checked={settings.allowResume} disabled={busy || !bank.canEdit} onChange={allowResume => setTest({ ...test, settings: { ...settings, allowResume } })} />
+        {bank.canEdit ? <EditActionBar
           isDirty={hasUnsavedSettings}
           isSaving={busy}
           savedLabel="Everything is saved."
@@ -194,7 +194,7 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
           }}
           onSave={saveSettings}
           saveDisabled={!title.trim()}
-          secondaryActions={(
+          secondaryActions={bank.canCreate && (
             <button className="button secondary" disabled={busy || hasUnsavedSettings} type="button" onClick={async () => {
               setBusy(true);
               setDuplicating(true);
@@ -210,14 +210,14 @@ export function BankTestActivityView({ activity, bank, locale, onActivityUpdated
               }
             }}><AppIcon name="duplicate" /> Duplicate Test</button>
           )}
-        />
+        /> : null}
       </AuthoringSection>
 
       <AuthoringSection title={t("testComposition.heading")} icon="assign" tone="violet" headingLevel={2}>
-        {bank.canManage ? <div className="row wrap"><TestAiGradingInstructionsAction scope="bank" ownerId={bank.id}
+        {bank.canEdit ? <div className="row wrap"><TestAiGradingInstructionsAction scope="bank" ownerId={bank.id}
           activityId={activity.id} disabled={busy || hasUnsavedSettings} onApplied={refresh} /></div> : null}
         <TestCompositionEditor scope="bank" ownerId={bank.id} activityId={activity.id} items={test.items}
-          layout={test.settings.layout} canManage={bank.canManage === true} disabled={busy || hasUnsavedSettings}
+          layout={test.settings.layout} canManage={bank.canEdit === true} canCreate={bank.canCreate === true} canDelete={bank.canDelete === true} disabled={busy || hasUnsavedSettings}
           itemHref={item => `/activity-banks/${bank.id}/activities/${item.bankActivityId}?testBankActivityId=${activity.id}`} removeItem={setItemPendingRemoval}
           updateItem={(item, patch) => perform(() => api.updateBankTestItem(bank.id, activity.id, item.id, patch))}
           saveLayout={(layout, expectedLayout) => perform(() => api.updateBankTest(bank.id, activity.id, { settings: { layout }, expectedLayout }))}

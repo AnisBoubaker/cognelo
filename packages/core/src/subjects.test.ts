@@ -5,6 +5,7 @@ vi.mock("./media-assets", () => ({ reconcileMediaAssetReferences: vi.fn() }));
 import type { AppError } from "./errors";
 
 const transaction = vi.hoisted(() => ({
+  activityBankEvent: { create: vi.fn() },
   bankActivity: { delete: vi.fn(), deleteMany: vi.fn() }
 }));
 
@@ -56,7 +57,7 @@ describe("deleteBankActivity", () => {
       bankId: "bank-1",
       activityType: { key: "coding-exercise" }
     });
-    mockPrisma.bankActivity.delete.mockResolvedValue({
+    transaction.bankActivity.delete.mockResolvedValue({
       id: "bank-activity-1",
       activityType: { key: "coding-exercise" }
     });
@@ -71,7 +72,7 @@ describe("deleteBankActivity", () => {
       details: { courseCount: 2 }
     } satisfies Partial<AppError>);
 
-    expect(mockPrisma.bankActivity.delete).not.toHaveBeenCalled();
+    expect(transaction.bankActivity.delete).not.toHaveBeenCalled();
   });
 
   it("deletes a used bank activity when force is confirmed", async () => {
@@ -84,8 +85,8 @@ describe("deleteBankActivity", () => {
       deletedActivities: [{ bankActivityId: "bank-activity-1", activityTypeKey: "coding-exercise" }]
     });
 
-    expect(mockPrisma.bankActivity.delete).toHaveBeenCalledWith({
-      where: { id: "bank-activity-1" },
+    expect(transaction.bankActivity.delete).toHaveBeenCalledWith({
+      where: { id: "bank-activity-1", bankId: "bank-1" },
       include: { activityType: true }
     });
   });

@@ -1,5 +1,7 @@
 # Plugin: MCQ
 
+Bank readers see the rendered questions and marked correct choices. See [activity bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 `@cognelo/plugin-mcq` provides a text-first multiple-choice and multiple-select activity. Teachers author one portable Markdown-like source document; learners receive accessible choice controls and deterministic answer-key grading.
 
 Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts.

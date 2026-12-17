@@ -1,5 +1,7 @@
 # Plugin: Web Design Coding Exercises
 
+Bank readers can inspect reference files and test code. See [activity bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 `@cognelo/plugin-web-design-coding-exercises` provides the `web-design-coding-exercise` activity type. Learners edit teacher-defined HTML/CSS/JavaScript starter files, preview them in a sandboxed iframe, and run or submit them against Playwright tests through an external runner.
 
 Teacher authoring uses the [shared section presentation](../../../docs/ACTIVITY_AUTHORING_UI.md) with tinted headers, grouped controls and responsive layouts.

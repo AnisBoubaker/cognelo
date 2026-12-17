@@ -190,6 +190,7 @@ model User {
   createdCourses                     Course[]                      @relation("CourseCreator")
   createdSubjects                    Subject[]                     @relation("SubjectCreator")
   createdSubjectMaterials            SubjectMaterial[]             @relation("SubjectMaterialCreator")
+  bankGrants                         ActivityBankGrant[]
   ownedActivityBanks                 ActivityBank[]                @relation("ActivityBankOwner")
   materials                          CourseMaterial[]              @relation("MaterialCreator")
   activities                         Activity[]                    @relation("ActivityCreator")
@@ -560,9 +561,40 @@ model ActivityBank {
   owner       User                 @relation("ActivityBankOwner", fields: [ownerId], references: [id])
   activities  BankActivity[]
   folders     ActivityBankFolder[]
+  grants      ActivityBankGrant[]
+  events      ActivityBankEvent[]
 
   @@index([subjectId, updatedAt])
   @@index([ownerId])
+}
+
+model ActivityBankGrant {
+  bankId    String
+  userId    String
+  revision  String       @default(uuid())
+  canEdit   Boolean      @default(false)
+  canCreate Boolean      @default(false)
+  canDelete Boolean      @default(false)
+  bank      ActivityBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([bankId, userId])
+  @@index([userId])
+}
+
+model ActivityBankEvent {
+  id        String       @id @default(cuid())
+  bankId    String
+  actorId   String
+  actorName String
+  action    String
+  targetId  String
+  title     String
+  metadata  Json         @default("{}")
+  createdAt DateTime     @default(now())
+  bank      ActivityBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+
+  @@index([bankId, createdAt, id])
 }
 
 model ActivityBankFolder {

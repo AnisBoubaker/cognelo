@@ -21,6 +21,8 @@ type Props<T extends Item> = {
   layout?: TestLayoutElement[];
   items: T[];
   canManage: boolean;
+  canCreate?: boolean;
+  canDelete?: boolean;
   disabled: boolean;
   itemHref: (item: T) => string;
   updateItem: (item: T, patch: { pointsPossible?: number; isRequired?: boolean }) => Promise<unknown>;
@@ -44,7 +46,7 @@ function layoutRows(layout: TestLayoutElement[]) {
   return rows;
 }
 
-export function TestCompositionEditor<T extends Item>({ scope, ownerId, activityId, layout: storedLayout, items, canManage,
+export function TestCompositionEditor<T extends Item>({ scope, ownerId, activityId, layout: storedLayout, items, canManage, canCreate = canManage, canDelete = canManage,
   disabled, itemHref, updateItem, removeItem, saveLayout, picker, pickerOpen, openPicker }: Props<T>) {
   const { locale, t } = useI18n();
   const [types, setTypes] = useState<{ enabled: ContentTypeDefinition[]; active: ContentTypeDefinition[] } | null>(null);
@@ -148,8 +150,8 @@ export function TestCompositionEditor<T extends Item>({ scope, ownerId, activity
             <button className="button secondary" type="button" disabled={disabled || index === 0} aria-label={t("courseDetail.moveUp")} onClick={() => void move(index, -1)}><AppIcon name="up" /></button>
             <button className="button secondary" type="button" disabled={disabled || index === rows.length - 1} aria-label={t("courseDetail.moveDown")} onClick={() => void move(index, 1)}><AppIcon name="down" /></button>
             <button className="button secondary" type="button" disabled={disabled} onClick={() => changeBreak(index, true)}><AppIcon name="newPage" />{t("testComposition.newPage")}</button>
-            <button className="button danger" type="button" disabled={disabled} onClick={() => { if (item) removeItem(item); else if (material) setPendingRemoval(material); }}><AppIcon name="remove" />{t("common.remove")}</button>
-          </div> : null}
+            {canDelete ? <button className="button danger" type="button" disabled={disabled} onClick={() => { if (item) removeItem(item); else if (material) setPendingRemoval(material); }}><AppIcon name="remove" />{t("common.remove")}</button> : null}
+          </div> : item ? <Link className="button secondary" href={itemHref(item)}><AppIcon name="visible" />{t("common.open")}</Link> : null}
         </article>
         {breakAfter ? <div className="test-page-break">
           <span>{t("testComposition.pageBreak")}</span>
@@ -159,7 +161,7 @@ export function TestCompositionEditor<T extends Item>({ scope, ownerId, activity
         </div> : null}
       </Fragment>;
     })}
-    {canManage ? <button className="button" disabled={disabled} type="button" onClick={openPicker}><AppIcon name="add" />{t("testComposition.add")}</button> : null}
+    {canCreate ? <button className="button" disabled={disabled} type="button" onClick={openPicker}><AppIcon name="add" />{t("testComposition.add")}</button> : null}
     {pickerOpen ? <ActivityPickerDialog {...picker} materialPanel={materialPanel} /> : null}
     <ConfirmationDialog open={Boolean(pendingRemoval)} title={t("testComposition.removeMaterialTitle")} message={pendingRemoval?.title}
       confirmLabel={t("common.remove")} cancelLabel={t("common.cancel")} isConfirming={disabled} confirmVariant="danger"

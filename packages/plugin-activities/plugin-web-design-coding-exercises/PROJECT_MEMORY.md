@@ -1,5 +1,7 @@
 # Web Design Coding Exercises Memory
 
+The tests and expected-result GET routes allow bank Read. Replacing the test suite requires Edit and records a bank event. See [bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 - [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
 
 - Default/fallback editor files retain their HTML/CSS/JavaScript paths but contain no example code; the prompt is empty. Never restore the profile-card demonstration on creation or parsing. See [authoring defaults](docs/REFERENCE.md#authoring-ux).

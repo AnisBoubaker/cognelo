@@ -305,8 +305,8 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
                   Duplicate Test
                 </button>
                 {!activity.bankActivityId ? (
-                  <button className="button secondary" disabled={busy || hasUnsavedSettings || !banks.some((bank) => bank.canManage)} type="button" onClick={() => {
-                    setPublishBankId(banks.find((bank) => bank.canManage)?.id ?? "");
+                  <button className="button secondary" disabled={busy || hasUnsavedSettings || !banks.some((bank) => bank.canCreate)} type="button" onClick={() => {
+                    setPublishBankId(banks.find((bank) => bank.canCreate)?.id ?? "");
                     setShowPublishToBank(true);
                   }}>
                     <AppIcon name="add" />
@@ -365,7 +365,7 @@ function TestAuthoringView({ activity, activityRouteCourseId, canManage, course,
             <div className="field">
               <label htmlFor="publish-test-bank">Activity bank</label>
               <select id="publish-test-bank" value={publishBankId} disabled={busy} onChange={(event) => setPublishBankId(event.target.value)}>
-                {banks.filter((bank) => bank.canManage).map((bank) => <option key={bank.id} value={bank.id}>{bank.title}</option>)}
+                {banks.filter((bank) => bank.canCreate).map((bank) => <option key={bank.id} value={bank.id}>{bank.title}</option>)}
               </select>
             </div>
             <div className="dialog-actions">

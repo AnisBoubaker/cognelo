@@ -73,6 +73,7 @@ Open these only when changing or reviewing the named area:
 - [Inspecting work in progress](WORK_IN_PROGRESS_INSPECTION.md): read-only saved-work views, current Test questions, file previews and progress-load recovery.
 - [Teacher answer PDF/ZIP exports](ANSWER_EXPORTS.md)
 - [Student course exports](STUDENT_COURSE_EXPORTS.md): teacher opt-in, site/course usage rights, attribution and watermarks, visible PDFs/original files, learner-only answers and access limits.
+- [Activity bank access](ACTIVITY_BANK_ACCESS.md) covers sharing, content permissions, bank history, publication and revocation.
 - [Role authorization and multi-teacher E2E plan](ROLE_AUTHORIZATION_E2E_IMPLEMENTATION_PLAN.md)
 - [Student groupings and teams](STUDENT_GROUPINGS.md)
 - [Team activity submissions](TEAM_ACTIVITY_SUBMISSIONS.md): approved shared-workspace, membership, individual challenge and grading rules; implementation checkpoints.

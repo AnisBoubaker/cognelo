@@ -1,7 +1,7 @@
 import { readBoundedJson, MAX_UPLOAD_JSON_BYTES, withTestAiAuthoringContext } from "@cognelo/core";
 import { NextRequest } from "next/server";
 import { resolvePluginRoute } from "@cognelo/activity-sdk/server";
-import { AppError, assertActivityTypePluginEnabled, assertCanManageActivityBank, getBankActivity } from "@cognelo/core";
+import { AppError, assertActivityTypePluginEnabled, assertCanManageActivityBank, getBankActivity, recordBankPluginEdit } from "@cognelo/core";
 import { handleRoute, json, options, requireUser } from "@/lib/http";
 
 type Params = { params: Promise<{ activityBankId: string; bankActivityId: string; pluginPath: string[] }> };
@@ -15,7 +15,7 @@ export function OPTIONS() {
 async function dispatchPluginRoute(request: NextRequest, params: Awaited<Params["params"]>) {
   const user = await requireUser();
   const { activityBankId, bankActivityId, pluginPath } = params;
-  await assertCanManageActivityBank(user, activityBankId);
+  if (request.method !== "GET") await assertCanManageActivityBank(user, activityBankId);
   const activity = await getBankActivity(user, activityBankId, bankActivityId);
 
   await assertActivityTypePluginEnabled(activity.activityType.key);
@@ -24,7 +24,9 @@ async function dispatchPluginRoute(request: NextRequest, params: Awaited<Params[
     throw new AppError(404, "PLUGIN_ROUTE_NOT_FOUND", "The requested plugin route does not exist for this activity.");
   }
 
-  const handler = route.methods[request.method as keyof typeof route.methods];
+  if (request.method === "GET" && !route.bankReadable) await assertCanManageActivityBank(user, activityBankId);
+  const method = request.method as keyof typeof route.methods;
+  const handler = route.methods[method];
   if (!handler) {
     throw new AppError(405, "METHOD_NOT_ALLOWED", "This plugin route does not support that HTTP method.");
   }
@@ -55,6 +57,10 @@ async function dispatchPluginRoute(request: NextRequest, params: Awaited<Params[
     }
   }));
 
+  const audit = method === "GET" ? undefined : route.bankWriteMethods?.[method];
+  if ((audit === true || audit?.(payload)) && (!(payload instanceof Response) || payload.ok)) {
+    await recordBankPluginEdit(user, activityBankId, activity, route.path);
+  }
   return json(payload);
 }
 

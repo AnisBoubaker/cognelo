@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { runBankActivityDeletedHooks, runCourseActivityPublishedToBankHooks } from "@cognelo/activity-sdk/server";
 import {
   createBankTestFromCourse,
-  deleteBankActivity,
+  discardIncompleteBankCopy,
   linkCourseTestToPublishedBankCopy,
   updateBankTest
 } from "@cognelo/core";
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       });
       return json({ test: published }, { status: 201 });
     } catch (error) {
-      const deleted = await deleteBankActivity(user, activityBankId, draft.test.bankActivityId, { force: true }).catch(() => null);
+      const deleted = await discardIncompleteBankCopy(user, activityBankId, draft.test.bankActivityId).catch(() => null);
       for (const activity of deleted?.deletedActivities ?? []) {
         await runBankActivityDeletedHooks({ user, activityBankId, ...activity }).catch(() => undefined);
       }

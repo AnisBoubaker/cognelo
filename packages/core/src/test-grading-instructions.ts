@@ -4,6 +4,7 @@ import { resolvePluginAiGradingInstructionsHandler } from "@cognelo/activity-sdk
 import { ReplaceTestAiGradingInstructionsSchema, type CurrentUser, type TestAiGradingInstructions } from "@cognelo/contracts";
 import { prisma, type Prisma } from "@cognelo/db";
 import { assertCanManageCourse } from "./authorization";
+import { recordBankEvent } from "./activity-bank-access";
 import { assertCanManageActivityBank } from "./subjects";
 import { withActivityAuthoringChange } from "./activity-authoring-live";
 import { isActivityTypeAvailable } from "./plugins";
@@ -67,7 +68,8 @@ export async function replaceTestAiGradingInstructions(user: CurrentUser, target
     }
     if (target.scope === "bank" && changed.length) {
       // Private instructions follow the ordinary bank draft/publication boundary.
-      await tx.bankActivity.update({ where: { id: target.activityId }, data: { lifecycle: "draft" } });
+      const shell = await tx.bankActivity.update({ where: { id: target.activityId }, data: { lifecycle: "draft" } });
+      await recordBankEvent(tx, user, target.ownerId, "edit", shell);
       for (const item of changed) {
         const source = current.sourceItems.find(source => source.id === item.testItemId)!;
         const metadata = source.activity.metadata && typeof source.activity.metadata === "object" && !Array.isArray(source.activity.metadata)

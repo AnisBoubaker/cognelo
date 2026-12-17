@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppError } from "./errors";
 const mocks = vi.hoisted(() => ({ course: vi.fn(), bank: vi.fn(), available: vi.fn(), definition: vi.fn(), handler: vi.fn(), live: vi.fn(), read: vi.fn(), replace: vi.fn(),
-  db: { $transaction: vi.fn(), test: { findFirst: vi.fn() }, bankTest: { findFirst: vi.fn() }, bankActivity: { update: vi.fn() } } }));
+  db: { activityBankEvent: { create: vi.fn() }, $transaction: vi.fn(), test: { findFirst: vi.fn() }, bankTest: { findFirst: vi.fn() }, bankActivity: { update: vi.fn() } } }));
 vi.mock("@cognelo/db", () => ({ prisma: mocks.db }));
 vi.mock("@cognelo/activity-sdk", () => ({ getActivityDefinition: mocks.definition }));
 vi.mock("@cognelo/activity-sdk/server", () => ({ resolvePluginAiGradingInstructionsHandler: mocks.handler }));
@@ -22,6 +22,7 @@ beforeEach(() => {
   mocks.read.mockImplementation(async input => instructions[input.activityId] ?? "");
   mocks.replace.mockImplementation(async input => { instructions[input.activityId] = input.instructions; });
   const test = { items: [item("one", "programming"), item("two", "programming"), item("three", "feedback-only"), item("four", "no-field")] };
+  mocks.db.bankActivity.update.mockResolvedValue({ id: "test", title: "Test" });
   mocks.db.test.findFirst.mockResolvedValue(test); mocks.db.bankTest.findFirst.mockResolvedValue(test);
   mocks.db.$transaction.mockImplementation(fn => fn(mocks.db));
   mocks.live.mockImplementation((_user, _course, _activity, _input, fn) => fn(mocks.db));

@@ -1,5 +1,7 @@
 # MCQ Memory
 
+The host renders the bank answer key for authorized readers. Keep generation and changes behind Edit. See [bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 - [Shared authoring sections](../../../docs/ACTIVITY_AUTHORING_UI.md) are presentational. Preserve the owning editor’s draft, guarded Save/Cancel and independent operation boundaries.
 
 - Keep the initial source syntax example: MCQ is the intentional exception to blank new-activity content. The separate introductory prompt starts empty. See [authoring defaults](docs/REFERENCE.md#authoring-model).

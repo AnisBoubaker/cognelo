@@ -12,6 +12,7 @@ import { getHomeworkQuestionConnection } from "./ai-selection";
 const guidanceSchema = z.object({ kind: z.enum(["code", "questions"]), guidance: z.string().trim().max(8000) }).strict();
 const generationSchema = guidanceSchema.extend({ title: z.string().trim().min(1).max(200), prompt: z.string().max(50000), knowledge: activityGenerationKnowledgeSchema.optional() }).strict();
 export const homeworkRubricRoutes: PluginRouteDefinition[] = [{
+  bankWriteMethods: { PUT: true },
   path: "coding-homework-grader/rubric-guidance", activityTypeKeys: ["coding-homework-grader"], methods: {
     PUT: async ({ context, readJson }) => {
       const owner = await resolveOwner(context), input = guidanceSchema.parse(await readJson());

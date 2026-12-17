@@ -33,7 +33,7 @@ const courseInclude = {
   materials: { orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }] },
   activities: {
     where: { testItem: null },
-    include: { activityType: true, bankActivity: true, activityVersion: true, knowledgeConcepts: { include: { concept: true } } },
+    include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } }, knowledgeConcepts: { include: { concept: true } } },
     orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }]
   },
   groups: {

@@ -57,10 +57,10 @@ export async function getStudentPreviewTestRuntime(user: CurrentUser, courseId: 
   const test = await prisma.test.findFirst({
     where: { courseId, activityId },
     include: {
-      activity: { include: { activityType: true, bankActivity: true, activityVersion: true } },
+      activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } },
       items: {
         where: { removedAt: null },
-        include: { activity: { include: { activityType: true, bankActivity: true, activityVersion: true } } },
+        include: { activity: { include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } } } },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }]
       }
     }

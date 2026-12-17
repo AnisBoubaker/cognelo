@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   assertActivityTypePluginEnabled: vi.fn(),
   assertCanManageActivityBank: vi.fn(),
   getBankActivity: vi.fn(),
+  recordEdit: vi.fn(),
   requireUser: vi.fn(),
   resolvePluginRoute: vi.fn()
 }));
@@ -25,6 +26,7 @@ vi.mock("@cognelo/core", () => ({
   },
   assertActivityTypePluginEnabled: mocks.assertActivityTypePluginEnabled,
   assertCanManageActivityBank: mocks.assertCanManageActivityBank,
+  recordBankPluginEdit: mocks.recordEdit,
   getBankActivity: mocks.getBankActivity
 }));
 
@@ -39,7 +41,7 @@ vi.mock("@/lib/http", () => ({
   requireUser: mocks.requireUser
 }));
 
-const { PATCH, POST } = await import("./route");
+const { GET, PATCH, POST, PUT } = await import("./route");
 
 describe("bank activity plugin dispatch route", () => {
   beforeEach(() => {
@@ -99,5 +101,30 @@ describe("bank activity plugin dispatch route", () => {
     ).rejects.toThrow("forbidden");
     expect(mocks.getBankActivity).not.toHaveBeenCalled();
     expect(mocks.resolvePluginRoute).not.toHaveBeenCalled();
+  });
+
+  it("permits only declared read-only GETs with bank Read", async () => {
+    const params = Promise.resolve({ activityBankId: "bank-1", bankActivityId: "bank-activity-1", pluginPath: ["tests"] });
+    mocks.resolvePluginRoute.mockReturnValue({ bankReadable: true, methods: { GET: routeHandler } });
+    await GET(new Request("http://test.local") as never, { params });
+    expect(mocks.assertCanManageActivityBank).not.toHaveBeenCalled();
+    expect(routeHandler).toHaveBeenCalledTimes(1);
+    mocks.resolvePluginRoute.mockReturnValue({ methods: { GET: routeHandler } });
+    mocks.assertCanManageActivityBank.mockRejectedValueOnce(new Error("forbidden"));
+    await expect(GET(new Request("http://test.local") as never, { params })).rejects.toThrow("forbidden");
+    expect(routeHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it("audits a saved private edit and excludes a validation-only result", async () => {
+    const params = Promise.resolve({ activityBankId: "bank-1", bankActivityId: "bank-activity-1", pluginPath: ["tests"] });
+    mocks.resolvePluginRoute.mockReturnValue({
+      path: "tests", bankWriteMethods: { PUT: (result: { saved: boolean }) => result.saved }, methods: { PUT: routeHandler }
+    });
+    routeHandler.mockResolvedValueOnce({ saved: false }).mockResolvedValueOnce({ saved: true });
+    const request = new Request("http://test.local", { method: "PUT" }) as never;
+    await PUT(request, { params });
+    expect(mocks.recordEdit).not.toHaveBeenCalled();
+    await PUT(request, { params });
+    expect(mocks.recordEdit).toHaveBeenCalledTimes(1);
   });
 });

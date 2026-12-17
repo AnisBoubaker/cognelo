@@ -83,7 +83,7 @@ Check that:
 - plugin routes respond correctly
 - unauthorized access is rejected
 - every server route explicitly declares its supported activity/content type keys
-- course/bank authoring routes reject non-managers before plugin code runs
+- course authoring requires course management. Bank routes require Edit except for declared read-only GETs. Declare private writes for bank history.
 - assigned learner routes validate the participant or teacher-only operation inside the handler
 - unsafe content-plugin routes are manager-only while safe visible-resource GET routes remain available to authorized learners
 - any plugin tables receive the expected records, including both bank-owned and copied course-owned rows where applicable

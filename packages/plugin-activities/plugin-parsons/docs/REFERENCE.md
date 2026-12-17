@@ -1,5 +1,7 @@
 # Parsons Detailed Reference
 
+Bank readers see the prompt and reference solution. Bank readers can inspect the saved solution. Generation and updates require Edit. See [bank access](../../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 This document is the detailed reference for the Parsons plugin.
 
 Platform-wide architecture belongs in the root [README.md](../../../../README.md).

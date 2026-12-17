@@ -22,6 +22,7 @@ export * from "./ai-feedback";
 export * from "./evaluation-flags";
 export * from "./auth";
 export * from "./authorization";
+export * from "./activity-bank-access";
 export * from "./background-jobs";
 export * from "./bank-tests";
 export * from "./course-content";

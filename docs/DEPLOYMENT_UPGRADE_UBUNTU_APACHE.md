@@ -18,6 +18,8 @@ Activity IP controls add the empty core `ActivityIpObservation` table through `2
 
 ## Before starting
 
+[Activity bank access](ACTIVITY_BANK_ACCESS.md) requires core migration `202612170001_activity_bank_access` via `npm run db:migrate:all`. Regenerate clients and restart both applications. The two new tables start empty. Existing banks are initially visible to owners and administrators. Owners can then share with teachers and course designers. Existing course copies remain usable. No new environment variables or runner changes are required.
+
 [Safe Exam Browser exit controls](SEB_EXIT.md) require the additive core migration `202612160002_seb_quit_passwords`. Use `npm run db:migrate:all`, regenerate clients and restart the API and web services. Keep the existing instance credential key stable. Existing assignments default to password-free exit. Distribute new SEB configurations for the new exit link and password settings.
 
 Learner activity access history requires the additive core migration `202612160001_activity_access_events`. Apply `npm run db:migrate:all` and restart the services with the regenerated clients. New opens, blocked entries and SEB verification events then appear in the scoped [activity logs](ACTIVITY_LOGS.md) without a backfill.

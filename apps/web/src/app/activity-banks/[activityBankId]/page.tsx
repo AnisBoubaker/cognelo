@@ -23,6 +23,9 @@ import {
   useRef,
   useState
 } from "react";
+import { BankAccessDialog } from "@/components/bank-access-dialog";
+import { ActionsMenu } from "@/components/actions-menu";
+import { useBankAccess } from "@/lib/use-bank-access";
 import { AppShell } from "@/components/app-shell";
 import { useAuth } from "@/components/auth-provider";
 import { activityBankFolderStorageKey } from "@/lib/course-content-folders";
@@ -71,6 +74,7 @@ export default function ActivityBankDetailPage() {
   const { warning: notifyWarning } = useNotifications();
   const notifiedVariationJobs = useRef(new Set<string>());
   const [bank, setBank] = useState<ActivityBank | null>(null);
+  useBankAccess(activityBankId, setBank);
   const [activityBanks, setActivityBanks] = useState<ActivityBank[]>([]);
   const [activityTypes, setActivityTypes] = useState<ActivityType[]>([]);
   const [activityDefinitions, setActivityDefinitions] = useState<ActivityDefinition[]>([]);
@@ -82,6 +86,7 @@ export default function ActivityBankDetailPage() {
   const [deletingActivityId, setDeletingActivityId] = useState<string | null>(null);
   const [duplicatingActivityId, setDuplicatingActivityId] = useState<string | null>(null);
   const [duplicatingActivity, setDuplicatingActivity] = useState<BankActivity | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [duplicateTitle, setDuplicateTitle] = useState("");
   const [variationActivity, setVariationActivity] = useState<BankActivity | null>(null);
   const [variationInstructions, setVariationInstructions] = useState("");
@@ -554,7 +559,7 @@ export default function ActivityBankDetailPage() {
   }
 
   function handleItemPointerDown(item: BankTreeItem, event: PointerEvent) {
-    if (event.button !== 0 || !bank?.canManage) return;
+    if (event.button !== 0 || !bank?.canEdit) return;
     event.preventDefault();
     const startX = event.clientX;
     const startY = event.clientY;
@@ -724,7 +729,10 @@ export default function ActivityBankDetailPage() {
           action={
             <div className="section-actions">
               <Link className="button secondary" href="/activity-banks"><AppIcon name="back" /> {t("activityBankDetail.backToBanks")}</Link>
-              {bank?.canManage ? (
+              {bank?.canManage ? <ActionsMenu label={t("activityBanks.actions", { title: bank.title })} actions={[
+                { id: "access", label: t("bankAccess.manage"), icon: "participants", onSelect: () => setSharing(true) }
+              ]} /> : null}
+              {bank?.canCreate ? (
                 <button type="button" onClick={() => openActivityPicker(null)}>
                   <AppIcon name="add" /> {t("activityBankDetail.addActivityTitle")}
                 </button>
@@ -734,6 +742,7 @@ export default function ActivityBankDetailPage() {
         />
         {error ? <p className="error" role="alert">{error}</p> : null}
 
+        {sharing && bank?.canManage ? <BankAccessDialog bank={bank} onClose={() => setSharing(false)} /> : null}
         {bank ? <section className="bank-workspace-panel" aria-labelledby="bank-activities-title">
           <div className="bank-workspace-toolbar">
             <div className="bank-workspace-panel-title">
@@ -741,7 +750,7 @@ export default function ActivityBankDetailPage() {
               <span className="bank-workspace-count" aria-live="polite">{new Intl.NumberFormat(locale).format(activityCount)}</span>
             </div>
             <div className="section-actions activity-bank-tree-actions">
-              {bank.canManage ? (
+              {bank.canCreate ? (
                 <button className="secondary" disabled={savingFolder} type="button" onClick={() => void createInlineFolder(null)}>
                   <AppIcon name="folderAdd" /> {t("activityBankDetail.newFolder")}
                 </button>
@@ -763,7 +772,7 @@ export default function ActivityBankDetailPage() {
 
           {visibleBankTreeItems.length ? (
             <div className="activity-bank-tree">
-              {bank?.canManage ? (
+              {bank?.canEdit ? (
                 <div
                   className={`root-drop-zone ${draggingItemId ? "is-active" : ""} ${dropTarget?.type === "root" ? "is-drop-target" : ""}`}
                   data-bank-root-drop="true"
@@ -783,14 +792,14 @@ export default function ActivityBankDetailPage() {
                     data-bank-tree-item-id={item.id}
                     key={`${item.kind}-${item.id}`}
                     onContextMenu={
-                      isFolder && bank?.canManage
+                      isFolder && bank?.canEdit
                         ? (event) => openFolderContextMenu(item.folder, event)
                         : undefined
                     }
                     style={{ "--bank-row-depth": depth } as CSSProperties}
                   >
                     <div className="table-main table-main-stack">
-                      {bank?.canManage ? (
+                      {bank?.canEdit ? (
                         <span
                           aria-label={t("activityBankDetail.dragItem", { title: item.title })}
                           className="drag-handle"
@@ -851,7 +860,7 @@ export default function ActivityBankDetailPage() {
                     <div className="table-actions content-row-actions">
                       {activity && bank ? (
                         <Link
-                          aria-label={t("activityBankDetail.editActivityLink", { title: activity.title })}
+                          aria-label={t(bank.canEdit ? "activityBankDetail.editActivityLink" : "bankAccess.view", { title: activity.title })}
                           className="button secondary icon-button"
                           href={`/activity-banks/${bank.id}/activities/${activity.id}`}
                           title={t("common.open")}
@@ -859,7 +868,7 @@ export default function ActivityBankDetailPage() {
                           <AppIcon name="open" />
                         </Link>
                       ) : null}
-                      {bank?.canManage ? (
+                      {bank?.canEdit ? (
                         <button
                           aria-expanded={isFolder ? folderActionMenuId === item.id : activityActionMenuId === item.id}
                           aria-haspopup="menu"
@@ -893,6 +902,7 @@ export default function ActivityBankDetailPage() {
                         point={folderActionMenuId === item.id ? folderActionMenuPoint : null}
                         onClose={() => { setFolderActionMenuId(null); setFolderActionMenuAnchor(null); setFolderActionMenuPoint(null); }}
                       >
+                        {bank.canCreate ? <>
                         <button className="content-context-menu-item" type="button" role="menuitem" onClick={() => openActivityPicker(item.id)}>
                           <AppIcon name="activityAdd" />
                           <span>{t("activityBankDetail.newActivityInFolder")}</span>
@@ -901,24 +911,25 @@ export default function ActivityBankDetailPage() {
                           <AppIcon name="folderAdd" />
                           <span>{t("activityBankDetail.newFolderInFolder")}</span>
                         </button>
+                        </> : null}
                         <button className="content-context-menu-item" type="button" role="menuitem" onClick={() => startEditingFolder(item.folder, false)}>
                           <EditIcon />
                           <span>{t("activityBankDetail.renameFolderAction")}</span>
                         </button>
-                        <button className="content-context-menu-item is-danger" type="button" role="menuitem" onClick={() => { setFolderActionMenuId(null); setDeletingFolder(item.folder); }}>
+                        {bank.canDelete ? <button className="content-context-menu-item is-danger" type="button" role="menuitem" onClick={() => { setFolderActionMenuId(null); setDeletingFolder(item.folder); }}>
                           <RemoveIcon />
                           <span>{t("common.remove")}</span>
-                        </button>
+                        </button> : null}
                       </ContextMenu>
                     ) : activity ? (
                       <ContextMenu anchor={activityActionMenuId === activity.id ? activityActionMenuAnchor : null} className="content-context-menu" open={activityActionMenuId === activity.id} onClose={() => { setActivityActionMenuId(null); setActivityActionMenuAnchor(null); }}>
                         <Link className="content-context-menu-item" href={`/activity-banks/${bank?.id}/activities/${activity.id}`} role="menuitem"><EditIcon /><span>{t("common.edit")}</span></Link>
                         {activity.lifecycle !== "published" ? <button className="content-context-menu-item" disabled={publishingActivityId !== null} onClick={() => void publishActivity(activity)} role="menuitem" type="button"><AppIcon name="check" /><span>{t("activityBankDetail.publishActivity")}</span></button> : null}
-                        <button className="content-context-menu-item" disabled={duplicatingActivityId === activity.id} onClick={() => { setActivityActionMenuId(null); setDuplicatingActivity(activity); setDuplicateTitle(defaultDuplicateBankActivityTitle(activity.title)); }} role="menuitem" type="button"><DuplicateIcon /><span>{t("activityBankDetail.duplicateActivity")}</span></button>
-                        {activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.supportsVariations ? <button className="content-context-menu-item" onClick={() => { setActivityActionMenuId(null); setVariationActivity(activity); setVariationInstructions(""); setVariationJob(null); setCreatingVariation(false); }} role="menuitem" type="button"><AppIcon name="sync" /><span>{t("activityBankDetail.createVariation")}</span></button> : null}
-                        <button className="content-context-menu-item" onClick={() => { setActivityActionMenuId(null); setMovingActivity(activity); setMoveTargetBankId(""); }} role="menuitem" type="button"><MoveIcon /><span>{t("activityBankDetail.moveActivity")}</span></button>
+                        {bank.canCreate ? <button className="content-context-menu-item" disabled={duplicatingActivityId === activity.id} onClick={() => { setActivityActionMenuId(null); setDuplicatingActivity(activity); setDuplicateTitle(defaultDuplicateBankActivityTitle(activity.title)); }} role="menuitem" type="button"><DuplicateIcon /><span>{t("activityBankDetail.duplicateActivity")}</span></button> : null}
+                        {bank.canCreate && activityDefinitions.find((definition) => definition.key === activity.activityType.key)?.authoring?.supportsVariations ? <button className="content-context-menu-item" onClick={() => { setActivityActionMenuId(null); setVariationActivity(activity); setVariationInstructions(""); setVariationJob(null); setCreatingVariation(false); }} role="menuitem" type="button"><AppIcon name="sync" /><span>{t("activityBankDetail.createVariation")}</span></button> : null}
+                        {bank.canDelete ? <button className="content-context-menu-item" onClick={() => { setActivityActionMenuId(null); setMovingActivity(activity); setMoveTargetBankId(""); }} role="menuitem" type="button"><MoveIcon /><span>{t("activityBankDetail.moveActivity")}</span></button> : null}
                         {(activity.versions?.length ?? 0) >= 2 ? <button className="content-context-menu-item" onClick={() => openVersionComparison(activity)} role="menuitem" type="button"><CompareIcon /><span>{t("bankActivityPage.compareVersions")}</span></button> : null}
-                        <button className="content-context-menu-item is-danger" disabled={deletingActivityId === activity.id} onClick={() => { setActivityActionMenuId(null); setDeleteActivityState({ activity, courseCount: null }); }} role="menuitem" type="button"><RemoveIcon /><span>{t("common.remove")}</span></button>
+                        {bank.canDelete ? <button className="content-context-menu-item is-danger" disabled={deletingActivityId === activity.id} onClick={() => { setActivityActionMenuId(null); setDeleteActivityState({ activity, courseCount: null }); }} role="menuitem" type="button"><RemoveIcon /><span>{t("common.remove")}</span></button> : null}
                       </ContextMenu>
                     ) : null}
                   </div>
@@ -1101,9 +1112,9 @@ export default function ActivityBankDetailPage() {
                   <label htmlFor="move-bank-activity-target">{t("activityBankDetail.moveActivityDestination")}</label>
                   <select id="move-bank-activity-target" required value={moveTargetBankId} onChange={(event) => setMoveTargetBankId(event.target.value)}>
                     <option value="">{t("activityBankDetail.chooseMoveDestination")}</option>
-                    {activityBanks.filter((candidate) => candidate.id !== bank.id && candidate.subjectId === bank.subjectId && candidate.canManage).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
+                    {activityBanks.filter((candidate) => candidate.id !== bank.id && candidate.subjectId === bank.subjectId && candidate.canCreate).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.title}</option>)}
                   </select>
-                  {!activityBanks.some((candidate) => candidate.id !== bank.id && candidate.subjectId === bank.subjectId && candidate.canManage) ? <p className="muted">{t("activityBankDetail.noMoveDestinations")}</p> : null}
+                  {!activityBanks.some((candidate) => candidate.id !== bank.id && candidate.subjectId === bank.subjectId && candidate.canCreate) ? <p className="muted">{t("activityBankDetail.noMoveDestinations")}</p> : null}
                 </div>
                 <div className="dialog-actions"><button className="secondary" type="button" onClick={() => setMovingActivity(null)}><AppIcon name="close" /> {t("common.cancel")}</button><button disabled={savingEdit || !moveTargetBankId} type="submit"><AppIcon name="move" /> {savingEdit ? t("common.saving") : t("activityBankDetail.moveActivity")}</button></div>
               </form>

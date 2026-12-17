@@ -78,7 +78,7 @@ The implementation uses operation-specific capability checks instead of one broa
 
 ### Ownership and auditing remain explicit
 
-- Course access does not grant write access to another teacher's activity bank.
+- [Bank sharing](ACTIVITY_BANK_ACCESS.md) is independent of course access. Verify explicit Read, Edit, Create and Delete, the owner/admin boundary and immediate revocation.
 - A co-teacher may use and edit the independent course copy but may publish back to a linked bank only when independently authorized for that bank.
 - Personal AI connections and credentials remain private to their owner; global connections remain administrator-managed.
 - Saving unrelated course settings must never clear another teacher's selected connection or preference.
@@ -238,6 +238,8 @@ Do not reuse one browser context for distinct people. Multi-user scenarios need 
 The generic activity GET permits scoped graders only when that activity has an assignment or retained attempt in an authorized section. Test children inherit parent assignment/attempt scope. Linked bank drafts and version objects are omitted from grader responses. The comprehensive security E2E covers allowed and denied sections plus retained Test-child review; course management remains a separate permission.
 
 ## Executable Coverage Map
+
+- `tests/e2e/activity-bank-access.spec.ts` covers owner search, rights, privacy, audit, independent course copies, private grading material, publication, folder operations, transfers and revocation.
 
 - `packages/core/src/authorization.test.ts`, `courses.test.ts`, `groups.test.ts`, `gradebook.test.ts`, and `ai-feedback-review.test.ts` cover the capability split, provenance, symmetric cleanup, actor events, release denial, and stale-write conflicts at the service boundary.
 - `tests/e2e/access-control.spec.ts` covers RBAC-01..07, the global administrator/teacher/student boundaries, DES-06/DES-08, TCH-14, and the section-teacher/TA UI distinction.

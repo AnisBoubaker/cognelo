@@ -16,9 +16,11 @@ export const homeworkPreparedFileRoute: PluginRouteDefinition = {
   methods: { GET: ({ context, request }) => getHomeworkPreparedFile(resolveStudentSubmissionScope(context), new URL(request.url).searchParams.get("path") ?? "") }
 };
 export const homeworkTeacherSolutionRoute: PluginRouteDefinition = {
+  bankReadable: true,
+  bankWriteMethods: { PUT: true, PATCH: true, DELETE: true },
   path: "coding-homework-grader/teacher-solution", activityTypeKeys: ["coding-homework-grader"],
   methods: { GET: async ({ context, request }) => {
-    const owner = await resolveOwner(context);
+    const owner = await resolveOwner(context, true);
     const key = new URL(request.url).searchParams.get("function");
     return key === null ? getHomeworkTeacherSolution(owner) : getHomeworkTeacherFunction(owner, key);
   },

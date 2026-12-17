@@ -1,5 +1,7 @@
 # Plugin: Programming Exercises
 
+Bank readers can inspect the reference solution, grading rubric and hidden tests. See [activity bank access](../../../docs/ACTIVITY_BANK_ACCESS.md).
+
 `@cognelo/plugin-coding-exercises` provides the `coding-exercise` activity type. Teachers author prompts, starter/template code, reference solutions, visible and hidden tests, rubrics, and optional automatic feedback. Learners write code in Monaco or complete code blanks, use available tests through Judge0, submit work, resume drafts, and review prior submissions.
 
 Authoring uses the [shared activity presentation](../../../docs/ACTIVITY_AUTHORING_UI.md), with matching bordered sections with tinted headers and semantic icons. **Activity** groups exercise details and the student prompt. **Solution** groups files and their reference, starter and template editors. **Concepts** emphasizes the concept list, skills and misconceptions. **Grading** separates grade composition, learner execution limits, automatic feedback and weighted rubric criteria. All tabs retain the existing shared draft and Save/Cancel workflow. See [authoring sections](docs/REFERENCE.md#authoring-sections).

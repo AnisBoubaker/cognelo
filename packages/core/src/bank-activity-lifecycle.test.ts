@@ -4,6 +4,7 @@ import type { CurrentUser } from "@cognelo/contracts";
 vi.mock("./media-assets", () => ({ reconcileMediaAssetReferences: vi.fn() }));
 
 const transaction = vi.hoisted(() => ({
+  activityBankEvent: { create: vi.fn() },
   activityVersion: { create: vi.fn() },
   bankActivity: { create: vi.fn(), update: vi.fn() }
 }));
@@ -52,9 +53,9 @@ describe("bank activity lifecycle", () => {
       .mockResolvedValueOnce({ id: "bank-2", ownerId: "owner-2", subjectId: "subject-1" })
       .mockResolvedValueOnce({ id: "bank-2", ownerId: "owner-2" });
     mockPrisma.bankActivity.findFirst.mockResolvedValue({ position: 6 });
-    mockPrisma.bankActivity.update.mockResolvedValue({ id: "activity-1", bankId: "bank-2" });
+    transaction.bankActivity.update.mockResolvedValue({ id: "activity-1", bankId: "bank-2" });
 
     await moveBankActivity(admin, "bank-1", "activity-1", { targetActivityBankId: "bank-2" });
-    expect(mockPrisma.bankActivity.update).toHaveBeenCalledWith(expect.objectContaining({ data: { bankId: "bank-2", folderId: null, position: 7 } }));
+    expect(transaction.bankActivity.update).toHaveBeenCalledWith(expect.objectContaining({ data: { bankId: "bank-2", folderId: null, position: 7 } }));
   });
 });

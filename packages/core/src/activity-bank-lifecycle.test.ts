@@ -4,6 +4,7 @@ import type { CurrentUser } from "@cognelo/contracts";
 vi.mock("./media-assets", () => ({ reconcileMediaAssetReferences: vi.fn() }));
 
 const transaction = vi.hoisted(() => ({
+  activityBankEvent: { create: vi.fn() },
   activityBank: { delete: vi.fn() },
   activityBankFolder: { findFirst: vi.fn() },
   bankActivity: { findFirst: vi.fn(), update: vi.fn() }

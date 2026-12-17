@@ -495,6 +495,20 @@ export const SubjectKnowledgeGraphGenerationInputSchema = z.object({
 });
 export type SubjectKnowledgeGraphGenerationInput = z.infer<typeof SubjectKnowledgeGraphGenerationInputSchema>;
 
+export const ActivityBankAccessChangeSchema = z.object({
+  userId: RecordIdSchema,
+  revision: z.string().uuid().nullable(),
+  rights: z.object({
+    canEdit: z.boolean(),
+    canCreate: z.boolean(),
+    canDelete: z.boolean()
+  }).strict().refine(value => value.canEdit || !(value.canCreate || value.canDelete), {
+    message: "Create and Delete require Edit."
+  }).nullable()
+}).strict();
+export type ActivityBankAccessChange = z.infer<typeof ActivityBankAccessChangeSchema>;
+export type ActivityBankRights = NonNullable<ActivityBankAccessChange["rights"]>;
+
 export const ActivityBankInputSchema = z.object({
   subjectId: RecordIdSchema,
   title: z.string().min(2).max(160),

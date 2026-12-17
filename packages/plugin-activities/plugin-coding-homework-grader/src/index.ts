@@ -10,7 +10,7 @@ export * from "./web/client";
 export * from "./web/coding-homework-grader-activity-view";
 export * from "./web/coding-homework-manual-grading-panel";
 export * from "./web/homework-rubric-review";
-export { isHomeworkFeedback, calculateHomeworkFeedback } from "./rubric";
+export { isHomeworkFeedback, calculateHomeworkFeedback, type HomeworkGradingPolicy } from "./rubric";
 
 export const codingHomeworkGraderPlugin: ActivityPlugin = {
   key: "coding-homework-grader",

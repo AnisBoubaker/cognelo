@@ -35,7 +35,7 @@ export async function getBankActivityVariationGenerationContext(
   activityBankId: string,
   bankActivityId: string
 ) {
-  await assertCanManageActivityBank(user, activityBankId);
+  await assertCanManageActivityBank(user, activityBankId, "canCreate");
   const bank = await prisma.activityBank.findUnique({
     where: { id: activityBankId },
     include: {

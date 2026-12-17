@@ -102,7 +102,7 @@ const groupInclude = {
   activities: {
     include: {
       activity: {
-        include: { activityType: true, bankActivity: true, activityVersion: true }
+        include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
       }
     },
     orderBy: [{ position: "asc" as const }, { createdAt: "asc" as const }]
@@ -666,7 +666,7 @@ export async function assignActivityToAllCourseGroups(user: CurrentUser, courseI
     }
     return tx.activity.findFirst({
       where: { id: activityId, courseId },
-      include: { activityType: true, bankActivity: true, activityVersion: true }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
     });
   });
 }
@@ -717,7 +717,7 @@ export async function removeActivityFromAllCourseGroupsPolicy(user: CurrentUser,
 
     return tx.activity.findFirst({
       where: { id: activityId, courseId },
-      include: { activityType: true, bankActivity: true, activityVersion: true }
+      include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
     });
   });
 }
@@ -950,7 +950,7 @@ export async function listGroupActivityAssignments(user: CurrentUser, courseId: 
     where: { groupId },
     include: {
       activity: {
-        include: { activityType: true, bankActivity: true, activityVersion: true }
+        include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
       }
     },
     orderBy: [{ position: "asc" }, { createdAt: "asc" }]
@@ -1369,7 +1369,7 @@ export async function assignActivityToGroup(user: CurrentUser, courseId: string,
       },
       include: {
         activity: {
-          include: { activityType: true, bankActivity: true, activityVersion: true }
+          include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
         }
       }
     });
@@ -1466,7 +1466,7 @@ export async function updateGroupActivityAssignment(
       },
       include: {
         activity: {
-          include: { activityType: true, bankActivity: true, activityVersion: true }
+          include: { activityType: true, activityVersion: { select: { id: true, versionNumber: true } } }
         }
       }
     });

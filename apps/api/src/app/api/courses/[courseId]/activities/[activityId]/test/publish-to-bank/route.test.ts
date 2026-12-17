@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   publish: vi.fn(),
   link: vi.fn(),
-  deleteBankActivity: vi.fn(),
+  discardIncompleteBankCopy: vi.fn(),
   publishHook: vi.fn(),
   deleteHook: vi.fn(),
   readJson: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock("@cognelo/core", () => ({
   createBankTestFromCourse: mocks.create,
   updateBankTest: mocks.publish,
   linkCourseTestToPublishedBankCopy: mocks.link,
-  deleteBankActivity: mocks.deleteBankActivity
+  discardIncompleteBankCopy: mocks.discardIncompleteBankCopy
 }));
 vi.mock("@cognelo/activity-sdk/server", () => ({
   runCourseActivityPublishedToBankHooks: mocks.publishHook,
@@ -92,7 +92,7 @@ describe("publish course Test to bank route", () => {
 
   it("deletes the new bank graph when private-data publication fails", async () => {
     mocks.publishHook.mockRejectedValue(new Error("private copy failed"));
-    mocks.deleteBankActivity.mockResolvedValue({
+    mocks.discardIncompleteBankCopy.mockResolvedValue({
       deletedActivities: [{ bankActivityId: "bank-child-1", activityTypeKey: "coding-exercise" }]
     });
 
@@ -100,7 +100,7 @@ describe("publish course Test to bank route", () => {
       params: Promise.resolve({ courseId: "course-1", activityId: "course-test-1" })
     })).rejects.toThrow("private copy failed");
 
-    expect(mocks.deleteBankActivity).toHaveBeenCalledWith(expect.anything(), "bank-1", "bank-test-shell", { force: true });
+    expect(mocks.discardIncompleteBankCopy).toHaveBeenCalledWith(expect.anything(), "bank-1", "bank-test-shell");
     expect(mocks.deleteHook).toHaveBeenCalledWith(expect.objectContaining({ bankActivityId: "bank-child-1" }));
     expect(mocks.link).not.toHaveBeenCalled();
   });

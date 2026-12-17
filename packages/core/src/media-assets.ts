@@ -1,3 +1,4 @@
+import { visibleBankFilter } from "./activity-bank-access";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { createHash, randomUUID } from "node:crypto";
 import { access, link, mkdir, readdir, rename, rm, stat, unlink, writeFile } from "node:fs/promises";
@@ -148,15 +149,18 @@ async function canDeliverActiveAsset(
   if (asset.status !== "active") {
     return false;
   }
-  if (asset.createdById === user.id) {
+  if (asset.createdById === user.id && !asset.references.some(ref => ref.bankActivityId || ref.activityVersionId)) {
     return true;
   }
-  if ((isTeacher(user) || isCourseManager(user)) && asset.references.some((reference) =>
-    reference.fieldKey === "testLayout"
-      ? reference.bankActivity?.bank.ownerId === user.id || reference.activityVersion?.bankActivity.bank.ownerId === user.id
-      : Boolean(reference.subjectId || reference.bankActivityId || reference.activityVersionId)
-  )) {
-    return true;
+  if (isTeacher(user) || isCourseManager(user)) {
+    if (asset.references.some(reference => reference.subjectId)) return true;
+    const bankIds = asset.references.flatMap(reference => {
+      const id = reference.bankActivity?.bankId ?? reference.activityVersion?.bankActivity.bankId;
+      return id ? [id] : [];
+    });
+    if (bankIds.length && await prisma.activityBank.findFirst({
+      where: { id: { in: bankIds }, ...visibleBankFilter(user) }, select: { id: true }
+    })) return true;
   }
 
   for (const reference of asset.references) {
@@ -268,8 +272,8 @@ async function loadAssetForDelivery(assetId: string) {
       blob: true,
       references: {
         include: {
-          bankActivity: { select: { bank: { select: { ownerId: true } } } },
-          activityVersion: { select: { bankActivity: { select: { bank: { select: { ownerId: true } } } } } },
+          bankActivity: { select: { bankId: true } },
+          activityVersion: { select: { bankActivity: { select: { bankId: true } } } },
           contentResource: { select: { id: true, courseId: true, groupId: true } },
           activity: { select: { id: true, courseId: true } },
           testRevision: { select: { test: { select: { activityId: true, courseId: true } } } },

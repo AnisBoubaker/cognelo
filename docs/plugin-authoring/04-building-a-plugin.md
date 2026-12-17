@@ -183,7 +183,9 @@ submitTracingQuiz: (courseId: string, activityId: string, input: { answer: strin
   })
 ```
 
-For bank-authoring plugin routes, use the activity-bank dispatcher path:
+The bank dispatcher checks the bank and activity pair, then requires Edit by default. Set `bankReadable: true` only on routes whose GET safely exposes authoring material to bank readers. Keep any handler-level check consistent with that permission. Declare persisted private authoring mutations in `bankWriteMethods` so a successful save appears in the bank history. Use `{ PUT: true }` for unconditional saves or a result predicate for methods that also validate drafts without saving. Exclude transient generation and preview operations. See [activity bank access](../ACTIVITY_BANK_ACCESS.md).
+
+Use the activity-bank dispatcher path for bank authoring.
 
 ```ts
 saveTracingQuizBankData: (activityBankId: string, bankActivityId: string, input: { answer: string }) =>
