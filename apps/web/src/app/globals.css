@@ -1389,8 +1389,37 @@ select:focus {
   text-align: end;
 }
 
-.catalog-bank-owner {
+.catalog-bank-sharing,
+.catalog-bank-count {
+  display: inline-flex;
+  align-items: center;
+}
+
+.catalog-bank-sharing {
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
   font-size: 0.8rem;
+}
+
+.catalog-bank-owner {
+  min-width: 0;
+}
+
+.catalog-bank-count {
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--catalog-tint);
+  color: var(--catalog-accent);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-bank-count.is-private {
+  background: #f1f4f9;
+  color: var(--muted);
 }
 
 .catalog-row-arrow {

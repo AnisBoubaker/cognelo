@@ -1,6 +1,6 @@
 # Activity bank access
 
-Owners and administrators open **⋯ → Manage access** from the catalogue or a bank. Search by name or email for an active teacher or course designer. Select a person to grant access, change their permissions, or revoke access. Existing banks start private to their owners and administrators. The catalogue groups accessible banks under **My banks** and **Shared with me**. Administrators can also open **Other banks**.
+Owners and administrators open **⋯ → Manage access** from the catalogue or a bank. Search by name or email for an active teacher or course designer. Select a person to grant access, change their permissions, or revoke access. Existing banks start private to their owners and administrators. The catalogue groups accessible banks under **My banks** and **Shared with me**. Administrators can also open **Other banks**. The people icon beside the owner counts active teachers and course designers with explicit access. Owners and administrators have implicit access and are excluded. A count of zero indicates a private bank.
 
 | Permission | What it allows |
 | --- | --- |

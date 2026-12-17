@@ -3,6 +3,9 @@ import type { MessageTree } from "../types";
 
 export const arMessages = {
   bankAccess: {
+    "private": "غير مشترك",
+    "sharedOne": "تمت المشاركة مع شخص واحد",
+    "sharedMany": "عدد الأشخاص المشارَك معهم {count}",
     "manage": "إدارة الوصول",
     "mine": "بنوكي",
     "shared": "تمت مشاركتها معي",

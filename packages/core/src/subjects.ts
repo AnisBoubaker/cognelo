@@ -1,4 +1,4 @@
-import { bankPermissions, recordBankEvent, requireBankAccess, viewerGrant, visibleBankFilter } from "./activity-bank-access";
+import { bankCollaboratorCount, bankPermissions, recordBankEvent, requireBankAccess, viewerGrant, visibleBankFilter } from "./activity-bank-access";
 import { getActivityDefinition } from "@cognelo/activity-sdk";
 import { randomUUID } from "node:crypto";
 import {
@@ -822,6 +822,7 @@ export async function listActivityBanks(user: CurrentUser, subjectId?: string) {
     where: { ...visibleBankFilter(user), subjectId },
     include: {
       grants: viewerGrant(user),
+      _count: bankCollaboratorCount,
       subject: { include: { knowledgeConcepts: { where: { active: true }, include: { skillRecords: { where: { active: true }, orderBy: { position: "asc" } }, misconceptionRecords: { where: { active: true }, orderBy: { position: "asc" } } }, orderBy: { createdAt: "asc" } }, knowledgePrerequisites: { orderBy: { createdAt: "asc" } } } },
       owner: { select: { id: true, email: true, name: true } },
       activities: {
@@ -832,7 +833,11 @@ export async function listActivityBanks(user: CurrentUser, subjectId?: string) {
     },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }]
   });
-  return banks.map(({ grants, ...bank }) => ({ ...bank, ...bankPermissions(user, { ownerId: bank.ownerId, grants }) }));
+  return banks.map(({ grants, _count, ...bank }) => ({
+    ...bank,
+    ...bankPermissions(user, { ownerId: bank.ownerId, grants }),
+    collaboratorCount: _count.grants
+  }));
 }
 
 export async function getActivityBank(user: CurrentUser, activityBankId: string) {

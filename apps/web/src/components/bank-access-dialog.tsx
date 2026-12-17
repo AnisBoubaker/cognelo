@@ -22,7 +22,11 @@ function Identity({ person }: { person: BankCollaborator }) {
   </span>;
 }
 
-export function BankAccessDialog({ bank, onClose }: { bank: ActivityBank; onClose: () => void }) {
+export function BankAccessDialog({ bank, onClose, onCountChange }: {
+  bank: ActivityBank;
+  onClose: () => void;
+  onCountChange?: (count: number) => void;
+}) {
   const titleId = useId();
   const { t, locale } = useI18n();
   const dialogs = useDialogs();
@@ -79,13 +83,17 @@ export function BankAccessDialog({ bank, onClose }: { bank: ActivityBank; onClos
     try {
       const result = await api.changeBankAccess(bank.id, { userId: person.id, revision: grant?.revision ?? null, rights: next });
       setGrants(result.grants);
+      onCountChange?.(result.collaboratorCount);
       select(null);
       notifications.success(t("bankAccess.saved"));
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === "BANK_ACCESS_STALE") {
         select(null);
         const refreshed = await api.bankAccess(bank.id).catch(() => null);
-        if (refreshed) setGrants(refreshed.grants);
+        if (refreshed) {
+          setGrants(refreshed.grants);
+          onCountChange?.(refreshed.collaboratorCount);
+        }
         setError(t("bankAccess.stale"));
       } else setError(t("bankAccess.error"));
     } finally { setBusy(false); }

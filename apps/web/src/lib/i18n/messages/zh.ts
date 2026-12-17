@@ -3,6 +3,9 @@ import type { MessageTree } from "../types";
 
 export const zhMessages = {
   bankAccess: {
+    "private": "未共享",
+    "sharedOne": "已与 {count} 人共享",
+    "sharedMany": "已与 {count} 人共享",
     "manage": "管理访问权限",
     "mine": "我的活动库",
     "shared": "与我共享",

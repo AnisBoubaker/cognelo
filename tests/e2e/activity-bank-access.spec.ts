@@ -45,6 +45,8 @@ test("owner shares a private bank, changes rights and revokes access while cours
   expect(JSON.stringify(await responseJson(await api.get("/api/activity-banks")))).not.toContain(data.activityBankId);
   expect(JSON.stringify(await responseJson(await api.get(`/api/subjects/${data.subjectId}`)))).not.toContain(data.activityBankId);
   await owner.goto("/activity-banks");
+  const ownerBank = owner.getByRole("link", { name: new RegExp(data.activityBankTitle) });
+  await expect(ownerBank.getByRole("img", { name: "Not shared" })).toHaveText("0");
   await owner.getByRole("button", { name: `Actions for ${data.activityBankTitle}`, exact: true }).click();
   await owner.getByRole("menuitem", { name: "Manage access" }).click();
   const dialog = owner.getByRole("dialog", { name: "Manage access" });
@@ -56,11 +58,13 @@ test("owner shares a private bank, changes rights and revokes access while cours
   await dialog.getByRole("button", { name: "Grant access" }).click();
   const row = dialog.getByRole("button", { name: /Robin Designer/ });
   await expect(row).toContainText("Read");
+  await expect(ownerBank.getByRole("img", { name: "Shared with 1 person" })).toHaveText("1");
   const context = await browser.newContext({ storageState: await api.storageState() });
   try {
     const page = await context.newPage();
     await page.goto("/activity-banks");
     const shared = page.getByRole("region", { name: "Shared with me" });
+    await expect(shared.getByRole("img", { name: "Shared with 1 person" })).toHaveText("1");
     await shared.getByRole("link", { name: new RegExp(data.activityBankTitle) }).click();
     await expect(page.getByRole("button", { name: "Add activity", exact: true })).toHaveCount(0);
     await page.getByRole("link", { name: data.title, exact: true }).click();
@@ -86,6 +90,7 @@ test("owner shares a private bank, changes rights and revokes access while cours
     await owner.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(dialog.getByRole("searchbox")).toBeEnabled();
     await expect(row).toHaveCount(0);
+    await expect(ownerBank.getByRole("img", { name: "Not shared" })).toHaveText("0");
     expect((await api.get(editor)).status()).toBe(403);
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(page).toHaveURL("/activity-banks");

@@ -488,6 +488,7 @@ export type BankEvent = {
 };
 
 export type ActivityBank = {
+  collaboratorCount?: number;
   isOwner?: boolean;
   canRead?: boolean;
   canEdit?: boolean;
@@ -1930,11 +1931,11 @@ export const api = {
     request<{ permissions: Pick<ActivityBank, "ownerId" | "isOwner" | "canRead" | "canManage" | "canCreate" | "canDelete" | "canEdit"> }>(
       `/activity-banks/${bankId}/access?self=1`, { signal }
     ),
-  bankAccess: (bankId: string) => request<{ grants: BankGrant[] }>(`/activity-banks/${bankId}/access`),
+  bankAccess: (bankId: string) => request<{ grants: BankGrant[]; collaboratorCount: number }>(`/activity-banks/${bankId}/access`),
   bankCollaborators: (bankId: string, query: string, signal: AbortSignal) =>
     request<{ users: BankCollaborator[] }>(`/activity-banks/${bankId}/access?q=${encodeURIComponent(query)}`, { signal }),
   changeBankAccess: (bankId: string, input: ActivityBankAccessChange) =>
-    request<{ grants: BankGrant[] }>(`/activity-banks/${bankId}/access`, { method: "PUT", body: JSON.stringify(input) }),
+    request<{ grants: BankGrant[]; collaboratorCount: number }>(`/activity-banks/${bankId}/access`, { method: "PUT", body: JSON.stringify(input) }),
   bankEvents: (bankId: string, cursor = "") =>
     request<{ events: BankEvent[] }>(`/activity-banks/${bankId}/access?history=1&cursor=${encodeURIComponent(cursor)}`),
   createActivityBank: (input: ActivityBankInput) =>

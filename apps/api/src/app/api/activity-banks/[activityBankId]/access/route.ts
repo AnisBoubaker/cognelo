@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: Params) {
     if (query.has("self")) return json({ permissions: await assertCanViewActivityBank(user, activityBankId) });
     if (query.has("q")) return json({ users: await searchBankCollaborators(user, activityBankId, query.get("q")!) });
     if (query.has("history")) return json({ events: await getBankEvents(user, activityBankId, query.get("cursor") || undefined) });
-    return json({ grants: await getBankAccess(user, activityBankId) });
+    return json(await getBankAccess(user, activityBankId));
   });
 }
 
@@ -22,6 +22,6 @@ export async function PUT(request: NextRequest, { params }: Params) {
     const user = await requireUser();
     const { activityBankId } = await params;
     await changeBankAccess(user, activityBankId, await readJson(request, 4096));
-    return json({ grants: await getBankAccess(user, activityBankId) });
+    return json(await getBankAccess(user, activityBankId));
   });
 }

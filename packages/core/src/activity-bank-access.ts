@@ -66,15 +66,18 @@ export async function getBankVariationActor(userId: string): Promise<CurrentUser
   return { ...account, roles: account.roles.map(row => row.role.key as CurrentUser["roles"][number]) };
 }
 
-function eligibleCollaborators(ownerId: string): Prisma.UserWhereInput {
-  return {
-    isActive: true, id: { not: ownerId },
-    roles: {
-      some: { role: { key: { in: ["teacher", "course_manager"] } } },
-      none: { role: { key: "admin" } }
-    }
-  };
-}
+const eligibleCollaborator: Prisma.UserWhereInput = {
+  isActive: true,
+  roles: {
+    some: { role: { key: { in: ["teacher", "course_manager"] } } },
+    none: { role: { key: "admin" } }
+  }
+};
+
+// A bank's owner has implicit access. Ownership transfers remove any grant for the new owner.
+export const bankCollaboratorCount = {
+  select: { grants: { where: { user: eligibleCollaborator } } }
+};
 
 export async function searchBankCollaborators(user: CurrentUser, bankId: string, query: string) {
   const { ownerId } = await requireBankAccess(user, bankId, "canManage");
@@ -83,7 +86,8 @@ export async function searchBankCollaborators(user: CurrentUser, bankId: string,
   const words = term.split(/\s+/).slice(0, 8).map(word => word.replace(/[\\_%]/g, "\\$&"));
   return prisma.user.findMany({
     where: {
-      ...eligibleCollaborators(ownerId),
+      ...eligibleCollaborator,
+      id: { not: ownerId },
       bankGrants: { none: { bankId } },
       AND: words.map(contains => ({
         OR: ["email", "firstName", "lastName", "name"].map(field => ({ [field]: { contains, mode: "insensitive" } }))
@@ -95,10 +99,17 @@ export async function searchBankCollaborators(user: CurrentUser, bankId: string,
 
 export async function getBankAccess(user: CurrentUser, bankId: string) {
   await requireBankAccess(user, bankId, "canManage");
-  return prisma.activityBankGrant.findMany({
-    where: { bankId }, select: { ...rights, revision: true, user: { select: person } },
-    orderBy: { user: { email: "asc" } }
+  const { grants, _count } = await prisma.activityBank.findUniqueOrThrow({
+    where: { id: bankId },
+    select: {
+      _count: bankCollaboratorCount,
+      grants: {
+        select: { ...rights, revision: true, user: { select: person } },
+        orderBy: { user: { email: "asc" } }
+      }
+    }
   });
+  return { grants, collaboratorCount: _count.grants };
 }
 
 export async function getBankEvents(user: CurrentUser, bankId: string, cursor?: string) {
@@ -121,7 +132,7 @@ export async function changeBankAccess(user: CurrentUser, bankId: string, input:
     }
     if (!next && !previous) return;
     const target = await tx.user.findFirst({
-      where: { id: userId, ...(next ? { AND: [eligibleCollaborators(ownerId)] } : {}) }, select: person
+      where: { id: userId, ...(next ? eligibleCollaborator : {}) }, select: person
     });
     if (!target || userId === ownerId) throw new AppError(400, "BANK_COLLABORATOR_INVALID", "Choose an active teacher or course designer.");
     if (next) {

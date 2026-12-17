@@ -4,6 +4,9 @@ import type { MessageTree } from "../types";
 
 export const enMessages = {
   bankAccess: {
+    "private": "Not shared",
+    "sharedOne": "Shared with {count} person",
+    "sharedMany": "Shared with {count} people",
     "manage": "Manage access",
     "mine": "My banks",
     "shared": "Shared with me",

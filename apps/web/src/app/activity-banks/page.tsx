@@ -13,6 +13,17 @@ import { useI18n } from "@/lib/i18n";
 type BankDraft = { subjectId: string; title: string; description: string };
 type DeleteState = { bank: ActivityBank; step: "options" | "confirm-delete"; mode: "move" | "delete"; targetId: string };
 
+function CollaboratorCount({ count }: { count: number }) {
+  const { locale, t } = useI18n();
+  const number = new Intl.NumberFormat(locale).format(count);
+  const label = t(count === 0 ? "bankAccess.private" : count === 1 ? "bankAccess.sharedOne" : "bankAccess.sharedMany", { count: number });
+  return (
+    <span className={`catalog-bank-count${count === 0 ? " is-private" : ""}`} role="img" aria-label={label} title={label}>
+      <AppIcon name="participants" size={15} />{number}
+    </span>
+  );
+}
+
 export default function ActivityBanksPage() {
   const { locale, t } = useI18n();
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
@@ -158,7 +169,10 @@ export default function ActivityBanksPage() {
                       </span>
                       <span className="catalog-row-meta">
                         <span>{t("activityBanks.activityCount", { count: bank.activities?.length ?? 0 })}</span>
-                        {bank.owner ? <span className="catalog-bank-owner">{bank.owner.name || bank.owner.email}</span> : null}
+                        <span className="catalog-bank-sharing">
+                          {bank.owner ? <span className="catalog-bank-owner">{bank.owner.name || bank.owner.email}</span> : null}
+                          <CollaboratorCount count={bank.collaboratorCount ?? 0} />
+                        </span>
                       </span>
                       <span className="catalog-row-arrow"><AppIcon name="next" /></span>
                     </Link>
@@ -175,7 +189,12 @@ export default function ActivityBanksPage() {
             </section>;
           })}
         </CatalogResults>
-        {sharing ? <BankAccessDialog bank={sharing} onClose={() => setSharing(null)} /> : null}
+        {sharing ? (
+          <BankAccessDialog bank={sharing} onClose={() => setSharing(null)}
+            onCountChange={collaboratorCount => setActivityBanks(current =>
+              current.map(bank => bank.id === sharing.id ? { ...bank, collaboratorCount } : bank)
+            )} />
+        ) : null}
 
         {editorBank !== undefined ? (
           <div className="dialog-backdrop" role="presentation"><section aria-modal="true" className="dialog-panel" role="dialog" aria-labelledby="bank-editor-title">
