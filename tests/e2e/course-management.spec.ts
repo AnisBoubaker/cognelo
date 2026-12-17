@@ -104,8 +104,7 @@ test.describe.serial("course, group, participant, attempt, and gradebook workflo
     const safeExamBrowserCheckboxes = settings.getByRole("checkbox", { name: "Require Safe Exam Browser", exact: true });
     await expect(safeExamBrowserCheckboxes).toHaveCount(1);
     await safeExamBrowserCheckboxes.first().check();
-    await expect(safeExamBrowserCheckboxes).toHaveCount(2);
-    await expect(safeExamBrowserCheckboxes.nth(1)).toBeChecked();
+    await expect(settings.getByRole("switch", { name: "Require Safe Exam Browser", exact: true })).toBeChecked();
     await safeExamBrowserCheckboxes.first().uncheck();
     const pointsOverride = settings.getByRole("checkbox", { name: "Points possible" });
     await pointsOverride.check();

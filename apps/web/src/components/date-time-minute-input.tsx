@@ -12,8 +12,8 @@ type DateTimeMinuteInputProps = {
 
 export function DateTimeMinuteInput({ id, value, onChange, disabled }: DateTimeMinuteInputProps) {
   const { t } = useI18n();
-  const [datePart, setDatePart] = useState("");
-  const [timePart, setTimePart] = useState("");
+  const [datePart, setDatePart] = useState(() => value.slice(0, 10));
+  const [timePart, setTimePart] = useState(() => value.slice(11, 16));
 
   useEffect(() => {
     const nextDate = value ? value.slice(0, 10) : "";

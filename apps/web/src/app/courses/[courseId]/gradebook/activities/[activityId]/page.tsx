@@ -1374,6 +1374,7 @@ export default function GradebookActivityResultsPage() {
 
         {showActivitySettings && canManageCourse && reportActivity ? (
           <ActivitySettingsModal
+            initialGroupId={groupId}
             activity={reportActivity}
             courseId={courseId}
             onClose={() => setShowActivitySettings(false)}

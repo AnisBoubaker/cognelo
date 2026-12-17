@@ -1040,7 +1040,7 @@ export type CourseActivityAssignmentSettings = {
     assigned: boolean;
     assignmentId: string | null;
     students: StudentGroupingStudent[];
-    teams: Array<{ id: string; title: string; groupingTitle: string }>;
+    teams: Array<{ id: string; title: string; groupingTitle: string; participantIds: string[] }>;
     exceptions: ActivityAssignmentExceptionInput[];
     overrideFields: ActivityAssignmentOverrideField[];
     availableFrom: string | null;

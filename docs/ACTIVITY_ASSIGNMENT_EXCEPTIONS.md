@@ -1,6 +1,16 @@
 # Activity assignment exceptions
 
-Implemented in the activity settings dialog's **Exceptions** tab. Course managers open the same modal from course content or the **Settings** action on the activity-report page (Class overview or Student results). Saving from a report keeps the selected tab and section context; cancellation discards the draft. Course managers select a section, add teams or individual student enrollments, and check only the settings to replace. Changes, removals, and priority moves share the dialog's ordinary Save/Cancel boundary. The section must be assigned the activity first. Hidden groupings remain eligible exception targets.
+Course managers open **Settings** from a course content row or the activity report’s **Activity actions** menu. The top tabs group General, Group assignment, Exceptions, IP addresses and AI settings. Opening settings from a specific section selects it in Group assignment and Exceptions. The same section stays selected across both tabs.
+
+## Editing exceptions
+
+Choose **Exceptions**. The tab shows the number of exceptions across assigned sections, and the section selector shows counts for the individual sections. If the activity is unassigned, use **Group assignment** to assign it first.
+
+1. Use **+** beside Student exceptions or Team exceptions. Search by name or email for a student, or by team or grouping name for a team. Hidden groupings are eligible. Select a result to add it to the draft.
+2. The list shows the first changed setting and how many more the exception contains. Select a row to see the full settings alongside the list. On narrow screens use **Exceptions** to return to the list.
+3. Check only the fields to replace. Each row shows its inherited value and source. An active row opens its own controls and keeps the prior value visible for comparison. For example, a student can inherit 30 minutes from a team and receive an individual override of 40 minutes. Clearing the override restores the current inherited value.
+4. Use the team arrows to change priority. Team rules show the section baseline because members can belong to different additional teams. Student rules also account for the student's matching teams, including draft priority changes.
+5. **Save settings** applies all edits, removals and ordering changes together. **Cancel** discards the draft. Saving from a report preserves its selected tab and section.
 
 Load/save failures appear in a focusable alert after the current settings panel. Once the request finishes, the dialog scrolls that error into view and focuses it, including repeated failures with the same message. The selected tab, unsaved settings and existing close/cancel behavior are retained. This applies to activation rejection and other settings errors across activity types and entry points.
 
@@ -56,7 +66,7 @@ Question prompts, answer keys, Test composition, and plugin-private tests can al
 
 ## API and persistence
 
-`GET /api/courses/:courseId/activities/:activityId/assign-all-groups` returns each section's `students`, `teams` (including grouping titles), and ordered `exceptions` alongside the existing assignment settings. It remains course-management-only. The activity-settings UI sorts section tabs and the corresponding section selector in ascending natural alphabetical order using the viewer’s locale (for example Gr01, Gr2, Gr10); the first section in that order opens initially. Sorting never changes group identities or assignment values. Roster permission alone does not grant activity-settings access.
+`GET /api/courses/:courseId/activities/:activityId/assign-all-groups` returns each section's `students`, `teams` (including grouping titles and member enrollment IDs for the inheritance preview), and ordered `exceptions` alongside the existing assignment settings. It remains course-management-only. The activity-settings UI sorts section tabs and the corresponding section selector in ascending natural alphabetical order using the viewer’s locale (for example Gr01, Gr2, Gr10); the first section in that order opens when there is no selected section. Sorting never changes group identities or assignment values. Roster permission alone does not grant activity-settings access.
 
 The existing POST accepts `groupAssignments[].exceptions`. Each entry uses `teamId` or `participantId`, `overrideFields`, and the same values as a section override. The array is ordered highest-priority first for teams. Omitting `exceptions` preserves existing rules for older clients; sending `[]` removes them. Values for unchecked fields may be retained for editing, but never affect policy. Formative-mode pruning still applies when an older client omits exceptions.
 
@@ -74,7 +84,7 @@ Migration `202610120004_activity_assignment_exceptions` is additive and leaves e
 - `tests/e2e/timed-availability-deadlines.spec.ts`: real standalone/Test countdowns for General, section, hidden-team, and student Until precedence; live extension/clearing, stale submission protection, preserved answers, automatic closing-time submission, and fixed submitted deadlines.
 - `tests/e2e/live-test-settings.spec.ts`: compound runtime refresh, stale automatic submission, and submitted timing preservation.
 - `packages/core/src/gradebook.test.ts`: effective attempt limits and due-date inheritance through team and student rules.
-- `tests/e2e/activity-exceptions.spec.ts`: real editor Save/Cancel/reorder/reopen, desktop/mobile layout, live deadlines, optional notices and cancellation, draft preservation, extra-attempt refresh, submitted timing preservation, all ten override fields, learner access and grading, private targets, membership changes, cleared dates, atomic rejection, legacy omission, formative pruning, and deletion cascades.
+- `tests/e2e/activity-exceptions.spec.ts`: search, inherited team values, real editor Save/Cancel/reorder/reopen, desktop and phone navigation, live deadlines, optional notices and cancellation, draft preservation, extra-attempt refresh, submitted timing preservation, all ten override fields, learner access and grading, private targets, membership changes, cleared dates, atomic rejection, legacy omission, formative pruning, and deletion cascades.
 
 The browser scenarios belong to `@regression` and use disposable MCQ fixtures with real API/database integration, without AI or sandbox runners. See [browser test instructions](../tests/e2e/README.md) and [student groupings](STUDENT_GROUPINGS.md).
 

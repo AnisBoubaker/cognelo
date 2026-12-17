@@ -205,15 +205,15 @@ test.describe.serial("activity settings inheritance, overrides, and student beha
     await removeActivitySuite(data);
   });
 
-  test("the dialog exposes the requested structure and Cancel discards unsaved General changes", async ({ teacherPage: page }) => {
+  test("the settings tabs stay above their content and Cancel discards unsaved General changes", async ({ teacherPage: page }) => {
     if (!data) throw new Error("The activity suite was not provisioned.");
     const settings = await openSettings(page, data.courseId, activityTitles.visible);
     const dialogBounds = await settings.boundingBox();
     expect(dialogBounds?.width).toBeGreaterThan(900);
     const navigationBounds = await settings.getByRole("tablist", { name: "Activity settings sections" }).boundingBox();
     const contentBounds = await settings.locator(".activity-settings-content").boundingBox();
-    expect((navigationBounds?.x ?? Number.POSITIVE_INFINITY) + (navigationBounds?.width ?? 0))
-      .toBeLessThanOrEqual(contentBounds?.x ?? Number.NEGATIVE_INFINITY);
+    expect((navigationBounds?.y ?? Number.POSITIVE_INFINITY) + (navigationBounds?.height ?? 0))
+      .toBeLessThanOrEqual(contentBounds?.y ?? Number.NEGATIVE_INFINITY);
 
     for (const tab of ["General", "Group assignment", "AI settings", "Exceptions"]) {
       await expect(settings.getByRole("tab", { name: tab, exact: true })).toBeVisible();
@@ -252,7 +252,7 @@ test.describe.serial("activity settings inheritance, overrides, and student beha
 
     await settings.getByRole("tab", { name: "Exceptions", exact: true }).click();
     await expect(settings.getByRole("heading", { name: "Team and student exceptions" })).toBeVisible();
-    await expect(settings.getByLabel("Choose a student")).toBeVisible();
+    await expect(settings.getByRole("button", { name: "Choose a student", exact: true })).toBeVisible();
 
     await settings.getByRole("tab", { name: "General", exact: true }).click();
     await settings.getByLabel("Visible to students", { exact: true }).uncheck();

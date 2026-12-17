@@ -25,6 +25,15 @@ test("assignment sections sort naturally and gradebook groups stay selectable af
   await expect(dialog.getByRole("checkbox", { name: "Assigned", exact: true })).not.toBeChecked();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
 
+  // A section report should open settings for the same section, even when it sorts last.
+  const selected = groups.find(group => group.title === "Gr10")!;
+  await page.goto(`/courses/${data.courseId}/gradebook/activities/${data.activityId}?groupId=${selected.id}&settings=1`);
+  await dialog.getByRole("tab", { name: "Exceptions", exact: true }).click();
+  await expect(dialog.locator("#exception-section")).toHaveValue(selected.id);
+  await dialog.getByRole("tab", { name: "Group assignment", exact: true }).click();
+  await expect(tabs.getByRole("tab", { name: "Gr10" })).toHaveAttribute("aria-selected", "true");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
   // Open directly with a selected group: choices must not depend on first loading All groups.
   await page.goto(`/courses/${data.courseId}?tab=gradebook&groupId=${data.groupId}`);
   const selector = page.locator("#gradebook-group-filter");

@@ -43,7 +43,7 @@ async function openSettings(page: Page, courseId: string, title: string) {
 }
 async function setTimeLimit(editor: Locator, minutes: string) {
   await editor.getByRole("checkbox", { name: "Time limit", exact: true }).check();
-  await editor.getByRole("checkbox", { name: /Limit the time for each attempt/ }).check();
+  await editor.getByRole("switch", { name: /Limit the time for each attempt/ }).check();
   await editor.getByLabel("Time limit (minutes)", { exact: true }).fill(minutes);
 }
 
@@ -152,17 +152,28 @@ test.describe("team and student activity exceptions", { tag: "@regression" }, ()
     const teamSection = dialog.getByRole("region", { name: "Team exceptions", exact: true });
     const studentSection = dialog.getByRole("region", { name: "Student exceptions", exact: true });
     const editor = dialog.getByRole("region", { name: "Exception settings", exact: true });
-    await teamSection.getByLabel("Choose a team").selectOption(ex.first.teams[0]!.id);
-    await teamSection.getByRole("button", { name: "Add exception", exact: true }).click();
+    const chooseTeam = teamSection.getByRole("button", { name: "Choose a team" });
+    await chooseTeam.click();
+    const picker = dialog.getByRole("region", { name: "Choose a team", exact: true });
+    await picker.getByRole("searchbox").fill("accommodations");
+    await picker.getByRole("button", { name: /Private accommodations/ }).click();
     await setTimeLimit(editor, "20");
-    await teamSection.getByLabel("Choose a team").selectOption(ex.second.teams[0]!.id);
-    await teamSection.getByRole("button", { name: "Add exception", exact: true }).click();
+    await chooseTeam.click();
+    await picker.getByRole("button", { name: /Project teams/ }).click();
     await setTimeLimit(editor, "30");
     await teamSection.getByRole("button", { name: "Higher priority for Project teams · Team 1", exact: true }).click();
-    await studentSection.getByLabel("Choose a student").selectOption(ex.student.id);
-    await studentSection.getByRole("button", { name: "Add exception", exact: true }).click();
+    await studentSection.getByRole("button", { name: "Choose a student" }).click();
+    const students = dialog.getByRole("region", { name: "Choose a student", exact: true });
+    await students.getByRole("searchbox").fill(ex.student.email);
+    await students.getByRole("button", { name: new RegExp(ex.student.email) }).click();
+    const timeRow = editor.locator(".activity-override-field").filter({ hasText: "Time limit" });
+    await expect(timeRow).toContainText("Project teams · Team 1");
+    await expect(timeRow).toContainText("30 min");
     await setTimeLimit(editor, "40");
     await expect(editor.locator(".activity-override-field")).toHaveCount(10);
+    await expect(studentSection).toContainText("40 min");
+    await expect(editor.getByLabel("Time limit (minutes)", { exact: true })).toHaveValue("40");
+    expect((await studentSection.boundingBox())!.x).toBeLessThan((await editor.boundingBox())!.x);
     expect((await settings(teacherApi, ex.settingsPath)).groups[0]!.exceptions).toEqual([]);
     await dialog.locator(".activity-settings-content").evaluate((element) => { element.scrollTop = 0; });
     await dialog.screenshot({ path: test.info().outputPath("activity-exceptions-desktop.png") });
@@ -183,6 +194,12 @@ test.describe("team and student activity exceptions", { tag: "@regression" }, ()
     await page.setViewportSize({ width: 390, height: 844 });
     await dialog.locator(".activity-settings-content").evaluate((element) => { element.scrollTop = 0; });
     await dialog.screenshot({ path: test.info().outputPath("activity-exceptions-mobile.png") });
+    await dialog.locator(".activity-exception-select").first().click();
+    await expect(dialog.getByRole("region", { name: "Exception settings" })).toBeVisible();
+    await expect(dialog.getByLabel("Time limit (minutes)", { exact: true })).toHaveValue("30");
+    await dialog.screenshot({ path: test.info().outputPath("activity-exception-editor-mobile.png") });
+    await dialog.getByRole("button", { name: "Exceptions", exact: true }).click();
+    await expect(dialog.getByRole("region", { name: "Team exceptions" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false);
     await dialog.getByRole("button", { name: "Save settings", exact: true }).click();
     await expect(dialog).toBeHidden();

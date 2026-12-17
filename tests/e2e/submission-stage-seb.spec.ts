@@ -123,6 +123,16 @@ test("stage SEB controls persist General, section and student overrides without 
   const student = await prisma.courseGroupParticipant.findFirstOrThrow({ where: { groupId: data.groupId, email: credentialsFor("student").email } });
   await responseJson(await teacherApi.post(settingsPath, { data: { ...saved.general, groupAssignments: saved.groups.map(group => ({ ...group, exceptions: [{ participantId: student.id, submissionStages: { questions: { requireSafeExamBrowser: false } } }] })) } }));
   expect((await read()).groups[0].exceptions[0].submissionStages).toMatchObject({ questions: { requireSafeExamBrowser: false } });
+  dialog = await open();
+  await dialog.getByRole("tab", { name: "Exceptions", exact: true }).click();
+  const override = dialog.getByRole("checkbox", { name: "Override Questions answering — Require Safe Exam Browser", exact: true });
+  await expect(override).toBeChecked();
+  await expect(questions).not.toBeChecked();
+  await override.uncheck();
+  await expect(questions).toHaveCount(0);
+  await override.check();
+  await expect(questions).toBeChecked();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   const learner = await createAuthenticatedApi("student");
   try {
     const access = await responseJson<{ access: { requiresSafeExamBrowser: boolean } }>(await learner.get(`/api/courses/${data.courseId}/groups/${data.groupId}/activities/assigned/${id}/seb`));

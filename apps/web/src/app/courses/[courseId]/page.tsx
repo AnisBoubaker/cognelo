@@ -2258,6 +2258,7 @@ export default function CourseDetailPage() {
             {sebPasswords.progress}
             {settingsContentItem && settingsActivity ? (
               <ActivitySettingsModal
+                initialGroupId={contentGroup?.id}
                 activity={settingsActivity}
                 title={contentItemTitle(settingsContentItem)}
                 courseId={courseId}

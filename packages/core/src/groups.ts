@@ -221,7 +221,16 @@ export async function getCourseActivityAssignmentSettings(user: CurrentUser, cou
       where: { courseId },
       include: {
         participants: { where: { role: "student" }, select: { id: true, firstName: true, lastName: true, email: true }, orderBy: [{ lastName: "asc" }, { firstName: "asc" }] },
-        studentGroupings: { select: { id: true, title: true, teams: { select: { id: true, title: true }, orderBy: [{ title: "asc" }] } }, orderBy: [{ title: "asc" }] },
+        studentGroupings: {
+          select: {
+            id: true, title: true,
+            teams: {
+              select: { id: true, title: true, members: { select: { participantId: true } } },
+              orderBy: [{ title: "asc" }]
+            }
+          },
+          orderBy: [{ title: "asc" }]
+        },
         activities: {
           where: { activityId },
           include: {
@@ -325,7 +334,10 @@ export async function getCourseActivityAssignmentSettings(user: CurrentUser, cou
         title: group.title,
         assigned,
         students: group.participants ?? [],
-        teams: (group.studentGroupings ?? []).flatMap((grouping) => grouping.teams.map((team) => ({ ...team, groupingTitle: grouping.title }))),
+        teams: (group.studentGroupings ?? []).flatMap(grouping => grouping.teams.map(team => ({
+          id: team.id, title: team.title, groupingTitle: grouping.title,
+          participantIds: team.members.map(member => member.participantId)
+        }))),
         exceptions: (assignment?.assignmentExceptions ?? []).map((exception) => {
           const value = ActivityAssignmentOverrideValuesSchema.parse(exception.settings);
           const stages = stageConfiguration.stages.length ? mergeSubmissionStagePolicies(value.overrideFields.includes("timeLimit") ? legacyGeneralStagePolicies(activity.activityType?.key ?? "", value.timeLimitMinutes) : {}, value.overrideFields.includes("requireSafeExamBrowser") ? legacyStageSafeExamBrowserPolicies(activity.activityType?.key ?? "", value.requireSafeExamBrowser) : {}, value.submissionStages) : undefined;
