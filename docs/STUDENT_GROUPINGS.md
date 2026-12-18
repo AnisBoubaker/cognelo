@@ -4,6 +4,8 @@ Status: grouping management, student visibility controls, recorded assignment me
 
 ## Model and behavior
 
+French interface terminology follows **cours → groupe → regroupement → équipe**. Translate a course section (`CourseGroup`) as **groupe**, including selectors, filters, instructions and confirmations. Reserve **section** for parts of a page or document.
+
 The hierarchy is **course → section (`CourseGroup`) → grouping (`StudentGrouping`) → teams (`StudentTeam`) → student enrollments (`StudentTeamMember`)**. A section can have independent groupings such as Project teams, Lab partners, and Exam arrangements. Grouping titles are unique within a section. Team titles are unique within their grouping (case-insensitive validation), and surrounding whitespace is trimmed.
 
 A student can belong to at most one team in each grouping, but can have a different assignment in every grouping. Unassigned students, empty teams, and empty groupings are valid. Membership references a section participant, including pending enrollments without an activated account. Teachers and TAs are never eligible team members. Cross-section membership and team IDs from another grouping are rejected.
