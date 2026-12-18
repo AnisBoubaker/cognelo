@@ -5391,6 +5391,11 @@ button:hover > .disclosure-indicator {
   border: 0;
 }
 
+.activity-settings-dialog .dialog-header-content,
+.settings-identity > div {
+  flex: 1 1 0;
+}
+
 .settings-identity, .exception-person, .exceptions-section, .exception-list-heading,
 .exception-picker-heading, .exceptions-toolbar, .settings-block h3, .override-category h4,
 .exception-list-heading h4 { display: flex; align-items: center; gap: 10px; }
