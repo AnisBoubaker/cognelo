@@ -54,6 +54,7 @@ Content-type plugin entry points live under `packages/plugin-content-types/`; th
 
 Open these only when changing or reviewing the named area:
 
+- [Scalability and exam reliability](SCALABILITY_PLAN.md) covers autosave, navigation, authentication, database load, code execution and capacity testing.
 - [Required teacher grading reviews](GRADING_REVIEWS.md): shared plugin review requests, grade/release gates and audited teacher resolution.
 - [Safe Exam Browser exit controls](SEB_EXIT.md) cover shared and individual quit passwords, printable rosters, teacher changes and post-submission exits.
 - [Activity IP controls](ACTIVITY_IP_CONTROLS.md): per-activity IP-change signals, allowed IPv4/IPv6 ranges, trusted request source and observation lifecycle.
